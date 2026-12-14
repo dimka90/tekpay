@@ -7,6 +7,16 @@ import {
   VERIFIED_MERCHANTS,
 } from '@/lib/me-network';
 
+interface HubDidInfo {
+  did?: string;
+  address?: string;
+  status?: string;
+  regionId?: string;
+  kycLevel?: string;
+  sub_account?: string;
+  subAccount?: string;
+}
+
 /**
  * Live ME Hub Cosmos REST DID lookup + TekPay Merchant Confirmation-of-Payee
  * resolver. Bridges ME Hub (`http://118.175.0.249:1317/metaearth/did/*`) and
@@ -81,12 +91,15 @@ export async function GET(req: NextRequest) {
 
   // 3. Query live ME Hub Cosmos DID module over server proxy
   let hubDidRaw: unknown = null;
+  let hubInfo: HubDidInfo | null = null;
   let hubVerified = false;
   let hubEndpointCalled = '';
 
   try {
     if (query.startsWith('me1')) {
       hubEndpointCalled = `/metaearth/did/did?address=${encodeURIComponent(query)}`;
+    } else if (merchantMatch?.meAddress?.startsWith('me1')) {
+      hubEndpointCalled = `/metaearth/did/did?address=${encodeURIComponent(merchantMatch.meAddress)}`;
     } else if (query.startsWith('0x') && query.length === 42) {
       hubEndpointCalled = `/metaearth/kyc/QuerySubAccountDidResponse?sub_account=${encodeURIComponent(query)}`;
     } else {
@@ -100,10 +113,11 @@ export async function GET(req: NextRequest) {
     hubDidRaw = await didRes.json().catch(() => null);
     const infoObj =
       hubDidRaw && typeof hubDidRaw === 'object' && 'info' in hubDidRaw
-        ? (hubDidRaw as { info?: { did?: string; address?: string; kycLevel?: string; regionId?: string; sub_account?: string; subAccount?: string } }).info
+        ? ((hubDidRaw as { info?: HubDidInfo | null }).info ?? null)
         : null;
     if (didRes.ok && infoObj?.did) {
       hubVerified = true;
+      hubInfo = infoObj;
     }
   } catch {
     hubDidRaw = { note: 'ME Hub DID query timed out' };
@@ -115,7 +129,7 @@ export async function GET(req: NextRequest) {
     query,
     verified,
     source: hubVerified
-      ? 'ME Hub On-Chain DID Module (live)'
+      ? 'ME Hub On-Chain DID Module (live) + TekPayEscrow Registry'
       : merchantMatch
         ? 'TekPayEscrow Verified ME ID Registry + ME Hub Heartbeat'
         : 'Unverified on ME Hub & TekPay Registry',
@@ -124,18 +138,27 @@ export async function GET(req: NextRequest) {
           displayName: merchantMatch.name,
           category: merchantMatch.category,
           wallet: merchantMatch.wallet,
-          meAddress: merchantMatch.meAddress,
-          meId: merchantMatch.meId,
+          meAddress: hubInfo?.address || merchantMatch.meAddress,
+          meId: hubInfo?.did || merchantMatch.meId,
+          kycLevel: hubInfo?.kycLevel || undefined,
+          regionId: hubInfo?.regionId || undefined,
+          didStatus: hubInfo?.status || undefined,
           settledCount: merchantMatch.settledCount,
           region: merchantMatch.region,
           verified: true,
         }
-      : hubVerified
+      : hubVerified && hubInfo
         ? {
             displayName: 'Verified ME ID Holder',
-            wallet: query.startsWith('0x') ? query : null,
-            meAddress: query.startsWith('me1') ? query : null,
-            meId: query,
+            wallet:
+              hubInfo.subAccount ||
+              hubInfo.sub_account ||
+              (query.startsWith('0x') ? query : null),
+            meAddress: hubInfo.address || (query.startsWith('me1') ? query : null),
+            meId: hubInfo.did || query,
+            kycLevel: hubInfo.kycLevel || undefined,
+            regionId: hubInfo.regionId || undefined,
+            didStatus: hubInfo.status || undefined,
             verified: true,
           }
         : null,
