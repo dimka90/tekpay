@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #fafaf8;
+  --bg: #f8f8f5;
   --surface: #ffffff;
-  --border: #e6e8ec;
-  --ink: #0f172a;
-  --muted: #526071;
-  --emerald: #0c4b37;
-  --emerald-hover: #083828;
-  --emerald-soft: #edf7f3;
-  --emerald-border: #c5e4d7;
+  --border: #e7e8e3;
+  --ink: #0d1117;
+  --muted: #59636e;
+  --teal: #0b6e5c;
+  --teal-hover: #085749;
+  --teal-soft: #eaf6f2;
+  --teal-border: #bfe3d7;
 }
 
 * {
@@ -24,11 +24,39 @@ body {
   color: var(--ink);
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 ::selection {
-  background-color: #d1fae5;
+  background-color: #c7f2e3;
   color: #064e3b;
+}
+
+@keyframes tekpay-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-tekpay-marquee {
+  display: flex;
+  width: max-content;
+  animation: tekpay-marquee 34s linear infinite;
+}
+
+.animate-tekpay-marquee.paused {
+  animation-play-state: paused;
+}
+
+.card-elevated {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 14px 36px -14px rgba(15, 23, 42, 0.12);
 }
 
 @media print {

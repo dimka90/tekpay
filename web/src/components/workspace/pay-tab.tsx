@@ -3,11 +3,8 @@
 import { useState } from 'react';
 import {
   CheckCircle2,
-  Repeat,
   Search,
   ShieldAlert,
-  ShieldCheck,
-  Split,
   Tag,
   Users,
 } from 'lucide-react';
@@ -158,28 +155,26 @@ export function PayTab() {
 
   return (
     <div className="space-y-4">
-      {/* Sub-mode switcher */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-[#e6e8ec] bg-white p-1">
+      {/* Mintly-Inspired Clean Typographic Sub-Mode Switcher */}
+      <div className="flex flex-wrap items-baseline gap-5 sm:gap-7 pb-1">
         {[
-          { id: 'escrow', label: 'ME ID Pay', icon: ShieldCheck },
-          { id: 'split', label: 'Split Bill', icon: Split },
-          { id: 'subs', label: 'Capped Subs', icon: Repeat },
+          { id: 'escrow', label: 'Escrow' },
+          { id: 'split', label: 'Split Bill' },
+          { id: 'subs', label: 'Subscriptions' },
         ].map((item) => {
-          const Icon = item.icon;
           const active = subTab === item.id;
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => setSubTab(item.id as typeof subTab)}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 px-2 text-xs font-semibold transition-colors cursor-pointer ${
+              className={`text-2xl sm:text-[28px] font-extrabold tracking-tight transition-colors cursor-pointer ${
                 active
-                  ? 'bg-[#0c4b37] text-white'
-                  : 'text-[#526071] hover:text-[#0f172a]'
+                  ? 'text-[#0d1117]'
+                  : 'text-[#c3cad3] hover:text-[#6b7280]'
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
-              <span>{item.label}</span>
+              {item.label}
             </button>
           );
         })}

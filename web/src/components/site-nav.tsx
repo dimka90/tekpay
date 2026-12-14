@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ShieldCheck, Wallet, LogOut, Sparkles } from 'lucide-react';
+import { LogOut, Wallet } from 'lucide-react';
 import { useTekPayWallet } from './wallet-provider';
 import type { DisplayCurrency } from '@/lib/fx';
 
@@ -21,56 +21,59 @@ export function SiteNav() {
   } = useTekPayWallet();
 
   const navLinks = [
-    { href: '/', label: 'Overview' },
-    { href: '/app', label: 'Workspace' },
-    { href: '/demo-shop', label: 'Demo Shop' },
+    { href: '/app', label: 'Personal' },
+    { href: '/demo-shop', label: 'Business' },
+    { href: '/app?tab=ai', label: 'Agents' },
     { href: '/till', label: 'QR Till' },
+    { href: '/app?tab=proof', label: 'Proof of payment' },
   ];
 
   return (
-    <header className="no-print sticky top-0 z-40 border-b border-[#e6e8ec] bg-[#fafaf8]/90 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-        <div className="flex items-center gap-6 min-w-0">
-          <Link
-            href="/"
-            className="flex items-center gap-2.5 text-[#0f172a] font-semibold tracking-tight shrink-0"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0c4b37] text-white">
-              <ShieldCheck className="h-4 w-4" />
-            </span>
-            <span className="text-[16px]">TekPay</span>
-            <span className="hidden sm:inline-flex items-center rounded-full border border-[#c5e4d7] bg-[#edf7f3] px-2 py-0.5 text-[11px] font-medium text-[#0c4b37]">
-              ME Testnet
-            </span>
-          </Link>
+    <header className="no-print sticky top-0 z-40 bg-[#f8f8f5]/85 backdrop-blur-md">
+      <div className="mx-auto flex h-20 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+        {/* Brand Wordmark (10kobo-inspired crisp mark) */}
+        <Link
+          href="/"
+          className="flex items-center gap-2.5 text-[#0d1117] shrink-0 group"
+        >
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0d1117] text-white font-bold text-sm tracking-tight transition-transform group-hover:scale-105">
+            T
+          </span>
+          <span className="text-[19px] font-extrabold tracking-tight">
+            TekPay<span className="text-[#0b6e5c]">.</span>
+          </span>
+        </Link>
 
-          <nav className="hidden md:flex items-center gap-1">
-            {navLinks.map((item) => {
-              const active =
-                item.href === '/'
-                  ? pathname === '/'
-                  : pathname.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                    active
-                      ? 'bg-white text-[#0f172a] shadow-2xs border border-[#e6e8ec]'
-                      : 'text-[#526071] hover:text-[#0f172a]'
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
+        {/* Floating Center Pill Capsule (Desktop) */}
+        <nav
+          aria-label="Primary navigation"
+          className="hidden lg:flex items-center gap-1 rounded-full border border-[#e6e7e2] bg-white/95 px-2 py-1.5 shadow-[0_2px_14px_rgba(13,17,23,0.04)]"
+        >
+          {navLinks.map((item) => {
+            const baseHref = item.href.split('?')[0];
+            const active =
+              baseHref !== '/app' && pathname.startsWith(baseHref);
+            return (
+              <Link
+                key={item.label}
+                href={item.href}
+                className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors ${
+                  active
+                    ? 'bg-[#f2f4f2] text-[#0d1117]'
+                    : 'text-[#4b5563] hover:text-[#0d1117]'
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {/* Global Currency Switcher */}
+        {/* Right Controls */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          {/* Minimal Currency Toggle */}
           <div
-            className="flex items-center rounded-lg border border-[#e6e8ec] bg-white p-0.5 text-xs"
+            className="hidden sm:flex items-center rounded-full border border-[#e6e7e2] bg-white p-0.5 text-[11px]"
             role="group"
             aria-label="Display currency"
           >
@@ -79,10 +82,10 @@ export function SiteNav() {
                 key={c}
                 type="button"
                 onClick={() => setCurrency(c)}
-                className={`rounded-md px-2 py-1 font-medium transition-colors cursor-pointer ${
+                className={`rounded-full px-2.5 py-1 font-semibold transition-colors cursor-pointer ${
                   currency === c
-                    ? 'bg-[#0f172a] text-white'
-                    : 'text-[#526071] hover:text-[#0f172a]'
+                    ? 'bg-[#0d1117] text-white'
+                    : 'text-[#59636e] hover:text-[#0d1117]'
                 }`}
               >
                 {c}
@@ -94,9 +97,9 @@ export function SiteNav() {
             <div className="flex items-center gap-1.5">
               <Link
                 href="/app"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#c5e4d7] bg-[#edf7f3] px-2.5 py-1.5 text-xs font-medium text-[#0c4b37]"
+                className="inline-flex items-center gap-2 rounded-full border border-[#bfe3d7] bg-[#eaf6f2] px-3.5 py-2 text-xs font-semibold text-[#0b6e5c]"
               >
-                <span className="h-1.5 w-1.5 rounded-full bg-[#0c4b37]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[#0b6e5c]" />
                 <span className="font-mono">
                   {authMode === 'guest'
                     ? 'Demo'
@@ -107,28 +110,27 @@ export function SiteNav() {
                 type="button"
                 onClick={() => void disconnect()}
                 title="Disconnect"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#e6e8ec] bg-white text-[#526071] hover:text-[#0f172a] cursor-pointer"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#e6e7e2] bg-white text-[#59636e] hover:text-[#0d1117] cursor-pointer"
               >
                 <LogOut className="h-3.5 w-3.5" />
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={connectWithPrivy}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-[#e6e8ec] bg-white px-3 py-1.5 text-xs font-medium text-[#0f172a] hover:bg-[#f4f5f7] cursor-pointer"
+                className="hidden sm:inline-flex items-center px-3 py-2 text-[13px] font-semibold text-[#0d1117] hover:text-[#0b6e5c] transition-colors cursor-pointer"
               >
-                <Sparkles className="h-3.5 w-3.5 text-[#0c4b37]" />
-                Gmail / Email
+                Sign In
               </button>
               <button
                 type="button"
                 onClick={() => void connectInjectedWallet()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0c4b37] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#083828] cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#0d1117] px-4 py-2 text-[13px] font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer shadow-xs"
               >
-                <Wallet className="h-3.5 w-3.5" />
-                <span>Connect</span>
+                <Wallet className="h-3.5 w-3.5 sm:hidden" />
+                <span>Get started</span>
               </button>
             </div>
           )}

@@ -1,11 +1,12 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import { Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { TekPayWalletProvider } from '@/components/wallet-provider';
 
-const inter = Inter({
+const jakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
-  variable: '--font-inter',
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-jakarta',
   display: 'swap',
 });
 
@@ -16,15 +17,15 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'TekPay — ME ID–Verified Payments, Checkout & AI Escrow on Meta Earth',
+  title: 'TekPay. — ME ID Payments, Merchant Checkout & AI Escrow on Meta Earth',
   description:
-    'Global MEC & stablecoin consumer payments, 2-line merchant checkout, 2-way Nigerian Naira bank bridge, and on-chain guardrailed AI escrow on Meta Earth Network.',
+    'ME ID-verified MEC & stablecoin consumer payments, 2-way Nigerian bank rails, 2-line merchant checkout SDK, and on-chain guardrailed AI escrow on Meta Earth Network.',
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#fafaf8',
+  themeColor: '#f8f8f5',
 };
 
 export default function RootLayout({
@@ -33,8 +34,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${mono.variable}`}>
-      <body className="font-sans bg-[#fafaf8] text-[#0f172a] antialiased min-h-screen">
+    <html lang="en" className={`${jakarta.variable} ${mono.variable}`}>
+      <body
+        style={{ fontFamily: 'var(--font-jakarta), system-ui, sans-serif' }}
+        className="bg-[#f8f8f5] text-[#0d1117] antialiased min-h-screen"
+      >
         <TekPayWalletProvider>{children}</TekPayWalletProvider>
       </body>
     </html>
