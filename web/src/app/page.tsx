@@ -22,15 +22,16 @@ export default function HomePage() {
                 </div>
 
                 <h1 className="mt-6 text-[44px] sm:text-[58px] font-extrabold tracking-[-0.04em] text-[#0d1117] leading-[1.06]">
-                  Crypto &amp; local
+                  Crypto &amp; bank
                   <br />
-                  banks, verified
+                  payments, verified
                   <br />
+                  by{' '}
                   <span className="relative inline-block pb-1">
-                    <span className="relative z-10">by ME ID.</span>
+                    <span className="relative z-10">ME ID.</span>
                     <span
                       aria-hidden="true"
-                      className="absolute left-0 right-0 bottom-0 h-[6px] rounded-full bg-[#38bdf8]/45 z-0"
+                      className="absolute left-0 right-0 bottom-0 h-[6px] rounded-full bg-[#38bdf8]/50 z-0"
                     />
                   </span>
                 </h1>

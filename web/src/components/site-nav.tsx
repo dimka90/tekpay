@@ -160,7 +160,7 @@ export function SiteNav() {
                 type="button"
                 onClick={() => setAuthModalOpen(false)}
                 aria-label="Close modal"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-[#e4e9f2] text-[#59636e] hover:text-[#0d1117] cursor-pointer"
+                className="shrink-0 flex h-8 w-8 items-center justify-center rounded-full border border-[#e4e9f2] text-[#59636e] hover:text-[#0d1117] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -207,7 +207,7 @@ export function SiteNav() {
                 }}
                 className="w-full rounded-2xl bg-[#f1f5f9] px-5 py-3 text-xs font-bold text-[#475569] hover:bg-[#e2e8f0] hover:text-[#0d1117] transition-colors cursor-pointer"
               >
-                Explore Workspace in Sandbox Demo Mode (No Wallet Needed)
+                Try Sandbox Demo (No Wallet Needed)
               </button>
             </div>
           </div>
