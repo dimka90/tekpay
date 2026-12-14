@@ -24,6 +24,8 @@ interface DidLookupResult {
     wallet: string | null;
     meAddress: string | null;
     meId: string;
+    kycLevel?: string;
+    didStatus?: string;
     settledCount?: number;
   } | null;
 }
@@ -254,7 +256,13 @@ export function PayTab() {
                       {didResult.profile?.displayName}
                     </p>
                     <p className="mt-1 font-mono text-[11px] text-[#334155] truncate">
-                      {didResult.profile?.meId}
+                      ME ID #{didResult.profile?.meId}
+                      {didResult.profile?.kycLevel
+                        ? ` · ${didResult.profile.kycLevel}`
+                        : ''}
+                      {didResult.profile?.didStatus
+                        ? ` · ${didResult.profile.didStatus}`
+                        : ''}
                     </p>
                     <p className="text-[11px] text-[#526071] mt-0.5">{didResult.source}</p>
                   </div>

@@ -6,6 +6,7 @@ import {
   Copy,
   ExternalLink,
   RefreshCw,
+  Search,
   ShieldCheck,
 } from 'lucide-react';
 import {
@@ -65,6 +66,22 @@ export function ProofTab() {
   const [telemetry, setTelemetry] = useState<TelemetryData | null>(null);
   const [loading, setLoading] = useState(false);
   const [copiedSdk, setCopiedSdk] = useState(false);
+  const [didQuery, setDidQuery] = useState('2612149475788');
+  const [didLookup, setDidLookup] = useState<Record<string, unknown> | null>(null);
+  const [didLoading, setDidLoading] = useState(false);
+
+  async function queryMeHubDid(q?: string) {
+    const target = (q ?? didQuery).trim();
+    if (!target) return;
+    setDidLoading(true);
+    try {
+      const res = await fetch(`/api/me/did?query=${encodeURIComponent(target)}`);
+      const data = (await res.json()) as Record<string, unknown>;
+      setDidLookup(data);
+    } finally {
+      setDidLoading(false);
+    }
+  }
 
   async function refreshTelemetry() {
     setLoading(true);
@@ -83,13 +100,14 @@ export function ProofTab() {
 
   useEffect(() => {
     void refreshTelemetry();
+    void queryMeHubDid('2612149475788');
   }, []);
 
   const sdkSnippet = `<script src="https://YOUR_TEKPAY_DOMAIN/checkout.js" async></script>
 <button
   data-tekpay-checkout
   data-merchant="0x464Ea006F1D76a737Da56B576143aaEC97440089"
-  data-merchant-meid="MEID:TEKFIR:MERCHANT:001"
+  data-merchant-meid="2612149475788"
   data-amount="25.00"
   data-token="tUSDT"
   data-promo="HARBOR-WELCOME-15"
@@ -189,6 +207,50 @@ export function ProofTab() {
             )}
           </div>
         ))}
+      </div>
+
+      {/* Live ME Hub On-Chain ME ID Inspector */}
+      <div className="rounded-2xl border border-[#e6e8ec] bg-white p-5 space-y-3">
+        <div>
+          <h3 className="text-sm font-semibold text-[#0f172a]">
+            Live On-Chain ME Hub DID Inspector
+          </h3>
+          <p className="text-xs text-[#526071] mt-0.5">
+            Query any numeric ME ID (<code className="font-mono">2612149475788</code>), Cosmos address (<code className="font-mono">me1...</code>), or EVM wallet directly from ME Hub.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={didQuery}
+            onChange={(e) => setDidQuery(e.target.value)}
+            placeholder="2612149475788 or me1..."
+            className="flex-1 min-w-0 rounded-xl border border-[#e6e8ec] bg-[#fafaf8] px-3.5 py-2 text-xs font-mono text-[#0f172a] focus:outline-none focus:border-[#0c4b37]"
+          />
+          <button
+            type="button"
+            disabled={didLoading}
+            onClick={() => void queryMeHubDid()}
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#0c4b37] px-4 py-2 text-xs font-semibold text-white hover:bg-[#083828] cursor-pointer"
+          >
+            <Search className="h-3.5 w-3.5" />
+            {didLoading ? 'Querying…' : 'Query ME Hub'}
+          </button>
+        </div>
+        {didLookup && (
+          <pre className="overflow-x-auto rounded-xl bg-[#0f172a] p-3.5 text-[11px] font-mono text-emerald-200 leading-relaxed">
+            {JSON.stringify(
+              {
+                verified: didLookup.verified,
+                source: didLookup.source,
+                profile: didLookup.profile,
+                endpointCalled: (didLookup.meHubProof as { endpointCalled?: string } | undefined)?.endpointCalled,
+              },
+              null,
+              2
+            )}
+          </pre>
+        )}
       </div>
 
       {/* Live Confirmed ME Network Transactions */}

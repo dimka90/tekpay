@@ -63,7 +63,7 @@ tekpay/
 | **EVM JSON-RPC** | `http://118.175.0.249:8545` *(proxied via `/api/me/rpc` over HTTPS in `web/`)* |
 | **ME Hub Cosmos REST / DID** | `http://118.175.0.249:1317` *(proxied via `/api/me/did` over HTTPS in `web/`)* |
 | **Block Explorer** | `https://www.explorer-testnet.me/` |
-| **Deployer / Verified Merchant #1** | `0x464Ea006F1D76a737Da56B576143aaEC97440089` (`me1ge82qph36a48xld9ddtkzsa2ajt5gqyf9kwn3s` · Live Testnet ME ID **`2612149475788`**, `DID_STATUS_ACTIVE`, `KYC_LEVEL_ONE`) |
+| **Deployer / Verified Merchant #1** | `0x464Ea006F1D76a737Da56B576143aaEC97440089` (`me1ge82qph36a48xld9ddtkzsa2ajt5gqyf9kwn3s` · Live Testnet ME ID **`2612149475788`**, `DID_STATUS_ACTIVE`, `KYC_LEVEL_TWO`) |
 | **`TekPayUSD (tUSDT)`** | [`0xFfE18f443143CCE1EB081f915a21614ee16754E5`](https://www.explorer-testnet.me/address/0xFfE18f443143CCE1EB081f915a21614ee16754E5) |
 | **`TekPayEscrow`** | [`0xf512Ffc14767F4A9Ee3B837d936D47B42c836304`](https://www.explorer-testnet.me/address/0xf512Ffc14767F4A9Ee3B837d936D47B42c836304) |
 
