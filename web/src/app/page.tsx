@@ -16,27 +16,27 @@ export default function HomePage() {
           <section className="mx-auto w-full max-w-[1220px] px-4 sm:px-6 py-10 lg:py-8 flex-1 flex items-center">
             <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
               <div className="lg:col-span-5">
-                <div className="flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.16em] text-[#59636e]">
+                <div className="flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.16em] text-[#475569]">
                   <span className="h-[1.5px] w-6 bg-[#0d1117]" />
-                  <span>Payments for Humans, Merchants &amp; AI Agents</span>
+                  <span>Built for Meta Earth · ME ID Verified</span>
                 </div>
 
-                <h1 className="mt-6 text-[42px] sm:text-[56px] font-extrabold tracking-[-0.04em] text-[#0d1117] leading-[1.06]">
-                  MEC, stablecoins
+                <h1 className="mt-6 text-[44px] sm:text-[58px] font-extrabold tracking-[-0.04em] text-[#0d1117] leading-[1.06]">
+                  Crypto &amp; local
                   <br />
-                  &amp; local banks,
+                  banks, verified
                   <br />
-                  <span className="relative inline-block">
-                    <span className="relative z-10">both ways.</span>
+                  <span className="relative inline-block pb-1">
+                    <span className="relative z-10">by ME ID.</span>
                     <span
                       aria-hidden="true"
-                      className="absolute left-0 right-0 bottom-1.5 sm:bottom-2 h-2.5 sm:h-3 -rotate-[0.8deg] rounded-full bg-[#cbd5e1]/90 z-0"
+                      className="absolute left-0 right-0 bottom-0 h-[6px] rounded-full bg-[#38bdf8]/45 z-0"
                     />
                   </span>
                 </h1>
 
-                <p className="mt-6 text-[15px] sm:text-[17px] text-[#59636e] leading-relaxed max-w-[440px]">
-                  Pay verified merchants in MEC or stablecoins. Bridge straight to 299 Nigerian banks. Collect payments with 2-line checkout. Let guardrailed AI agents pay safely on Meta Earth.
+                <p className="mt-6 text-[16px] sm:text-[17.5px] font-normal text-[#334155] leading-[1.65] max-w-[465px]">
+                  Pay verified merchants in <strong className="font-semibold text-[#0d1117]">MEC</strong> or stablecoins, drop a 2-line checkout onto any storefront, cash out straight to local banks, and put hard on-chain spend caps on AI agents.
                 </p>
 
                 <div className="mt-9 flex flex-wrap items-center gap-5">
