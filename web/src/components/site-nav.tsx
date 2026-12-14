@@ -169,10 +169,13 @@ export function SiteNav() {
                 </Link>
                 <button
                   type="button"
-                  onClick={() => void disconnect()}
-                  title="Disconnect wallet"
-                  aria-label="Disconnect wallet"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#dde4f0] bg-white text-[#59636e] hover:text-[#0d1117] cursor-pointer"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    void disconnect();
+                  }}
+                  title="Sign out"
+                  aria-label="Sign out"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#dde4f0] bg-white text-[#59636e] hover:text-[#0d1117] hover:border-[#0d1117]/30 cursor-pointer transition-colors"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                 </button>
@@ -247,6 +250,22 @@ export function SiteNav() {
                 ))}
               </div>
             </div>
+
+            {address && (
+              <div className="mt-3 pt-3 border-t border-[#f1f5f9]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    void disconnect();
+                  }}
+                  className="w-full flex items-center justify-center gap-2 rounded-xl border border-[#dde4f0] bg-[#f7f9fc] px-3.5 py-2.5 text-xs font-bold text-[#0d1117] hover:bg-[#f1f5f9] cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
       </header>

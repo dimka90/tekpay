@@ -10,7 +10,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { PrivyProvider, usePrivy, useWallets } from '@privy-io/react-auth';
+import { usePathname, useRouter } from 'next/navigation';
+import {
+  PrivyProvider,
+  useLogin,
+  usePrivy,
+  useWallets,
+} from '@privy-io/react-auth';
 import {
   createPublicClient,
   createWalletClient,
@@ -138,6 +144,8 @@ function getInjectedEthereum(): Eip1193Provider | null {
 function CoreWalletProvider({
   children,
   privyConfigured,
+  privyReady,
+  privyAuthenticated,
   privyAddress,
   privyEmail,
   privyLogin,
@@ -146,14 +154,18 @@ function CoreWalletProvider({
 }: {
   children: ReactNode;
   privyConfigured: boolean;
+  privyReady: boolean;
+  privyAuthenticated: boolean;
   privyAddress: Address | null;
   privyEmail: string | null;
   privyLogin: (() => void) | null;
   privyLogout: (() => Promise<void>) | null;
   privyProviderGetter: (() => Promise<Eip1193Provider | null>) | null;
 }) {
+  const router = useRouter();
   const [serverSession, setServerSession] = useState<ServerSessionState | null>(null);
   const [sessionLoading, setSessionLoading] = useState(true);
+  const [signingOut, setSigningOut] = useState(false);
   const [chainId, setChainId] = useState<number | null>(ME_CHAIN_ID);
   const [mecBalance, setMecBalance] = useState('12.50');
   const [tUsdtBalance, setTUsdtBalance] = useState('420.00');
@@ -163,14 +175,22 @@ function CoreWalletProvider({
   const [activities, setActivities] = useState<ActivityEntry[]>(INITIAL_ACTIVITIES);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const syncedPrivyAddrRef = useRef<string | null>(null);
+  const signingOutRef = useRef(false);
+  const signedOutOnceRef = useRef(false);
 
   // 1. Hydrate persisted HttpOnly session cookie on initial load
   useEffect(() => {
     let alive = true;
-    fetch('/api/auth/session', { cache: 'no-store' })
+    fetch('/api/auth/session', { cache: 'no-store', credentials: 'same-origin' })
       .then((r) => r.json())
       .then((data) => {
-        if (alive && data?.authenticated && data?.session) {
+        if (
+          alive &&
+          !signingOutRef.current &&
+          !signedOutOnceRef.current &&
+          data?.authenticated &&
+          data?.session
+        ) {
           setServerSession(data.session as ServerSessionState);
         }
       })
@@ -183,13 +203,42 @@ function CoreWalletProvider({
     };
   }, []);
 
-  // 2. Auto-sync Privy logins into our signed HttpOnly cookie
+  // 2. Reconcile stale Privy cookie: if HttpOnly cookie says provider === 'privy'
+  //    but Privy itself reports ready && !authenticated, purge the stale cookie immediately.
   useEffect(() => {
-    if (!privyAddress || syncedPrivyAddrRef.current === privyAddress) return;
+    if (
+      privyConfigured &&
+      privyReady &&
+      !privyAuthenticated &&
+      serverSession?.provider === 'privy'
+    ) {
+      syncedPrivyAddrRef.current = null;
+      setServerSession(null);
+      fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+      }).catch(() => {});
+    }
+  }, [privyConfigured, privyReady, privyAuthenticated, serverSession]);
+
+  // 3. Auto-sync ONLY explicitly authenticated Privy logins into our signed HttpOnly cookie
+  useEffect(() => {
+    if (
+      signingOut ||
+      signingOutRef.current ||
+      !privyReady ||
+      !privyAuthenticated ||
+      !privyAddress ||
+      syncedPrivyAddrRef.current === privyAddress
+    ) {
+      return;
+    }
     syncedPrivyAddrRef.current = privyAddress;
+    signedOutOnceRef.current = false;
     fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
       body: JSON.stringify({
         provider: 'privy',
         address: privyAddress,
@@ -198,33 +247,46 @@ function CoreWalletProvider({
     })
       .then((r) => r.json())
       .then((data) => {
-        if (data?.ok && data?.session) {
+        if (!signingOutRef.current && data?.ok && data?.session) {
           setServerSession(data.session as ServerSessionState);
         }
       })
       .catch(() => {});
-  }, [privyAddress, privyEmail]);
+  }, [signingOut, privyReady, privyAuthenticated, privyAddress, privyEmail]);
 
-  const address: Address | null = privyAddress
-    ? privyAddress
-    : serverSession?.address
-      ? (serverSession.address as Address)
+  const activePrivyAddress =
+    !signingOut && privyReady && privyAuthenticated ? privyAddress : null;
+  const activePrivyEmail =
+    !signingOut && privyReady && privyAuthenticated ? privyEmail : null;
+  const activeServerSession = signingOut
+    ? null
+    : privyConfigured &&
+        privyReady &&
+        !privyAuthenticated &&
+        serverSession?.provider === 'privy'
+      ? null
+      : serverSession;
+
+  const address: Address | null = activePrivyAddress
+    ? activePrivyAddress
+    : activeServerSession?.address
+      ? (activeServerSession.address as Address)
       : null;
 
-  const authMode: WalletContextValue['authMode'] = privyAddress
+  const authMode: WalletContextValue['authMode'] = activePrivyAddress
     ? 'privy'
-    : serverSession?.provider || 'none';
+    : activeServerSession?.provider || 'none';
 
-  const email = privyEmail || serverSession?.email || null;
+  const email = activePrivyEmail || activeServerSession?.email || null;
   const verifiedSignature = Boolean(
-    privyAddress || serverSession?.verifiedSignature
+    activePrivyAddress || activeServerSession?.verifiedSignature
   );
 
   const meIdLabel = useMemo(() => {
     if (!address) return 'Preview Mode · Sign In';
-    if (serverSession?.meId) return `ME ID #${serverSession.meId}`;
+    if (activeServerSession?.meId) return `ME ID #${activeServerSession.meId}`;
     return `MEID:${address.slice(2, 6).toUpperCase()}:${address.slice(-4).toUpperCase()}`;
-  }, [address, serverSession]);
+  }, [address, activeServerSession]);
 
   // Fetch live FX quotes on load
   useEffect(() => {
@@ -320,11 +382,15 @@ function CoreWalletProvider({
    * 4. Verifies the signature server-side with viem verifyMessage & sets HttpOnly cookie.
    */
   const connectInjectedWallet = useCallback(async (): Promise<boolean> => {
+    signingOutRef.current = false;
+    signedOutOnceRef.current = false;
+    setSigningOut(false);
     const eth = getInjectedEthereum();
     if (!eth) {
       await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({ provider: 'guest' }),
       })
         .then((r) => r.json())
@@ -347,7 +413,7 @@ function CoreWalletProvider({
       // Fetch signed challenge nonce & request EIP-191 signature
       const nonceRes = await fetch(
         `/api/auth/nonce?address=${encodeURIComponent(checksumAddr)}`,
-        { cache: 'no-store' }
+        { cache: 'no-store', credentials: 'same-origin' }
       );
       const nonceData = (await nonceRes.json()) as {
         nonce?: string;
@@ -365,6 +431,7 @@ function CoreWalletProvider({
       const loginRes = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({
           provider: 'wallet',
           address: checksumAddr,
@@ -397,10 +464,14 @@ function CoreWalletProvider({
 
   const signInWithEmail = useCallback(
     async (rawEmail: string): Promise<{ ok: boolean; error?: string }> => {
+      signingOutRef.current = false;
+      signedOutOnceRef.current = false;
+      setSigningOut(false);
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
           body: JSON.stringify({ provider: 'email', email: rawEmail }),
         });
         const data = await res.json();
@@ -418,6 +489,9 @@ function CoreWalletProvider({
   );
 
   const connectWithPrivy = useCallback(() => {
+    signingOutRef.current = false;
+    signedOutOnceRef.current = false;
+    setSigningOut(false);
     if (privyConfigured && privyLogin) {
       privyLogin();
     } else {
@@ -428,9 +502,13 @@ function CoreWalletProvider({
   }, [privyConfigured, privyLogin]);
 
   const enterGuestDemo = useCallback(async () => {
+    signingOutRef.current = false;
+    signedOutOnceRef.current = false;
+    setSigningOut(false);
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
       body: JSON.stringify({ provider: 'guest' }),
     });
     const data = await res.json();
@@ -441,14 +519,30 @@ function CoreWalletProvider({
   }, []);
 
   const disconnect = useCallback(async () => {
+    signingOutRef.current = true;
+    signedOutOnceRef.current = true;
     syncedPrivyAddrRef.current = null;
+    setSigningOut(true);
     setServerSession(null);
-    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
-    if (privyLogout) {
-      await privyLogout().catch(() => {});
+    setMecBalance('12.50');
+    setTUsdtBalance('420.00');
+    setStatusMessage(null);
+
+    try {
+      await Promise.allSettled([
+        fetch('/api/auth/logout', {
+          method: 'POST',
+          credentials: 'same-origin',
+        }),
+        privyLogout ? privyLogout() : Promise.resolve(),
+      ]);
+    } finally {
+      signingOutRef.current = false;
+      setSigningOut(false);
+      router.replace('/');
+      router.refresh();
     }
-    setStatusMessage('Signed out and cleared session cookie.');
-  }, [privyLogout]);
+  }, [privyLogout, router]);
 
   const getWalletClient = useCallback(async () => {
     if (!address || authMode === 'guest' || authMode === 'email') return null;
@@ -516,30 +610,96 @@ function CoreWalletProvider({
 }
 
 function PrivyBridge({ children }: { children: ReactNode }) {
-  const { user, login, logout } = usePrivy();
+  const router = useRouter();
+  const pathname = usePathname();
+  const { ready, authenticated, user, logout } = usePrivy();
   const { wallets } = useWallets();
+  const [loggedOutLocally, setLoggedOutLocally] = useState(false);
 
-  const activeWallet = wallets[0];
-  const privyAddress = (activeWallet?.address || user?.wallet?.address || null) as Address | null;
-  const privyEmail = user?.google?.email || user?.email?.address || null;
+  // Release the local logout latch once Privy itself confirms unauthenticated state
+  useEffect(() => {
+    if (!authenticated) {
+      setLoggedOutLocally(false);
+    }
+  }, [authenticated]);
+
+  const { login } = useLogin({
+    onComplete: () => {
+      setLoggedOutLocally(false);
+      if (pathname === '/') {
+        router.push('/app');
+      }
+    },
+  });
+
+  const isPrivyAuthed = Boolean(ready && authenticated && user && !loggedOutLocally);
+
+  // CRITICAL: Only select a wallet when Privy is explicitly authenticated.
+  // useWallets() detects injected browser wallets (e.g. MetaMask) even while
+  // signed out — never leak an unauthenticated wallet into the header or session.
+  const activeWallet = useMemo(() => {
+    if (!isPrivyAuthed || !user) return null;
+    const linkedAddr = user.wallet?.address?.toLowerCase();
+    if (linkedAddr) {
+      const matched = wallets.find(
+        (w) => w.address.toLowerCase() === linkedAddr
+      );
+      if (matched) return matched;
+    }
+    return (
+      wallets.find((w) => w.walletClientType === 'privy') ||
+      wallets[0] ||
+      null
+    );
+  }, [isPrivyAuthed, user, wallets]);
+
+  const privyAddress = isPrivyAuthed
+    ? ((activeWallet?.address || user?.wallet?.address || null) as Address | null)
+    : null;
+  const privyEmail = isPrivyAuthed
+    ? user?.google?.email || user?.email?.address || null
+    : null;
+
+  const handlePrivyLogin = useCallback(() => {
+    setLoggedOutLocally(false);
+    login();
+  }, [login]);
+
+  const handlePrivyLogout = useCallback(async () => {
+    setLoggedOutLocally(true);
+    for (const w of wallets) {
+      try {
+        if (typeof w.disconnect === 'function') {
+          w.disconnect();
+        }
+      } catch {
+        // Ignore wallet-level disconnect errors
+      }
+    }
+    if (authenticated) {
+      await logout();
+    }
+  }, [authenticated, logout, wallets]);
 
   const getPrivyProvider = useCallback(async (): Promise<Eip1193Provider | null> => {
-    if (!activeWallet) return null;
+    if (!isPrivyAuthed || !activeWallet) return null;
     try {
       const p = await activeWallet.getEthereumProvider();
       return p as unknown as Eip1193Provider;
     } catch {
       return null;
     }
-  }, [activeWallet]);
+  }, [isPrivyAuthed, activeWallet]);
 
   return (
     <CoreWalletProvider
       privyConfigured={true}
+      privyReady={ready}
+      privyAuthenticated={isPrivyAuthed}
       privyAddress={privyAddress}
       privyEmail={privyEmail}
-      privyLogin={login}
-      privyLogout={logout}
+      privyLogin={handlePrivyLogin}
+      privyLogout={handlePrivyLogout}
       privyProviderGetter={getPrivyProvider}
     >
       {children}
@@ -578,6 +738,8 @@ export function TekPayWalletProvider({ children }: { children: ReactNode }) {
   return (
     <CoreWalletProvider
       privyConfigured={false}
+      privyReady={true}
+      privyAuthenticated={false}
       privyAddress={null}
       privyEmail={null}
       privyLogin={null}

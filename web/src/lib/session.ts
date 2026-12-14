@@ -113,6 +113,7 @@ export function clearSessionCookie(res: NextResponse, req?: NextRequest): void {
     secure: isHttpsRequest(req),
     path: '/',
     maxAge: 0,
+    expires: new Date(0),
   });
 }
 
