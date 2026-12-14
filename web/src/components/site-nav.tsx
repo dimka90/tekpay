@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowRight, LogOut, Sparkles, Wallet, X } from 'lucide-react';
+import { ArrowRight, LogOut, Menu, Sparkles, Wallet, X } from 'lucide-react';
 import { useTekPayWallet } from './wallet-provider';
 import type { DisplayCurrency } from '@/lib/fx';
 
@@ -13,6 +13,7 @@ export function SiteNav() {
   const pathname = usePathname();
   const router = useRouter();
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const {
     address,
@@ -25,6 +26,24 @@ export function SiteNav() {
     disconnect,
   } = useTekPayWallet();
 
+  // Close overlays cleanly on Escape key (keyboard accessibility)
+  useEffect(() => {
+    if (!authModalOpen && !mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAuthModalOpen(false);
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [authModalOpen, mobileMenuOpen]);
+
+  // Close mobile drawer on route change
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
   const navLinks = [
     { href: '/app', label: 'Personal' },
     { href: '/demo-shop', label: 'Business' },
@@ -35,8 +54,15 @@ export function SiteNav() {
 
   return (
     <>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-[#0d1117] focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white"
+      >
+        Skip to main content
+      </a>
+
       <header className="no-print sticky top-0 z-40 bg-[#f7f9fc]/85 backdrop-blur-md">
-        <div className="mx-auto flex h-20 max-w-[1220px] items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex h-20 max-w-[1220px] items-center justify-between gap-3 px-4 sm:px-6">
           {/* Brand Wordmark */}
           <Link
             href="/"
@@ -57,15 +83,18 @@ export function SiteNav() {
           >
             {navLinks.map((item) => {
               const baseHref = item.href.split('?')[0];
+              const isExactApp = item.href === '/app' && pathname === '/app';
               const active =
-                baseHref !== '/app' && pathname.startsWith(baseHref);
+                isExactApp ||
+                (baseHref !== '/app' && pathname.startsWith(baseHref));
               return (
                 <Link
                   key={item.label}
                   href={item.href}
+                  aria-current={active ? 'page' : undefined}
                   className={`rounded-full px-4 py-1.5 text-[13.5px] font-medium transition-colors ${
                     active
-                      ? 'bg-[#f1f5f9] text-[#0d1117]'
+                      ? 'bg-[#f1f5f9] text-[#0d1117] font-semibold'
                       : 'text-[#4b5563] hover:text-[#0d1117]'
                   }`}
                 >
@@ -75,8 +104,8 @@ export function SiteNav() {
             })}
           </nav>
 
-          {/* Right Controls: Larger Currency Switcher + Single Unified CTA */}
-          <div className="flex items-center gap-3 shrink-0">
+          {/* Right Controls: Currency Switcher + Unified CTA + Mobile Menu */}
+          <div className="flex items-center gap-2.5 shrink-0">
             <div
               className="hidden sm:flex items-center rounded-full border border-[#dde4f0] bg-white p-1 shadow-[0_2px_10px_rgba(13,17,23,0.03)]"
               role="group"
@@ -86,6 +115,7 @@ export function SiteNav() {
                 <button
                   key={c}
                   type="button"
+                  aria-pressed={currency === c}
                   onClick={() => setCurrency(c)}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-bold tracking-wide transition-colors cursor-pointer ${
                     currency === c
@@ -99,10 +129,10 @@ export function SiteNav() {
             </div>
 
             {address ? (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <Link
                   href="/app"
-                  className="inline-flex items-center gap-2 rounded-full border border-[#d5dee9] bg-white px-4 py-2 text-xs font-bold text-[#0d1117] shadow-2xs"
+                  className="inline-flex items-center gap-2 rounded-full border border-[#d5dee9] bg-white px-3.5 py-2 text-xs font-bold text-[#0d1117] shadow-2xs"
                 >
                   <span className="h-2 w-2 rounded-full bg-[#0f4c81]" />
                   <span className="font-mono">
@@ -114,7 +144,8 @@ export function SiteNav() {
                 <button
                   type="button"
                   onClick={() => void disconnect()}
-                  title="Disconnect"
+                  title="Disconnect wallet"
+                  aria-label="Disconnect wallet"
                   className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#dde4f0] bg-white text-[#59636e] hover:text-[#0d1117] cursor-pointer"
                 >
                   <LogOut className="h-3.5 w-3.5" />
@@ -124,19 +155,82 @@ export function SiteNav() {
               <button
                 type="button"
                 onClick={() => setAuthModalOpen(true)}
-                className="inline-flex items-center gap-2 rounded-full bg-[#0d1117] px-5 py-2.5 text-[13.5px] font-bold text-white hover:bg-[#1f2937] transition-colors cursor-pointer shadow-xs"
+                className="inline-flex items-center gap-2 rounded-full bg-[#0d1117] px-4 sm:px-5 py-2.5 text-[13px] sm:text-[13.5px] font-bold text-white hover:bg-[#1f2937] transition-colors cursor-pointer shadow-xs"
               >
                 <span>Get started</span>
                 <ArrowRight className="h-3.5 w-3.5 hidden sm:inline" />
               </button>
             )}
+
+            {/* Mobile / Tablet Navigation Drawer Button */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={mobileMenuOpen}
+              className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#dde4f0] bg-white text-[#0d1117] hover:bg-[#f1f5f9] cursor-pointer"
+            >
+              {mobileMenuOpen ? (
+                <X className="h-4 w-4" />
+              ) : (
+                <Menu className="h-4 w-4" />
+              )}
+            </button>
           </div>
         </div>
+
+        {/* Mobile / Tablet Dropdown Menu */}
+        {mobileMenuOpen && (
+          <div className="lg:hidden border-t border-[#e4e9f2] bg-white px-4 py-4 shadow-lg">
+            <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
+              {navLinks.map((item) => (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-xl px-3.5 py-2.5 text-sm font-semibold text-[#0d1117] hover:bg-[#f7f9fc]"
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+
+            <div className="mt-3 pt-3 border-t border-[#f1f5f9] flex items-center justify-between">
+              <span className="text-xs font-semibold text-[#59636e]">
+                Display Currency
+              </span>
+              <div
+                className="flex items-center rounded-full border border-[#dde4f0] bg-[#f7f9fc] p-0.5"
+                role="group"
+                aria-label="Mobile display currency"
+              >
+                {CURRENCIES.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-pressed={currency === c}
+                    onClick={() => setCurrency(c)}
+                    className={`rounded-full px-3 py-1 text-xs font-bold cursor-pointer ${
+                      currency === c
+                        ? 'bg-[#0d1117] text-white'
+                        : 'text-[#59636e]'
+                    }`}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </header>
 
-      {/* Unified Sign In / Get Started Modal */}
+      {/* Accessible Unified Sign In / Get Started Modal */}
       {authModalOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="auth-modal-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 backdrop-blur-xs p-4"
           onClick={() => setAuthModalOpen(false)}
         >
@@ -149,7 +243,10 @@ export function SiteNav() {
                 <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#0f4c81]">
                   Sign In or Create Account
                 </p>
-                <h2 className="mt-1 text-xl font-extrabold tracking-tight text-[#0d1117]">
+                <h2
+                  id="auth-modal-title"
+                  className="mt-1 text-xl font-extrabold tracking-tight text-[#0d1117]"
+                >
                   Get started with TekPay.
                 </h2>
                 <p className="mt-1 text-xs text-[#59636e]">

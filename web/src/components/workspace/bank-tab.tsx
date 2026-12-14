@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -38,6 +38,25 @@ export function BankTab() {
   const [bankSearch, setBankSearch] = useState('');
   const [selectedBank, setSelectedBank] = useState<NigerianBank | null>(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const bankBoxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (bankBoxRef.current && !bankBoxRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [dropdownOpen]);
 
   // Withdraw (MEC/tUSDT -> Naira Bank)
   const [accountNumber, setAccountNumber] = useState('');
@@ -268,13 +287,14 @@ export function BankTab() {
       {direction === 'withdraw' ? (
         <div className="rounded-2xl border border-[#e6e8ec] bg-white p-5 space-y-4">
           {/* Searchable Bank Combobox */}
-          <div className="relative">
-            <label className="text-xs font-medium text-[#526071]">
+          <div className="relative" ref={bankBoxRef}>
+            <label htmlFor="bank-search-input" className="text-xs font-medium text-[#526071]">
               Select Nigerian Bank ({bankTotal} supported)
             </label>
             <div className="mt-1 relative">
               <Search className="h-4 w-4 text-[#526071] absolute left-3 top-3" />
               <input
+                id="bank-search-input"
                 type="text"
                 value={dropdownOpen ? bankSearch : selectedBank?.name || bankSearch}
                 onFocus={() => {

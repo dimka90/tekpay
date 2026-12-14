@@ -10,7 +10,7 @@ export default function HomePage() {
     <div className="min-h-screen flex flex-col bg-[#f7f9fc]">
       <SiteNav />
 
-      <main className="flex-1">
+      <main id="main-content" className="flex-1">
         {/* Full-Viewport First Screen: Hero centered + Marquee anchored strictly to bottom */}
         <div className="lg:min-h-[calc(100svh-80px)] flex flex-col justify-between">
           <section className="mx-auto w-full max-w-[1220px] px-4 sm:px-6 py-10 lg:py-8 flex-1 flex items-center">

@@ -16,6 +16,10 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 html,
 body {
   margin: 0;
@@ -25,6 +29,24 @@ body {
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+:focus-visible {
+  outline: 2px solid #0f4c81;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-tekpay-marquee,
+  .animate-float-a,
+  .animate-float-b,
+  .animate-float-c,
+  .animate-orbit-slow {
+    animation: none !important;
+  }
 }
 
 ::selection {

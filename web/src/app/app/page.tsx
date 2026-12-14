@@ -159,7 +159,7 @@ function WorkspaceInner() {
           </aside>
 
           {/* Main Workspace Canvas */}
-          <main className="lg:col-span-9 space-y-5 min-w-0">
+          <main id="main-content" className="lg:col-span-9 space-y-5 min-w-0">
             {/* Mintly-Style Large Editorial Mode Switcher on Home */}
             {tab === 'home' && (
               <div className="space-y-5">

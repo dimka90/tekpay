@@ -3,18 +3,21 @@
 import { useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  Coins,
   Copy,
   ExternalLink,
   RefreshCw,
   Search,
   ShieldCheck,
 } from 'lucide-react';
+import { useTekPayWallet } from '@/components/wallet-provider';
 import {
   explorerAddressUrl,
   explorerTxUrl,
   isContractsDeployed,
   ME_CHAIN_ID,
   TEKPAY_ESCROW_ADDRESS,
+  TEKPAY_USD_ABI,
   TEKPAY_USD_ADDRESS,
 } from '@/lib/me-network';
 
@@ -63,12 +66,60 @@ interface TelemetryData {
 }
 
 export function ProofTab() {
+  const {
+    address,
+    authMode,
+    getWalletClient,
+    ensureMeNetwork,
+    refreshBalances,
+    addActivity,
+  } = useTekPayWallet();
   const [telemetry, setTelemetry] = useState<TelemetryData | null>(null);
   const [loading, setLoading] = useState(false);
   const [copiedSdk, setCopiedSdk] = useState(false);
+  const [faucetBusy, setFaucetBusy] = useState(false);
+  const [faucetMsg, setFaucetMsg] = useState<string | null>(null);
   const [didQuery, setDidQuery] = useState('2612149475788');
   const [didLookup, setDidLookup] = useState<Record<string, unknown> | null>(null);
   const [didLoading, setDidLoading] = useState(false);
+
+  async function claimFaucet() {
+    setFaucetMsg(null);
+    if (!address || authMode === 'guest') {
+      setFaucetMsg('Connect a real ME Network wallet (MetaMask / Privy) to claim 1,000 tUSDT on-chain.');
+      return;
+    }
+    setFaucetBusy(true);
+    try {
+      await ensureMeNetwork();
+      const wc = await getWalletClient();
+      if (!wc) throw new Error('Wallet client unavailable.');
+      const hash = await wc.writeContract({
+        address: TEKPAY_USD_ADDRESS,
+        abi: TEKPAY_USD_ABI,
+        functionName: 'faucet',
+        args: [],
+        account: address,
+        chain: wc.chain,
+      });
+      setFaucetMsg(`Minted 1,000 tUSDT live on ME Testnet! Tx: ${hash.slice(0, 16)}…`);
+      addActivity({
+        title: 'TekPayUSD Testnet Faucet',
+        subtitle: 'Claimed 1,000 tUSDT on ME Network (chainId: 400)',
+        amountLabel: '+1,000.00 tUSDT',
+        direction: 'in',
+        status: 'Settled',
+        txHash: hash,
+      });
+      setTimeout(() => void refreshBalances(), 3000);
+    } catch (err) {
+      setFaucetMsg(
+        err instanceof Error ? err.message : 'Faucet claim cancelled or cooldown active (1h).'
+      );
+    } finally {
+      setFaucetBusy(false);
+    }
+  }
 
   async function queryMeHubDid(q?: string) {
     const target = (q ?? didQuery).trim();
@@ -196,17 +247,35 @@ export function ProofTab() {
               </p>
             </div>
             {isContractsDeployed() && (
-              <a
-                href={explorerAddressUrl(c.addr)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-[#0f4c81] font-semibold hover:underline"
-              >
-                Explorer <ExternalLink className="h-3.5 w-3.5" />
-              </a>
+              <div className="flex items-center gap-2 shrink-0">
+                {c.addr === TEKPAY_USD_ADDRESS && (
+                  <button
+                    type="button"
+                    disabled={faucetBusy}
+                    onClick={() => void claimFaucet()}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0d1117] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#1f2937] disabled:opacity-60 cursor-pointer"
+                  >
+                    <Coins className="h-3 w-3" />
+                    {faucetBusy ? 'Minting…' : 'Claim 1,000 tUSDT'}
+                  </button>
+                )}
+                <a
+                  href={explorerAddressUrl(c.addr)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[#0f4c81] font-semibold hover:underline"
+                >
+                  Explorer <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
             )}
           </div>
         ))}
+        {faucetMsg && (
+          <p className="rounded-xl border border-[#d5dee9] bg-[#f1f5f9] px-3.5 py-2.5 text-xs text-[#0d1117]">
+            {faucetMsg}
+          </p>
+        )}
       </div>
 
       {/* Live ME Hub On-Chain ME ID Inspector */}
