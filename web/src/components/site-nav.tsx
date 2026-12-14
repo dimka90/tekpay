@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowRight, LogOut, Menu, Sparkles, Wallet, X } from 'lucide-react';
+import { ArrowRight, Loader2, LogOut, Mail, Menu, ShieldCheck, Sparkles, Wallet, X } from 'lucide-react';
 import { useTekPayWallet } from './wallet-provider';
 import type { DisplayCurrency } from '@/lib/fx';
 
@@ -14,17 +14,41 @@ export function SiteNav() {
   const router = useRouter();
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [emailInput, setEmailInput] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const {
     address,
+    email,
     authMode,
+    privyConfigured,
     currency,
     setCurrency,
     connectWithPrivy,
+    signInWithEmail,
     connectInjectedWallet,
     enterGuestDemo,
     disconnect,
   } = useTekPayWallet();
+
+  async function handleEmailSubmit(e: FormEvent) {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthBusy(true);
+    try {
+      const res = await signInWithEmail(emailInput);
+      if (!res.ok) {
+        setAuthError(res.error || 'Please enter a valid email.');
+      } else {
+        setAuthModalOpen(false);
+        setEmailInput('');
+        router.push('/app');
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  }
 
   // Close overlays cleanly on Escape key (keyboard accessibility)
   useEffect(() => {
@@ -138,7 +162,9 @@ export function SiteNav() {
                   <span className="font-mono">
                     {authMode === 'guest'
                       ? 'Demo'
-                      : `${address.slice(0, 6)}…${address.slice(-4)}`}
+                      : email
+                        ? email.split('@')[0]
+                        : `${address.slice(0, 6)}…${address.slice(-4)}`}
                   </span>
                 </Link>
                 <button
@@ -263,49 +289,105 @@ export function SiteNav() {
               </button>
             </div>
 
-            <div className="mt-6 space-y-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthModalOpen(false);
-                  connectWithPrivy();
-                  router.push('/app');
-                }}
-                className="w-full flex items-center justify-between rounded-2xl bg-[#0d1117] px-5 py-3.5 text-sm font-bold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-2.5">
-                  <Sparkles className="h-4 w-4 text-sky-300" />
-                  Continue with Gmail / Email
-                </span>
-                <ArrowRight className="h-4 w-4 text-slate-400" />
-              </button>
+            <div className="mt-5 space-y-3">
+              {privyConfigured ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthModalOpen(false);
+                    connectWithPrivy();
+                    router.push('/app');
+                  }}
+                  className="w-full flex items-center justify-between rounded-2xl bg-[#0d1117] px-5 py-3.5 text-sm font-bold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Sparkles className="h-4 w-4 text-sky-300" />
+                    Continue with Gmail / Email
+                  </span>
+                  <ArrowRight className="h-4 w-4 text-slate-400" />
+                </button>
+              ) : (
+                <form onSubmit={handleEmailSubmit} className="space-y-2">
+                  <label htmlFor="tekpay-auth-email" className="sr-only">
+                    Email address
+                  </label>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1 min-w-0">
+                      <Mail className="h-4 w-4 text-[#64748b] absolute left-3.5 top-3.5" />
+                      <input
+                        id="tekpay-auth-email"
+                        type="email"
+                        required
+                        value={emailInput}
+                        onChange={(e) => setEmailInput(e.target.value)}
+                        placeholder="you@gmail.com"
+                        className="w-full rounded-2xl border border-[#dde4f0] bg-[#f7f9fc] pl-10 pr-3.5 py-3 text-sm text-[#0d1117] focus:bg-white focus:border-[#0d1117]"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={authBusy}
+                      className="shrink-0 inline-flex items-center gap-1.5 rounded-2xl bg-[#0d1117] px-4 py-3 text-xs font-bold text-white hover:bg-[#1f2937] disabled:opacity-60 cursor-pointer"
+                    >
+                      {authBusy ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <span>Sign In</span>
+                      )}
+                    </button>
+                  </div>
+                  {authError && (
+                    <p className="text-xs text-rose-700 px-1">{authError}</p>
+                  )}
+                </form>
+              )}
+
+              <div className="flex items-center gap-3 text-[11px] font-medium text-[#94a3b8]">
+                <span className="h-px flex-1 bg-[#e4e9f2]" />
+                <span>or connect Web3 wallet</span>
+                <span className="h-px flex-1 bg-[#e4e9f2]" />
+              </div>
 
               <button
                 type="button"
-                onClick={() => {
-                  setAuthModalOpen(false);
-                  void connectInjectedWallet().then(() => router.push('/app'));
+                disabled={authBusy}
+                onClick={async () => {
+                  setAuthBusy(true);
+                  const ok = await connectInjectedWallet();
+                  setAuthBusy(false);
+                  if (ok) {
+                    setAuthModalOpen(false);
+                    router.push('/app');
+                  }
                 }}
                 className="w-full flex items-center justify-between rounded-2xl border border-[#dde4f0] bg-white px-5 py-3.5 text-sm font-bold text-[#0d1117] hover:bg-[#f7f9fc] transition-colors cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2.5">
                   <Wallet className="h-4 w-4 text-[#0d1117]" />
-                  Connect MetaMask / ME Wallet
+                  MetaMask / ME Wallet (SIWE Sign)
                 </span>
                 <ArrowRight className="h-4 w-4 text-[#64748b]" />
               </button>
 
               <button
                 type="button"
-                onClick={() => {
+                disabled={authBusy}
+                onClick={async () => {
+                  setAuthBusy(true);
+                  await enterGuestDemo();
+                  setAuthBusy(false);
                   setAuthModalOpen(false);
-                  enterGuestDemo();
                   router.push('/app');
                 }}
                 className="w-full rounded-2xl bg-[#f1f5f9] px-5 py-3 text-xs font-bold text-[#475569] hover:bg-[#e2e8f0] hover:text-[#0d1117] transition-colors cursor-pointer"
               >
                 Try Sandbox Demo (No Wallet Needed)
               </button>
+
+              <p className="pt-1 flex items-center justify-center gap-1.5 text-[11px] text-[#64748b]">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#0f4c81]" />
+                <span>Protected by HMAC-signed HttpOnly session cookies</span>
+              </p>
             </div>
           </div>
         </div>

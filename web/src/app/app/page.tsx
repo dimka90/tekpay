@@ -229,7 +229,7 @@ function WorkspaceInner() {
                       </button>
                       <button
                         type="button"
-                        onClick={enterGuestDemo}
+                        onClick={() => void enterGuestDemo()}
                         className="inline-flex items-center gap-1.5 rounded-full border border-white/25 px-4 py-2 text-xs font-semibold text-white hover:bg-white/10 cursor-pointer"
                       >
                         Sandbox Demo

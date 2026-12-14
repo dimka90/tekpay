@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -16,6 +17,7 @@ import {
   custom,
   formatEther,
   formatUnits,
+  getAddress,
   http,
   type Address,
 } from 'viem';
@@ -47,11 +49,22 @@ export interface ActivityEntry {
   timestampIso: string;
 }
 
+interface ServerSessionState {
+  id: string;
+  provider: 'privy' | 'wallet' | 'email' | 'guest';
+  address: string;
+  email: string | null;
+  meId: string;
+  verifiedSignature: boolean;
+}
+
 interface WalletContextValue {
   address: Address | null;
   email: string | null;
   meIdLabel: string;
-  authMode: 'none' | 'privy' | 'injected' | 'guest';
+  authMode: 'none' | 'privy' | 'wallet' | 'email' | 'guest';
+  verifiedSignature: boolean;
+  sessionLoading: boolean;
   privyConfigured: boolean;
   chainId: number | null;
   mecBalance: string;
@@ -64,8 +77,9 @@ interface WalletContextValue {
   activities: ActivityEntry[];
   addActivity: (entry: Omit<ActivityEntry, 'id' | 'timestampIso'>) => void;
   connectWithPrivy: () => void;
-  connectInjectedWallet: () => Promise<void>;
-  enterGuestDemo: () => void;
+  signInWithEmail: (email: string) => Promise<{ ok: boolean; error?: string }>;
+  connectInjectedWallet: () => Promise<boolean>;
+  enterGuestDemo: () => Promise<void>;
   disconnect: () => Promise<void>;
   ensureMeNetwork: () => Promise<boolean>;
   getWalletClient: () => Promise<ReturnType<typeof createWalletClient> | null>;
@@ -90,6 +104,7 @@ const INITIAL_ACTIVITIES: ActivityEntry[] = [
     amountLabel: '-21.25 tUSDT',
     direction: 'out',
     status: 'Settled',
+    txHash: '0x6d13305857ed88448a1504428e143f61ab575b499811fc7230e156b52c4a01f6',
     timestampIso: '2026-12-14T10:15:00.000Z',
   },
   {
@@ -136,8 +151,8 @@ function CoreWalletProvider({
   privyLogout: (() => Promise<void>) | null;
   privyProviderGetter: (() => Promise<Eip1193Provider | null>) | null;
 }) {
-  const [injectedAddress, setInjectedAddress] = useState<Address | null>(null);
-  const [guestMode, setGuestMode] = useState(false);
+  const [serverSession, setServerSession] = useState<ServerSessionState | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(true);
   const [chainId, setChainId] = useState<number | null>(ME_CHAIN_ID);
   const [mecBalance, setMecBalance] = useState('12.50');
   const [tUsdtBalance, setTUsdtBalance] = useState('420.00');
@@ -146,28 +161,69 @@ function CoreWalletProvider({
   const [hideBalances, setHideBalances] = useState(false);
   const [activities, setActivities] = useState<ActivityEntry[]>(INITIAL_ACTIVITIES);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const syncedPrivyAddrRef = useRef<string | null>(null);
+
+  // 1. Hydrate persisted HttpOnly session cookie on initial load
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/auth/session', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((data) => {
+        if (alive && data?.authenticated && data?.session) {
+          setServerSession(data.session as ServerSessionState);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setSessionLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // 2. Auto-sync Privy logins into our signed HttpOnly cookie
+  useEffect(() => {
+    if (!privyAddress || syncedPrivyAddrRef.current === privyAddress) return;
+    syncedPrivyAddrRef.current = privyAddress;
+    fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        provider: 'privy',
+        address: privyAddress,
+        email: privyEmail,
+      }),
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.ok && data?.session) {
+          setServerSession(data.session as ServerSessionState);
+        }
+      })
+      .catch(() => {});
+  }, [privyAddress, privyEmail]);
 
   const address: Address | null = privyAddress
     ? privyAddress
-    : injectedAddress
-      ? injectedAddress
-      : guestMode
-        ? ('0x464Ea006F1D76a737Da56B576143aaEC97440089' as Address)
-        : null;
+    : serverSession?.address
+      ? (serverSession.address as Address)
+      : null;
 
   const authMode: WalletContextValue['authMode'] = privyAddress
     ? 'privy'
-    : injectedAddress
-      ? 'injected'
-      : guestMode
-        ? 'guest'
-        : 'none';
+    : serverSession?.provider || 'none';
+
+  const email = privyEmail || serverSession?.email || null;
+  const verifiedSignature = Boolean(
+    privyAddress || serverSession?.verifiedSignature
+  );
 
   const meIdLabel = useMemo(() => {
-    if (!address) return 'Preview Mode · Connect Wallet';
-    if (authMode === 'guest') return 'MEID:TEKFIR:GUEST:DEMO';
+    if (!address) return 'Preview Mode · Sign In';
+    if (serverSession?.meId) return `ME ID #${serverSession.meId}`;
     return `MEID:${address.slice(2, 6).toUpperCase()}:${address.slice(-4).toUpperCase()}`;
-  }, [address, authMode]);
+  }, [address, serverSession]);
 
   // Fetch live FX quotes on load
   useEffect(() => {
@@ -192,7 +248,7 @@ function CoreWalletProvider({
   }, []);
 
   const refreshBalances = useCallback(async () => {
-    if (!address || authMode === 'guest') return;
+    if (!address || authMode === 'guest' || authMode === 'email') return;
     try {
       const publicClient = createPublicClient({
         chain: meNetworkTestnet,
@@ -211,7 +267,7 @@ function CoreWalletProvider({
         setTUsdtBalance(Number(formatUnits(tokenBal, 6)).toFixed(2));
       }
     } catch {
-      // Keep current display balance if RPC read fails
+      // Keep display balance if RPC read fails
     }
   }, [address, authMode]);
 
@@ -255,57 +311,146 @@ function CoreWalletProvider({
     }
   }, [authMode, privyProviderGetter]);
 
-  const connectInjectedWallet = useCallback(async () => {
+  /**
+   * Real cryptographic EIP-191 Sign-In with Ethereum (SIWE) wallet login:
+   * 1. Requests accounts from MetaMask / ME Wallet.
+   * 2. Fetches a server-signed challenge nonce from GET /api/auth/nonce.
+   * 3. Asks the wallet to sign the human-readable challenge (0 gas).
+   * 4. Verifies the signature server-side with viem verifyMessage & sets HttpOnly cookie.
+   */
+  const connectInjectedWallet = useCallback(async (): Promise<boolean> => {
     const eth = getInjectedEthereum();
     if (!eth) {
-      setGuestMode(true);
+      await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'guest' }),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.ok && d?.session) setServerSession(d.session);
+        })
+        .catch(() => {});
       setStatusMessage(
-        'No browser wallet extension detected — opened Sandbox Demo Mode so you can test every feature right away.'
+        'No browser wallet extension detected — signed into Sandbox Demo Mode (persisted session).'
       );
-      return;
+      return true;
     }
     try {
       const accounts = (await eth.request({
         method: 'eth_requestAccounts',
       })) as string[];
-      if (accounts?.[0]) {
-        setInjectedAddress(accounts[0] as Address);
-        setGuestMode(false);
-        await ensureMeNetwork();
-        setStatusMessage('Connected to ME Network Testnet (Chain ID 400).');
+      if (!accounts?.[0]) return false;
+      const checksumAddr = getAddress(accounts[0]);
+
+      // Fetch signed challenge nonce & request EIP-191 signature
+      const nonceRes = await fetch(
+        `/api/auth/nonce?address=${encodeURIComponent(checksumAddr)}`,
+        { cache: 'no-store' }
+      );
+      const nonceData = (await nonceRes.json()) as {
+        nonce?: string;
+        message?: string;
+      };
+      if (!nonceData.nonce || !nonceData.message) {
+        throw new Error('Could not obtain sign-in challenge.');
       }
-    } catch {
-      setStatusMessage('Wallet connection cancelled.');
+
+      const signature = (await eth.request({
+        method: 'personal_sign',
+        params: [nonceData.message, checksumAddr],
+      })) as `0x${string}`;
+
+      const loginRes = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: 'wallet',
+          address: checksumAddr,
+          nonce: nonceData.nonce,
+          signature,
+        }),
+      });
+      const loginData = await loginRes.json();
+      if (!loginRes.ok || !loginData.ok) {
+        throw new Error(loginData.error || 'Wallet signature verification failed.');
+      }
+
+      setServerSession(loginData.session as ServerSessionState);
+      await ensureMeNetwork();
+      setStatusMessage(
+        'Signed in cryptographically (EIP-191 verified · HttpOnly session active).'
+      );
+      return true;
+    } catch (err) {
+      setStatusMessage(
+        err instanceof Error && /reject|cancel|denied/i.test(err.message)
+          ? 'Wallet sign-in cancelled.'
+          : err instanceof Error
+            ? err.message
+            : 'Wallet sign-in failed.'
+      );
+      return false;
     }
   }, [ensureMeNetwork]);
+
+  const signInWithEmail = useCallback(
+    async (rawEmail: string): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider: 'email', email: rawEmail }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error || 'Invalid email.' };
+        }
+        setServerSession(data.session as ServerSessionState);
+        setStatusMessage(`Signed in as ${data.session.email} (HttpOnly session active).`);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error signing in.' };
+      }
+    },
+    []
+  );
 
   const connectWithPrivy = useCallback(() => {
     if (privyConfigured && privyLogin) {
       privyLogin();
     } else {
-      setGuestMode(true);
       setStatusMessage(
-        'Privy Google/Email login activates automatically when NEXT_PUBLIC_PRIVY_APP_ID is set. Sandbox Demo Mode enabled so you can explore right now.'
+        'Set NEXT_PUBLIC_PRIVY_APP_ID to enable Google OAuth popup — or sign in with Email / MetaMask below.'
       );
     }
   }, [privyConfigured, privyLogin]);
 
-  const enterGuestDemo = useCallback(() => {
-    setGuestMode(true);
-    setStatusMessage('Sandbox Demo Wallet active — all live ME Network reads, NUBAN & AI Guard rails are ready.');
+  const enterGuestDemo = useCallback(async () => {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'guest' }),
+    });
+    const data = await res.json();
+    if (data?.ok && data?.session) {
+      setServerSession(data.session as ServerSessionState);
+    }
+    setStatusMessage('Sandbox Demo session active (persists across refreshes).');
   }, []);
 
   const disconnect = useCallback(async () => {
-    setInjectedAddress(null);
-    setGuestMode(false);
+    syncedPrivyAddrRef.current = null;
+    setServerSession(null);
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     if (privyLogout) {
       await privyLogout().catch(() => {});
     }
-    setStatusMessage('Signed out.');
+    setStatusMessage('Signed out and cleared session cookie.');
   }, [privyLogout]);
 
   const getWalletClient = useCallback(async () => {
-    if (!address || authMode === 'guest') return null;
+    if (!address || authMode === 'guest' || authMode === 'email') return null;
     const provider =
       authMode === 'privy' && privyProviderGetter
         ? await privyProviderGetter()
@@ -336,9 +481,11 @@ function CoreWalletProvider({
     <WalletContext.Provider
       value={{
         address,
-        email: privyEmail,
+        email,
         meIdLabel,
         authMode,
+        verifiedSignature,
+        sessionLoading,
         privyConfigured,
         chainId,
         mecBalance,
@@ -351,6 +498,7 @@ function CoreWalletProvider({
         activities,
         addActivity,
         connectWithPrivy,
+        signInWithEmail,
         connectInjectedWallet,
         enterGuestDemo,
         disconnect,

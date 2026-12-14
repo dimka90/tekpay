@@ -306,7 +306,7 @@ export default function HostedPayPage({
                   </button>
                   <button
                     type="button"
-                    onClick={enterGuestDemo}
+                    onClick={() => void enterGuestDemo()}
                     className="w-full rounded-xl border border-[#e6e8ec] bg-white px-4 py-2.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f5f6f8] cursor-pointer"
                   >
                     Continue with Sandbox Demo Wallet
