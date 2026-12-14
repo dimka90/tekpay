@@ -223,15 +223,15 @@ export function BankTab() {
   return (
     <div className="space-y-4">
       {/* Live Rail Banner */}
-      <div className="rounded-2xl border border-[#c3dcff] bg-[#eef5ff] p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2 text-[#1162e8] font-semibold">
+      <div className="rounded-2xl border border-[#d5dee9] bg-[#f1f5f9] p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2 text-[#0f4c81] font-semibold">
           <Building2 className="h-4 w-4 shrink-0" />
           <span>
             Corridor #1: Nigerian Naira (₦) · {bankTotal} Live Banks · 1 USD = ₦
             {Math.round(fx.rates.NGN).toLocaleString('en-US')}
           </span>
         </div>
-        <span className="rounded-full bg-white border border-[#c3dcff] px-2.5 py-0.5 text-[11px] font-medium text-[#1162e8]">
+        <span className="rounded-full bg-white border border-[#d5dee9] px-2.5 py-0.5 text-[11px] font-medium text-[#0f4c81]">
           NAIRA_RAIL_MODE=sandbox
         </span>
       </div>
@@ -243,7 +243,7 @@ export function BankTab() {
           onClick={() => setDirection('withdraw')}
           className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-semibold cursor-pointer ${
             direction === 'withdraw'
-              ? 'bg-[#1162e8] text-white'
+              ? 'bg-[#0d1117] text-white'
               : 'text-[#526071] hover:text-[#0f172a]'
           }`}
         >
@@ -255,7 +255,7 @@ export function BankTab() {
           onClick={() => setDirection('deposit')}
           className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-semibold cursor-pointer ${
             direction === 'deposit'
-              ? 'bg-[#1162e8] text-white'
+              ? 'bg-[#0d1117] text-white'
               : 'text-[#526071] hover:text-[#0f172a]'
           }`}
         >
@@ -286,7 +286,7 @@ export function BankTab() {
                   setDropdownOpen(true);
                 }}
                 placeholder="Search OPay, GTBank, Kuda, Moniepoint, Access…"
-                className="w-full rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] pl-9 pr-3.5 py-2.5 text-sm text-[#0f172a] focus:outline-none focus:border-[#1162e8]"
+                className="w-full rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] pl-9 pr-3.5 py-2.5 text-sm text-[#0f172a] focus:outline-none focus:border-[#0d1117]"
               />
             </div>
 
@@ -302,7 +302,7 @@ export function BankTab() {
                       setDropdownOpen(false);
                       setNubanResult(null);
                     }}
-                    className="w-full flex items-center justify-between px-3.5 py-2 text-left text-xs hover:bg-[#eef5ff] cursor-pointer"
+                    className="w-full flex items-center justify-between px-3.5 py-2 text-left text-xs hover:bg-[#f1f5f9] cursor-pointer"
                   >
                     <span className="font-medium text-[#0f172a]">{b.name}</span>
                     <span className="font-mono text-[#526071]">{b.code}</span>
@@ -328,7 +328,7 @@ export function BankTab() {
                   setNubanResult(null);
                 }}
                 placeholder="e.g. 0123456789"
-                className="flex-1 min-w-0 rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-sm font-mono text-[#0f172a] focus:outline-none focus:border-[#1162e8]"
+                className="flex-1 min-w-0 rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-sm font-mono text-[#0f172a] focus:outline-none focus:border-[#0d1117]"
               />
               <button
                 type="button"
@@ -349,8 +349,8 @@ export function BankTab() {
           )}
 
           {nubanResult && (
-            <div className="rounded-xl border border-[#c3dcff] bg-[#eef5ff]/70 p-3.5 text-xs">
-              <p className="font-semibold text-[#1162e8] flex items-center gap-1.5">
+            <div className="rounded-xl border border-[#d5dee9] bg-[#f1f5f9]/70 p-3.5 text-xs">
+              <p className="font-semibold text-[#0f4c81] flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 {nubanResult.accountName}
               </p>
@@ -385,7 +385,7 @@ export function BankTab() {
                     onClick={() => setWithdrawToken(t)}
                     className={`rounded-xl border py-2.5 text-xs font-semibold cursor-pointer ${
                       withdrawToken === t
-                        ? 'border-[#1162e8] bg-[#eef5ff] text-[#1162e8]'
+                        ? 'border-[#0d1117] bg-[#f1f5f9] text-[#0f4c81]'
                         : 'border-[#e6e8ec] bg-white text-[#526071]'
                     }`}
                   >
@@ -407,7 +407,7 @@ export function BankTab() {
               type="button"
               disabled={!nubanResult || busy}
               onClick={() => void lockCashout()}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1162e8] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#0d4ec2] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 cursor-pointer whitespace-nowrap"
             >
               <ShieldCheck className="h-4 w-4 shrink-0" />
               Lock Escrow &amp; Payout
@@ -423,7 +423,7 @@ export function BankTab() {
                 <span
                   className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                     cashoutSettled
-                      ? 'bg-[#eef5ff] text-[#1162e8]'
+                      ? 'bg-[#f1f5f9] text-[#0f4c81]'
                       : 'bg-amber-50 text-amber-800 border border-amber-200'
                   }`}
                 >
@@ -472,7 +472,7 @@ export function BankTab() {
                     onClick={() => setDepositToken(t)}
                     className={`rounded-xl border py-2.5 text-xs font-semibold cursor-pointer ${
                       depositToken === t
-                        ? 'border-[#1162e8] bg-[#eef5ff] text-[#1162e8]'
+                        ? 'border-[#0d1117] bg-[#f1f5f9] text-[#0f4c81]'
                         : 'border-[#e6e8ec] bg-white text-[#526071]'
                     }`}
                   >
@@ -494,22 +494,22 @@ export function BankTab() {
               type="button"
               disabled={busy}
               onClick={() => void createDepositVirtualAccount()}
-              className="rounded-xl bg-[#1162e8] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#0d4ec2] cursor-pointer"
+              className="rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] cursor-pointer"
             >
               Generate Virtual Account
             </button>
           </div>
 
           {depositQuote && (
-            <div className="rounded-xl border border-[#c3dcff] bg-[#eef5ff]/60 p-4 space-y-2.5 text-xs">
+            <div className="rounded-xl border border-[#d5dee9] bg-[#f1f5f9]/60 p-4 space-y-2.5 text-xs">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-[#1162e8] flex items-center gap-1.5">
+                <span className="font-semibold text-[#0f4c81] flex items-center gap-1.5">
                   <Clock className="h-4 w-4" />
                   30-Min Escrow Virtual Account
                 </span>
-                <span className="font-mono text-[#1162e8]">{depositQuote.reference}</span>
+                <span className="font-mono text-[#0f4c81]">{depositQuote.reference}</span>
               </div>
-              <div className="rounded-lg bg-white border border-[#c3dcff] p-3 space-y-1">
+              <div className="rounded-lg bg-white border border-[#d5dee9] p-3 space-y-1">
                 <p className="text-[#526071]">
                   Bank: <strong className="text-[#0f172a]">{depositQuote.virtualAccount.bankName}</strong>
                 </p>
@@ -528,7 +528,7 @@ export function BankTab() {
               </div>
               <p className="text-[11px] text-[#334155]">{depositQuote.banner}</p>
               {depositSettled ? (
-                <p className="font-semibold text-[#1162e8] flex items-center gap-1.5">
+                <p className="font-semibold text-[#0f4c81] flex items-center gap-1.5">
                   <CheckCircle2 className="h-4 w-4" />
                   Webhook Verified! Credited {depositQuote.tokenAmount} {depositQuote.token} to your wallet.
                 </p>

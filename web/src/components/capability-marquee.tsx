@@ -45,12 +45,12 @@ export function CapabilityMarquee() {
               key={`${item.label}-${idx}`}
               className="inline-flex items-center gap-2.5 text-[13px] font-semibold text-[#1f2937] shrink-0"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#e4e9f2] bg-[#f7f9fc] text-[#1162e8]">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#e4e9f2] bg-[#f7f9fc] text-[#0f4c81]">
                 <Icon className="h-3.5 w-3.5" />
               </span>
               <span>{item.label}</span>
               {item.tag && (
-                <span className="rounded-full bg-[#1162e8] px-2 py-0.5 text-[10px] font-bold text-white">
+                <span className="rounded-full bg-[#0d1117] px-2 py-0.5 text-[10px] font-bold text-white">
                   {item.tag}
                 </span>
               )}

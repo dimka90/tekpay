@@ -170,7 +170,7 @@ export default function HostedPayPage({
             <span
               className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
                 paidTx
-                  ? 'bg-[#eef5ff] text-[#1162e8] border border-[#c3dcff]'
+                  ? 'bg-[#f1f5f9] text-[#0f4c81] border border-[#d5dee9]'
                   : 'bg-[#f5f6f8] text-[#526071]'
               }`}
             >
@@ -179,8 +179,8 @@ export default function HostedPayPage({
           </div>
 
           {/* ME ID Confirmation of Payee */}
-          <div className="mt-4 rounded-xl border border-[#c3dcff] bg-[#eef5ff]/70 p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1162e8]">
+          <div className="mt-4 rounded-xl border border-[#d5dee9] bg-[#f1f5f9]/70 p-3.5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0f4c81]">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>ME ID Confirmed Payee</span>
             </div>
@@ -210,7 +210,7 @@ export default function HostedPayPage({
                       onClick={() => setToken(t)}
                       className={`rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer ${
                         token === t
-                          ? 'border-[#1162e8] bg-[#eef5ff] text-[#1162e8]'
+                          ? 'border-[#0d1117] bg-[#f1f5f9] text-[#0f4c81]'
                           : 'border-[#e6e8ec] bg-white text-[#526071]'
                       }`}
                     >
@@ -223,7 +223,7 @@ export default function HostedPayPage({
               {initialPromo && (
                 <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5">
                   <div className="flex items-center gap-2 min-w-0">
-                    <Tag className="h-3.5 w-3.5 text-[#1162e8] shrink-0" />
+                    <Tag className="h-3.5 w-3.5 text-[#0f4c81] shrink-0" />
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-[#0f172a] truncate">
                         {initialPromo} (-15%)
@@ -237,7 +237,7 @@ export default function HostedPayPage({
                     type="checkbox"
                     checked={applyPromo}
                     onChange={(e) => setApplyPromo(e.target.checked)}
-                    className="h-4 w-4 accent-[#1162e8] cursor-pointer"
+                    className="h-4 w-4 accent-[#0d1117] cursor-pointer"
                   />
                 </div>
               )}
@@ -253,7 +253,7 @@ export default function HostedPayPage({
               </span>
             </div>
             {discountPct > 0 && (
-              <div className="flex justify-between text-[#1162e8]">
+              <div className="flex justify-between text-[#0f4c81]">
                 <span>ME ID Promo ({initialPromo})</span>
                 <span className="font-mono">
                   -{(rawAmount - netAmount).toFixed(2)} {token}
@@ -287,7 +287,7 @@ export default function HostedPayPage({
                   type="button"
                   disabled={paying}
                   onClick={() => void handleLockEscrow()}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#1162e8] px-4 py-3 text-sm font-semibold text-white hover:bg-[#0d4ec2] disabled:opacity-60 cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1f2937] disabled:opacity-60 cursor-pointer"
                 >
                   <ShieldCheck className="h-4 w-4" />
                   {paying
@@ -299,7 +299,7 @@ export default function HostedPayPage({
                   <button
                     type="button"
                     onClick={() => void connectInjectedWallet()}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#1162e8] px-4 py-3 text-sm font-semibold text-white hover:bg-[#0d4ec2] cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1f2937] cursor-pointer"
                   >
                     <Wallet className="h-4 w-4" />
                     Connect Wallet to Pay
@@ -316,8 +316,8 @@ export default function HostedPayPage({
             </div>
           ) : (
             <div className="mt-5 space-y-3">
-              <div className="rounded-xl border border-[#c3dcff] bg-[#eef5ff] p-3.5 text-xs">
-                <p className="font-semibold text-[#1162e8]">
+              <div className="rounded-xl border border-[#d5dee9] bg-[#f1f5f9] p-3.5 text-xs">
+                <p className="font-semibold text-[#0f4c81]">
                   Escrow Receipt Recorded
                 </p>
                 <p className="mt-1 font-mono text-[11px] text-[#334155] break-all">

@@ -57,7 +57,7 @@ export default function DemoShopPage() {
       <main className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-10 flex-1">
         <div className="rounded-2xl border border-[#e6e8ec] bg-white p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#eef5ff] border border-[#c3dcff] px-2.5 py-0.5 text-xs font-semibold text-[#1162e8]">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#f1f5f9] border border-[#d5dee9] px-2.5 py-0.5 text-xs font-semibold text-[#0f4c81]">
               <CheckCircle2 className="h-3.5 w-3.5" />
               ME ID Verified Merchant · {merchant.meId}
             </div>
@@ -76,7 +76,7 @@ export default function DemoShopPage() {
             href="/app?tab=pay"
             className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-4 py-2.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f1f3f5]"
           >
-            <Code2 className="h-4 w-4 text-[#1162e8]" />
+            <Code2 className="h-4 w-4 text-[#0f4c81]" />
             Open Full Workspace
           </Link>
         </div>
@@ -90,10 +90,10 @@ export default function DemoShopPage() {
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#f7f9fc] border border-[#e6e8ec] px-2.5 py-0.5 text-[11px] font-medium text-[#526071]">
-                    <Tag className="h-3 w-3 text-[#1162e8]" />
+                    <Tag className="h-3 w-3 text-[#0f4c81]" />
                     {item.badge}
                   </span>
-                  <span className="font-mono text-xs font-semibold text-[#1162e8]">
+                  <span className="font-mono text-xs font-semibold text-[#0f4c81]">
                     {item.usdPrice} {item.token}
                   </span>
                 </div>
@@ -124,7 +124,7 @@ export default function DemoShopPage() {
                   data-token={item.token}
                   data-promo={item.promo}
                   data-item={item.name}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#1162e8] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0d4ec2] transition-colors cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
                 >
                   <ShieldCheck className="h-4 w-4" />
                   Pay with TekPay

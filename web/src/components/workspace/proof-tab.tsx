@@ -121,7 +121,7 @@ export function ProofTab() {
       <div className="rounded-2xl border border-[#e6e8ec] bg-white p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#1162e8]">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#0f4c81]">
               Judge Verification Console
             </p>
             <h2 className="text-base font-semibold text-[#0f172a] mt-0.5">
@@ -144,7 +144,7 @@ export function ProofTab() {
             <p className="mt-1 font-mono font-semibold text-[#0f172a]">
               {telemetry?.cosmos.chainId || 'mechain_400-1'}
             </p>
-            <p className="mt-0.5 font-mono text-[11px] text-[#1162e8]">
+            <p className="mt-0.5 font-mono text-[11px] text-[#0f4c81]">
               Height:{' '}
               {telemetry?.cosmos.latestHeight?.toLocaleString('en-US') || 'Checking…'}
             </p>
@@ -154,14 +154,14 @@ export function ProofTab() {
             <p className="mt-1 font-mono font-semibold text-[#0f172a]">
               chainId: {telemetry?.evm.chainId || 400}
             </p>
-            <p className="mt-0.5 font-mono text-[11px] text-[#1162e8]">
+            <p className="mt-0.5 font-mono text-[11px] text-[#0f4c81]">
               Block:{' '}
               {telemetry?.evm.latestBlock?.toLocaleString('en-US') || 'Checking…'}
             </p>
           </div>
           <div className="rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] p-3.5">
             <p className="text-[#526071]">Foundry Test Suite</p>
-            <p className="mt-1 font-semibold text-[#1162e8] flex items-center gap-1">
+            <p className="mt-1 font-semibold text-[#0f4c81] flex items-center gap-1">
               <CheckCircle2 className="h-4 w-4" />
               7 / 7 Passing
             </p>
@@ -175,7 +175,7 @@ export function ProofTab() {
       {/* Smart Contract Addresses */}
       <div className="rounded-2xl border border-[#e6e8ec] bg-white p-5 space-y-3">
         <h3 className="text-sm font-semibold text-[#0f172a] flex items-center gap-1.5">
-          <ShieldCheck className="h-4 w-4 text-[#1162e8]" />
+          <ShieldCheck className="h-4 w-4 text-[#0f4c81]" />
           Protocol Smart Contracts (ME Network Testnet)
         </h3>
 
@@ -200,7 +200,7 @@ export function ProofTab() {
                 href={explorerAddressUrl(c.addr)}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 text-[#1162e8] font-semibold hover:underline"
+                className="inline-flex items-center gap-1 text-[#0f4c81] font-semibold hover:underline"
               >
                 Explorer <ExternalLink className="h-3.5 w-3.5" />
               </a>
@@ -225,13 +225,13 @@ export function ProofTab() {
             value={didQuery}
             onChange={(e) => setDidQuery(e.target.value)}
             placeholder="2612149475788 or me1..."
-            className="flex-1 min-w-0 rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2 text-xs font-mono text-[#0f172a] focus:outline-none focus:border-[#1162e8]"
+            className="flex-1 min-w-0 rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2 text-xs font-mono text-[#0f172a] focus:outline-none focus:border-[#0d1117]"
           />
           <button
             type="button"
             disabled={didLoading}
             onClick={() => void queryMeHubDid()}
-            className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#1162e8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0d4ec2] cursor-pointer"
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] cursor-pointer"
           >
             <Search className="h-3.5 w-3.5" />
             {didLoading ? 'Querying…' : 'Query ME Hub'}
@@ -259,7 +259,7 @@ export function ProofTab() {
           <h3 className="text-sm font-semibold text-[#0f172a]">
             Live Verified Transactions on ME Network Testnet (chainId: 400)
           </h3>
-          <span className="rounded-full bg-[#eef5ff] border border-[#c3dcff] px-2.5 py-0.5 text-[11px] font-semibold text-[#1162e8]">
+          <span className="rounded-full bg-[#f1f5f9] border border-[#d5dee9] px-2.5 py-0.5 text-[11px] font-semibold text-[#0f4c81]">
             12 Confirmed Txs
           </span>
         </div>
@@ -279,7 +279,7 @@ export function ProofTab() {
                 href={explorerTxUrl(tx.hash)}
                 target="_blank"
                 rel="noreferrer"
-                className="shrink-0 inline-flex items-center gap-1 text-[#1162e8] font-semibold hover:underline"
+                className="shrink-0 inline-flex items-center gap-1 text-[#0f4c81] font-semibold hover:underline"
               >
                 Explorer <ExternalLink className="h-3.5 w-3.5" />
               </a>

@@ -79,12 +79,12 @@ function WorkspaceInner() {
 
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 pt-4 pb-28 lg:pb-14 flex-1">
         {statusMessage && (
-          <div className="mb-5 rounded-2xl border border-[#c3dcff] bg-[#eef5ff] px-4 py-3 text-xs text-[#1162e8] flex items-center justify-between gap-2">
+          <div className="mb-5 rounded-2xl border border-[#d5dee9] bg-[#f1f5f9] px-4 py-3 text-xs text-[#0f4c81] flex items-center justify-between gap-2">
             <span className="font-medium">{statusMessage}</span>
             <button
               type="button"
               onClick={clearStatus}
-              className="text-[#1162e8]/70 hover:text-[#1162e8] cursor-pointer"
+              className="text-[#0f4c81]/70 hover:text-[#0f4c81] cursor-pointer"
               aria-label="Dismiss message"
             >
               <X className="h-3.5 w-3.5" />
@@ -109,7 +109,7 @@ function WorkspaceInner() {
                     onClick={() => setTab(t.id)}
                     className={`w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#1162e8] text-white shadow-[0_6px_16px_rgba(17,98,232,0.22)]'
+                        ? 'bg-[#0d1117] text-white shadow-[0_6px_16px_rgba(13,17,23,0.22)]'
                         : 'text-[#4b5563] hover:bg-[#f7f9fc] hover:text-[#0d1117]'
                     }`}
                   >
@@ -130,7 +130,7 @@ function WorkspaceInner() {
                 className="w-full flex items-center justify-between rounded-xl px-3.5 py-2 text-[13px] font-medium text-[#4b5563] hover:bg-[#f7f9fc] hover:text-[#0d1117]"
               >
                 <span className="inline-flex items-center gap-2.5">
-                  <Store className="h-4 w-4 text-[#1162e8]" />
+                  <Store className="h-4 w-4 text-[#0f4c81]" />
                   Demo Shop
                 </span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#9aa3ad]" />
@@ -140,7 +140,7 @@ function WorkspaceInner() {
                 className="w-full flex items-center justify-between rounded-xl px-3.5 py-2 text-[13px] font-medium text-[#4b5563] hover:bg-[#f7f9fc] hover:text-[#0d1117]"
               >
                 <span className="inline-flex items-center gap-2.5">
-                  <QrCode className="h-4 w-4 text-[#1162e8]" />
+                  <QrCode className="h-4 w-4 text-[#0f4c81]" />
                   QR Till
                 </span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#9aa3ad]" />
@@ -148,8 +148,8 @@ function WorkspaceInner() {
             </div>
 
             <div className="mt-4 rounded-xl bg-[#f7f9fc] border border-[#eceee9] p-3 text-[11px]">
-              <div className="flex items-center gap-1.5 font-semibold text-[#1162e8]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#1162e8]" />
+              <div className="flex items-center gap-1.5 font-semibold text-[#0f4c81]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#0d1117]" />
                 ME Network Testnet
               </div>
               <p className="mt-1 font-mono text-[10px] text-[#59636e]">
@@ -164,7 +164,7 @@ function WorkspaceInner() {
             {tab === 'home' && (
               <div className="space-y-5">
                 {/* Executive Forest-Teal Balance Hero */}
-                <div className="rounded-[28px] bg-gradient-to-br from-[#09204a] via-[#1149b8] to-[#0c3585] p-6 sm:p-7 text-white shadow-[0_18px_40px_-16px_rgba(17,73,184,0.45)] relative overflow-hidden">
+                <div className="rounded-[28px] bg-gradient-to-br from-[#0b101b] via-[#131c2e] to-[#090e18] p-6 sm:p-7 text-white shadow-[0_18px_40px_-16px_rgba(13,17,23,0.45)] relative overflow-hidden">
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute -right-14 -top-14 h-56 w-56 rounded-full border border-white/12"
@@ -214,7 +214,7 @@ function WorkspaceInner() {
                       <button
                         type="button"
                         onClick={connectWithPrivy}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#0f42a3] hover:bg-sky-50 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#0d1117] hover:bg-sky-50 cursor-pointer"
                       >
                         <Sparkles className="h-3.5 w-3.5" />
                         Continue with Gmail / Email
@@ -278,10 +278,10 @@ function WorkspaceInner() {
                         key={card.title}
                         type="button"
                         onClick={card.onClick}
-                        className="group rounded-[22px] border border-[#e4e9f2] bg-white p-4 sm:p-5 text-left hover:border-[#1162e8] hover:shadow-[0_10px_28px_rgba(13,17,23,0.06)] transition-all cursor-pointer flex flex-col justify-between min-h-[120px]"
+                        className="group rounded-[22px] border border-[#e4e9f2] bg-white p-4 sm:p-5 text-left hover:border-[#0d1117] hover:shadow-[0_10px_28px_rgba(13,17,23,0.06)] transition-all cursor-pointer flex flex-col justify-between min-h-[120px]"
                       >
                         <div className="flex items-center justify-between">
-                          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#eef5ff] text-[#1162e8]">
+                          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f1f5f9] text-[#0f4c81]">
                             <Icon className="h-4 w-4" />
                           </span>
                           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#0d1117] text-white opacity-80 group-hover:opacity-100 transition-opacity">
@@ -302,10 +302,10 @@ function WorkspaceInner() {
 
                   <Link
                     href="/demo-shop"
-                    className="group rounded-[22px] border border-[#e4e9f2] bg-white p-4 sm:p-5 text-left hover:border-[#1162e8] hover:shadow-[0_10px_28px_rgba(13,17,23,0.06)] transition-all flex flex-col justify-between min-h-[120px]"
+                    className="group rounded-[22px] border border-[#e4e9f2] bg-white p-4 sm:p-5 text-left hover:border-[#0d1117] hover:shadow-[0_10px_28px_rgba(13,17,23,0.06)] transition-all flex flex-col justify-between min-h-[120px]"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#eef5ff] text-[#1162e8]">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f1f5f9] text-[#0f4c81]">
                         <Store className="h-4 w-4" />
                       </span>
                       <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#0d1117] text-white opacity-80 group-hover:opacity-100 transition-opacity">
@@ -331,7 +331,7 @@ function WorkspaceInner() {
                     </h2>
                     <Link
                       href="/till"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#1162e8] hover:underline whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#0f4c81] hover:underline whitespace-nowrap shrink-0"
                     >
                       <QrCode className="h-3.5 w-3.5" />
                       QR Till
@@ -356,7 +356,7 @@ function WorkspaceInner() {
                           <p
                             className={`text-xs font-bold font-mono ${
                               item.direction === 'in'
-                                ? 'text-[#1162e8]'
+                                ? 'text-[#0f4c81]'
                                 : item.direction === 'guard'
                                   ? 'text-rose-700'
                                   : 'text-[#0d1117]'
@@ -398,7 +398,7 @@ function WorkspaceInner() {
                 type="button"
                 onClick={() => setTab(t.id)}
                 className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium cursor-pointer ${
-                  active ? 'text-[#1162e8] font-bold' : 'text-[#59636e]'
+                  active ? 'text-[#0f4c81] font-bold' : 'text-[#59636e]'
                 }`}
               >
                 <Icon className="h-4 w-4" />

@@ -40,7 +40,7 @@ export function SiteNav() {
             T
           </span>
           <span className="text-[19px] font-extrabold tracking-tight">
-            TekPay<span className="text-[#1162e8]">.</span>
+            TekPay<span className="text-[#0f4c81]">.</span>
           </span>
         </Link>
 
@@ -97,9 +97,9 @@ export function SiteNav() {
             <div className="flex items-center gap-1.5">
               <Link
                 href="/app"
-                className="inline-flex items-center gap-2 rounded-full border border-[#c3dcff] bg-[#eef5ff] px-3.5 py-2 text-xs font-semibold text-[#1162e8]"
+                className="inline-flex items-center gap-2 rounded-full border border-[#d5dee9] bg-[#f1f5f9] px-3.5 py-2 text-xs font-semibold text-[#0f4c81]"
               >
-                <span className="h-1.5 w-1.5 rounded-full bg-[#1162e8]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[#0d1117]" />
                 <span className="font-mono">
                   {authMode === 'guest'
                     ? 'Demo'
@@ -120,7 +120,7 @@ export function SiteNav() {
               <button
                 type="button"
                 onClick={connectWithPrivy}
-                className="hidden sm:inline-flex items-center px-3 py-2 text-[13px] font-semibold text-[#0d1117] hover:text-[#1162e8] transition-colors cursor-pointer"
+                className="hidden sm:inline-flex items-center px-3 py-2 text-[13px] font-semibold text-[#0d1117] hover:text-[#0f4c81] transition-colors cursor-pointer"
               >
                 Sign In
               </button>

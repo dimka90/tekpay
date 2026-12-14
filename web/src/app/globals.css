@@ -6,10 +6,10 @@
   --border: #e4e9f2;
   --ink: #0d1117;
   --muted: #59636e;
-  --teal: #1162e8;
-  --teal-hover: #0d4ec2;
-  --teal-soft: #eef5ff;
-  --teal-border: #c3dcff;
+  --teal: #0d1117;
+  --teal-hover: #1f2937;
+  --teal-soft: #f1f5f9;
+  --teal-border: #d5dee9;
 }
 
 * {
@@ -28,7 +28,7 @@ body {
 }
 
 ::selection {
-  background-color: #dbeafe;
+  background-color: #e2e8f0;
   color: #1e3a8a;
 }
 

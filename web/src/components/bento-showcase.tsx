@@ -60,7 +60,7 @@ export function BentoShowcase() {
       {/* Spondify-Inspired Asymmetric Bento Grid */}
       <section className="mx-auto max-w-6xl px-4 sm:px-6 py-20 sm:py-24">
         <div className="text-center max-w-xl mx-auto">
-          <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#1162e8]">
+          <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#0f4c81]">
             Benefits
           </p>
           <h2 className="mt-2 text-3xl sm:text-4xl font-extrabold tracking-tight text-[#0d1117]">
@@ -74,7 +74,7 @@ export function BentoShowcase() {
         {/* Row 1: 7 + 5 Asymmetric Bento */}
         <div className="mt-12 grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Card 1: Emerald Global Corridor & ME ID Card */}
-          <div className="lg:col-span-7 rounded-[28px] bg-gradient-to-br from-[#1254cf] via-[#0e42a8] to-[#09286b] p-7 sm:p-8 text-white relative overflow-hidden flex flex-col justify-between min-h-[290px]">
+          <div className="lg:col-span-7 rounded-[28px] bg-gradient-to-br from-[#0c1322] via-[#152138] to-[#0a101c] p-7 sm:p-8 text-white relative overflow-hidden flex flex-col justify-between min-h-[290px]">
             <div className="relative z-10 max-w-md">
               <h3 className="text-xl sm:text-2xl font-bold tracking-tight">
                 ME ID Verified Worldwide
@@ -128,7 +128,7 @@ export function BentoShowcase() {
             <div className="mt-6 space-y-2 relative">
               <div className="rounded-2xl bg-white p-3.5 shadow-[0_4px_16px_rgba(15,23,42,0.05)] flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0d1117]">
-                  <span className="h-5 w-5 rounded-full bg-[#1162e8] text-white text-[10px] flex items-center justify-center">
+                  <span className="h-5 w-5 rounded-full bg-[#0d1117] text-white text-[10px] flex items-center justify-center">
                     ₦
                   </span>
                   NGN
@@ -151,7 +151,7 @@ export function BentoShowcase() {
                   </span>
                   tUSDT
                 </span>
-                <span className="font-mono text-sm font-bold text-[#1162e8]">
+                <span className="font-mono text-sm font-bold text-[#0f4c81]">
                   100.00 tUSDT
                 </span>
               </div>
@@ -166,7 +166,7 @@ export function BentoShowcase() {
             <div className="rounded-2xl bg-white p-4 shadow-[0_8px_24px_rgba(15,23,42,0.05)] space-y-2.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-[#0d1117]">HARBOR-WELCOME-15</span>
-                <span className="rounded-full bg-[#eef5ff] px-2 py-0.5 text-[10px] font-bold text-[#1162e8]">
+                <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[10px] font-bold text-[#0f4c81]">
                   -15% Applied
                 </span>
               </div>
@@ -218,12 +218,12 @@ export function BentoShowcase() {
           </div>
 
           {/* Card 5: Soft Mint Security Radar Card */}
-          <div className="rounded-[28px] bg-[#eef6ff] border border-[#c9dfff] p-6 sm:p-7 flex flex-col justify-between min-h-[260px]">
+          <div className="rounded-[28px] bg-[#f1f5f9] border border-[#dce4ee] p-6 sm:p-7 flex flex-col justify-between min-h-[260px]">
             <div className="flex items-center justify-center py-4">
               <div className="relative flex h-28 w-28 items-center justify-center">
-                <span className="absolute inset-0 rounded-full border-2 border-[#1162e8]/20" />
-                <span className="absolute inset-3 rounded-full border-2 border-t-[#1162e8] border-r-[#1162e8] border-b-transparent border-l-transparent" />
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#1162e8] text-white shadow-[0_10px_24px_rgba(17,98,232,0.3)]">
+                <span className="absolute inset-0 rounded-full border-2 border-[#0d1117]/20" />
+                <span className="absolute inset-3 rounded-full border-2 border-t-[#0d1117] border-r-[#0d1117] border-b-transparent border-l-transparent" />
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0d1117] text-white shadow-[0_10px_24px_rgba(13,17,23,0.3)]">
                   <ShieldCheck className="h-6 w-6" />
                 </span>
               </div>

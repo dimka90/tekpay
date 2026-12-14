@@ -104,7 +104,7 @@ export default function MerchantTillPage() {
 
       <main className="mx-auto w-full max-w-4xl px-4 sm:px-6 py-8 sm:py-12 flex-1">
         <div className="mb-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#1162e8]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#0f4c81]">
             Merchant Point-of-Sale · QR Till
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#0f172a]">
@@ -126,7 +126,7 @@ export default function MerchantTillPage() {
                 type="text"
                 value={item}
                 onChange={(e) => setItem(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-sm text-[#0f172a] focus:outline-none focus:border-[#1162e8]"
+                className="mt-1.5 w-full rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-sm text-[#0f172a] focus:outline-none focus:border-[#0d1117]"
               />
             </div>
 
@@ -141,7 +141,7 @@ export default function MerchantTillPage() {
                   step="0.5"
                   value={amountInput}
                   onChange={(e) => setAmountInput(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-sm font-mono text-[#0f172a] focus:outline-none focus:border-[#1162e8]"
+                  className="mt-1.5 w-full rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-sm font-mono text-[#0f172a] focus:outline-none focus:border-[#0d1117]"
                 />
               </div>
               <div>
@@ -156,7 +156,7 @@ export default function MerchantTillPage() {
                       onClick={() => setToken(t)}
                       className={`rounded-xl border py-2.5 text-xs font-semibold cursor-pointer ${
                         token === t
-                          ? 'border-[#1162e8] bg-[#eef5ff] text-[#1162e8]'
+                          ? 'border-[#0d1117] bg-[#f1f5f9] text-[#0f4c81]'
                           : 'border-[#e6e8ec] bg-white text-[#526071]'
                       }`}
                     >
@@ -186,7 +186,7 @@ export default function MerchantTillPage() {
 
           {/* QR Card */}
           <div className="md:col-span-5 rounded-2xl border border-[#e6e8ec] bg-white p-5 sm:p-6 flex flex-col items-center text-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eef5ff] border border-[#c3dcff] px-2.5 py-0.5 text-[11px] font-semibold text-[#1162e8]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f1f5f9] border border-[#d5dee9] px-2.5 py-0.5 text-[11px] font-semibold text-[#0f4c81]">
               <CheckCircle2 className="h-3.5 w-3.5" />
               {merchant.name}
             </span>
@@ -205,7 +205,7 @@ export default function MerchantTillPage() {
             <div className="mt-4 w-full flex flex-col gap-2">
               <Link
                 href={payPath}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1162e8] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#0d4ec2]"
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937]"
               >
                 <QrCode className="h-3.5 w-3.5" />
                 Open Customer Checkout

@@ -199,7 +199,7 @@ export function PayTab() {
                   setPayeeQuery(VERIFIED_MERCHANTS[0].wallet);
                   void verifyPayee(VERIFIED_MERCHANTS[0].wallet);
                 }}
-                className="rounded-lg border border-[#c3dcff] bg-[#eef5ff] px-2.5 py-1 text-[11px] font-semibold text-[#1162e8] cursor-pointer"
+                className="rounded-lg border border-[#d5dee9] bg-[#f1f5f9] px-2.5 py-1 text-[11px] font-semibold text-[#0f4c81] cursor-pointer"
               >
                 Verified Merchant
               </button>
@@ -222,7 +222,7 @@ export function PayTab() {
               value={payeeQuery}
               onChange={(e) => setPayeeQuery(e.target.value)}
               placeholder="Enter 0x wallet, me1... address, ME ID, or merchant name"
-              className="flex-1 min-w-0 rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-xs font-mono text-[#0f172a] focus:outline-none focus:border-[#1162e8]"
+              className="flex-1 min-w-0 rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-xs font-mono text-[#0f172a] focus:outline-none focus:border-[#0d1117]"
             />
             <button
               type="button"
@@ -239,14 +239,14 @@ export function PayTab() {
             <div
               className={`rounded-xl border p-3.5 text-xs ${
                 didResult.verified
-                  ? 'border-[#c3dcff] bg-[#eef5ff]/70'
+                  ? 'border-[#d5dee9] bg-[#f1f5f9]/70'
                   : 'border-[#fecaca] bg-[#fef2f2]'
               }`}
             >
               {didResult.verified ? (
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="font-semibold text-[#1162e8] flex items-center gap-1.5">
+                    <p className="font-semibold text-[#0f4c81] flex items-center gap-1.5">
                       <CheckCircle2 className="h-4 w-4 shrink-0" />
                       {didResult.profile?.displayName}
                     </p>
@@ -261,7 +261,7 @@ export function PayTab() {
                     </p>
                     <p className="text-[11px] text-[#526071] mt-0.5">{didResult.source}</p>
                   </div>
-                  <span className="shrink-0 rounded-md bg-white border border-[#c3dcff] px-2 py-0.5 text-[11px] font-semibold text-[#1162e8]">
+                  <span className="shrink-0 rounded-md bg-white border border-[#d5dee9] px-2 py-0.5 text-[11px] font-semibold text-[#0f4c81]">
                     {didResult.profile?.settledCount || 0} settled
                   </span>
                 </div>
@@ -287,7 +287,7 @@ export function PayTab() {
                 min="1"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-sm font-mono text-[#0f172a] focus:outline-none focus:border-[#1162e8]"
+                className="mt-1 w-full rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-sm font-mono text-[#0f172a] focus:outline-none focus:border-[#0d1117]"
               />
             </div>
             <div>
@@ -300,7 +300,7 @@ export function PayTab() {
                     onClick={() => setToken(t)}
                     className={`rounded-xl border py-2.5 text-xs font-semibold cursor-pointer ${
                       token === t
-                        ? 'border-[#1162e8] bg-[#eef5ff] text-[#1162e8]'
+                        ? 'border-[#0d1117] bg-[#f1f5f9] text-[#0f4c81]'
                         : 'border-[#e6e8ec] bg-white text-[#526071]'
                     }`}
                   >
@@ -313,7 +313,7 @@ export function PayTab() {
 
           <div className="flex items-center justify-between gap-2 rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-xs">
             <div className="flex items-center gap-2 min-w-0">
-              <Tag className="h-3.5 w-3.5 text-[#1162e8] shrink-0" />
+              <Tag className="h-3.5 w-3.5 text-[#0f4c81] shrink-0" />
               <span className="truncate font-medium text-[#0f172a]">
                 {promoClaimed
                   ? 'HARBOR-WELCOME-15 already claimed by your ME ID'
@@ -325,7 +325,7 @@ export function PayTab() {
               disabled={promoClaimed}
               checked={usePromo && !promoClaimed}
               onChange={(e) => setUsePromo(e.target.checked)}
-              className="h-4 w-4 accent-[#1162e8] cursor-pointer"
+              className="h-4 w-4 accent-[#0d1117] cursor-pointer"
             />
           </div>
 
@@ -342,7 +342,7 @@ export function PayTab() {
             <button
               type="button"
               onClick={lockEscrowOrder}
-              className="rounded-xl bg-[#1162e8] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0d4ec2] cursor-pointer"
+              className="rounded-xl bg-[#0d1117] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1f2937] cursor-pointer"
             >
               Lock Escrow Order
             </button>
@@ -371,7 +371,7 @@ export function PayTab() {
             <span
               className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
                 splitSettled
-                  ? 'bg-[#eef5ff] text-[#1162e8] border border-[#c3dcff]'
+                  ? 'bg-[#f1f5f9] text-[#0f4c81] border border-[#d5dee9]'
                   : 'bg-[#f5f6f8] text-[#526071]'
               }`}
             >
@@ -398,7 +398,7 @@ export function PayTab() {
           {/* Progress Bar */}
           <div className="h-2 w-full rounded-full bg-[#eef0f3] overflow-hidden">
             <div
-              className="h-full bg-[#1162e8] transition-all"
+              className="h-full bg-[#0d1117] transition-all"
               style={{
                 width: `${Math.min(100, (paidSum / Math.max(1, totalSplitSum)) * 100)}%`,
               }}
@@ -421,7 +421,7 @@ export function PayTab() {
                   </div>
                 </div>
                 {m.paid ? (
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1162e8]">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0f4c81]">
                     <CheckCircle2 className="h-4 w-4" />
                     Funded
                   </span>
@@ -464,7 +464,7 @@ export function PayTab() {
                   </p>
                   <p className="text-xs text-[#526071] mt-0.5">
                     Charge: <strong className="font-mono text-[#0f172a]">{s.amount} {s.token}</strong> / {s.period} ·{' '}
-                    Hard cap: <strong className="font-mono text-[#1162e8]">{s.cap} {s.token}</strong>
+                    Hard cap: <strong className="font-mono text-[#0f4c81]">{s.cap} {s.token}</strong>
                   </p>
                 </div>
                 <button
@@ -486,7 +486,7 @@ export function PayTab() {
                   className={`rounded-lg px-3.5 py-2 text-xs font-semibold cursor-pointer ${
                     s.active
                       ? 'border border-[#fecaca] bg-[#fef2f2] text-[#991b1b] hover:bg-red-100'
-                      : 'bg-[#1162e8] text-white hover:bg-[#0d4ec2]'
+                      : 'bg-[#0d1117] text-white hover:bg-[#1f2937]'
                   }`}
                 >
                   {s.active ? 'Cancel & Refund Prepaid' : 'Re-Authorize Cap'}
