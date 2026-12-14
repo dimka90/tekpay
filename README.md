@@ -41,12 +41,12 @@ tekpay/
 
 ## Smart Contract Primitives (`contracts/src/TekPayEscrow.sol`)
 
-1. **ME ID Payee & Merchant Registry** — `registerVerifiedPayee`, `setPayeeVerification`, on-chain `settledCount`, `disputeCount`, and `totalVolume`.
-2. **Escrowed Merchant Orders & Bank Cashout Locks** — `lockOrder` (native `MEC` or ERC-20 `tUSDT`), `confirmRelease`, and permissionless `refundExpired`.
-3. **Sybil-Proof 1-Per-ME-ID Promos** — `createPromo`, enforced on-chain via `promoClaimedByMeId[promoId][payerMeIdHash]` so bots cannot farm discounts.
-4. **All-or-Nothing Group Split-Bill Escrow** — `createSplitBill`, `contributeSplit` (atomically settles to merchant at 100% funded), and `refundSplit` on timeout.
-5. **Capped Recurring Subscriptions** — `createPlan`, `subscribe` (with strict `maxPerPeriod` user cap), `chargeSubscription`, and instant 1-click `cancelSubscription` with prepaid refund.
-6. **On-Chain AI Agent Spend Policy & Provenance** — `setAgentPolicy`, `fundAgentReserve`, `withdrawAgentReserve`, and `agentPay` enforcing `maxPerTx`, rolling 24h `dailyCap`, optional `requireVerifiedMeId`, and emitting `AgentPaymentReceipt`.
+1. **ME ID Payee & Merchant Registry** — `registerPayee`, `registerVerifiedPayee`, `setPayeeVerified`, on-chain `settledCount`, `disputeCount`, and `totalVolume`.
+2. **Escrowed Merchant Orders & Bank Cashout Locks** — `lockEscrow` (native `MEC` or ERC-20 `tUSDT`), `confirmRelease`, and permissionless `refundExpired`.
+3. **Sybil-Proof 1-Per-ME-ID Promos** — `createPromo`, `setPromoActive`, enforced on-chain via `promoClaimedByMeId[promoId][payerMeIdHash]` so bots cannot farm discounts.
+4. **All-or-Nothing Group Split-Bill Escrow** — `createSplitBill`, `contributeSplit` (atomically settles to merchant at 100% funded), `refundSplit` on timeout, and `getSplitBill`.
+5. **Capped Recurring Subscriptions** — `createPlan`, `subscribe` (with strict `maxPerPeriod` user cap), `topUpSubscription`, `chargeSubscription`, and instant 1-click `cancelSubscription` with prepaid refund.
+6. **On-Chain AI Agent Spend Policy & Provenance** — `setAgentPolicy`, `depositAgentReserve`, `withdrawAgentReserve`, and `agentPay` enforcing `maxPerTx`, rolling 24h `dailyCap`, optional `requireVerifiedMeId`, and emitting `AgentPaymentReceipt`.
 
 ---
 
