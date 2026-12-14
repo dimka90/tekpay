@@ -34,7 +34,12 @@ tekpay/
 │   └── abi/                   # Exported JSON ABIs for frontend & SDK consumers
 ├── docs/                      # Architecture & checkout.js integration docs
 ├── examples/                  # Standalone merchant integration demos
-└── web/                       # Next.js 15 app, /api/me/* HTTPS proxies, Privy + ME Wallet (Day 2)
+└── web/                       # Next.js 15 app, /api/me/* HTTPS proxies, Privy + ME Wallet
+    ├── public/checkout.js     # 2-line embeddable merchant checkout widget
+    └── src/
+        ├── app/               # /, /app (5 tabs), /demo-shop, /pay/[orderId], /till, /api/*
+        ├── components/        # Wallet/Privy provider, SiteNav, LiveGuardPreview, Workspace tabs
+        └── lib/               # ME Network config, live FX, 300+ Nigerian banks/NUBAN, 5-layer AI guard
 ```
 
 ---
@@ -83,6 +88,16 @@ forge script script/Deploy.s.sol:DeployTekPay \
   --rpc-url me_testnet \
   --broadcast \
   --legacy
+```
+
+### 3. Run the TekPay Web App (`web/`)
+
+```bash
+cd web
+cp .env.example .env.local
+pnpm install
+pnpm dev
+# Open http://localhost:3000
 ```
 
 ---

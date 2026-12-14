@@ -1,0 +1,134 @@
+/**
+ * TekPay Embeddable Merchant Checkout SDK (v1.0.0)
+ * Drop-in 2-line integration for any storefront accepting MEC & tUSDT on ME Network (chainId: 400).
+ *
+ * Usage:
+ *   <script src="https://YOUR_TEKPAY_DOMAIN/checkout.js" async></script>
+ *   <button
+ *     data-tekpay-checkout
+ *     data-merchant="0x464Ea006F1D76a737Da56B576143aaEC97440089"
+ *     data-merchant-meid="MEID:TEKFIR:MERCHANT:001"
+ *     data-amount="25.00"
+ *     data-currency="USD"
+ *     data-token="tUSDT"
+ *     data-promo="HARBOR-WELCOME-15"
+ *     data-item="Kola Roast Coffee Bundle"
+ *   >Pay with TekPay</button>
+ */
+(function () {
+  if (typeof window === 'undefined' || window.__TEKPAY_CHECKOUT_INIT__) return;
+  window.__TEKPAY_CHECKOUT_INIT__ = true;
+
+  var currentScript = document.currentScript;
+  var scriptOrigin = (function () {
+    try {
+      if (currentScript && currentScript.src) {
+        return new URL(currentScript.src).origin;
+      }
+    } catch (_) {}
+    return window.location.origin;
+  })();
+
+  function openCheckoutModal(el) {
+    var host = el.getAttribute('data-host') || scriptOrigin;
+    var orderId =
+      el.getAttribute('data-order-id') ||
+      'ORD-' + Math.random().toString(36).slice(2, 8).toUpperCase();
+
+    var params = new URLSearchParams();
+    var attrs = [
+      ['merchant', 'data-merchant'],
+      ['meid', 'data-merchant-meid'],
+      ['amount', 'data-amount'],
+      ['currency', 'data-currency'],
+      ['token', 'data-token'],
+      ['promo', 'data-promo'],
+      ['item', 'data-item'],
+    ];
+    attrs.forEach(function (pair) {
+      var val = el.getAttribute(pair[1]);
+      if (val) params.set(pair[0], val);
+    });
+    params.set('embed', '1');
+
+    var checkoutUrl =
+      host.replace(/\/$/, '') +
+      '/pay/' +
+      encodeURIComponent(orderId) +
+      '?' +
+      params.toString();
+
+    var existing = document.getElementById('tekpay-checkout-backdrop');
+    if (existing) existing.remove();
+
+    var backdrop = document.createElement('div');
+    backdrop.id = 'tekpay-checkout-backdrop';
+    backdrop.style.cssText =
+      'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.58);' +
+      'backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
+
+    var shell = document.createElement('div');
+    shell.style.cssText =
+      'width:100%;max-width:460px;height:min(680px,92vh);background:#ffffff;' +
+      'border-radius:20px;overflow:hidden;border:1px solid #e5e7eb;' +
+      'box-shadow:0 24px 60px rgba(15,23,42,0.22);display:flex;flex-direction:column;';
+
+    var bar = document.createElement('div');
+    bar.style.cssText =
+      'display:flex;align-items:center;justify-content:space-between;padding:12px 16px;' +
+      'border-bottom:1px solid #f1f5f9;font-family:system-ui,-apple-system,sans-serif;';
+    bar.innerHTML =
+      '<div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#0f172a;">' +
+      '<span style="width:8px;height:8px;border-radius:999px;background:#0c4b37;display:inline-block;"></span>' +
+      'TekPay · ME ID Verified Escrow</div>';
+
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.textContent = '✕';
+    closeBtn.setAttribute('aria-label', 'Close TekPay Checkout');
+    closeBtn.style.cssText =
+      'border:1px solid #e2e8f0;background:#fff;color:#475569;width:28px;height:28px;' +
+      'border-radius:8px;cursor:pointer;font-size:13px;line-height:1;';
+    closeBtn.onclick = function () {
+      backdrop.remove();
+    };
+    bar.appendChild(closeBtn);
+
+    var iframe = document.createElement('iframe');
+    iframe.src = checkoutUrl;
+    iframe.title = 'TekPay Escrow Checkout';
+    iframe.style.cssText = 'border:0;width:100%;flex:1;background:#fafaf8;';
+
+    shell.appendChild(bar);
+    shell.appendChild(iframe);
+    backdrop.appendChild(shell);
+    backdrop.onclick = function (ev) {
+      if (ev.target === backdrop) backdrop.remove();
+    };
+
+    document.body.appendChild(backdrop);
+  }
+
+  function bindAll() {
+    var nodes = document.querySelectorAll('[data-tekpay-checkout]');
+    nodes.forEach(function (node) {
+      if (node.__tekpayBound) return;
+      node.__tekpayBound = true;
+      node.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        openCheckoutModal(node);
+      });
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bindAll);
+  } else {
+    bindAll();
+  }
+
+  window.TekPayCheckout = {
+    open: openCheckoutModal,
+    bind: bindAll,
+  };
+})();
