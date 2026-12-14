@@ -51,6 +51,58 @@ body {
   animation-play-state: paused;
 }
 
+@keyframes tekpay-float-a {
+  0%, 100% {
+    transform: translateY(0px) rotate(-2.5deg);
+  }
+  50% {
+    transform: translateY(-7px) rotate(-1.5deg);
+  }
+}
+
+@keyframes tekpay-float-b {
+  0%, 100% {
+    transform: translateY(0px) rotate(3.5deg);
+  }
+  50% {
+    transform: translateY(7px) rotate(2.3deg);
+  }
+}
+
+@keyframes tekpay-float-c {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(-0.6deg);
+  }
+}
+
+@keyframes tekpay-orbit-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-float-a {
+  animation: tekpay-float-a 6.5s ease-in-out infinite;
+}
+
+.animate-float-b {
+  animation: tekpay-float-b 7.4s ease-in-out infinite;
+}
+
+.animate-float-c {
+  animation: tekpay-float-c 8.2s ease-in-out infinite;
+}
+
+.animate-orbit-slow {
+  animation: tekpay-orbit-spin 42s linear infinite;
+}
+
 .card-elevated {
   background: #ffffff;
   border: 1px solid rgba(15, 23, 42, 0.06);

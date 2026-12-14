@@ -13,7 +13,7 @@ export default function HomePage() {
       <main className="flex-1">
         {/* Full-Viewport First Screen: Hero centered + Marquee anchored strictly to bottom */}
         <div className="lg:min-h-[calc(100svh-80px)] flex flex-col justify-between">
-          <section className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-10 lg:py-8 flex-1 flex items-center">
+          <section className="mx-auto w-full max-w-[1220px] px-4 sm:px-6 py-10 lg:py-8 flex-1 flex items-center">
             <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
               <div className="lg:col-span-5">
                 <div className="flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.16em] text-[#59636e]">
