@@ -296,7 +296,6 @@ export function SiteNav() {
                   onClick={() => {
                     setAuthModalOpen(false);
                     connectWithPrivy();
-                    router.push('/app');
                   }}
                   className="w-full flex items-center justify-between rounded-2xl bg-[#0d1117] px-5 py-3.5 text-sm font-bold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
                 >

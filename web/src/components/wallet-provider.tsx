@@ -24,6 +24,7 @@ import {
 import type { DisplayCurrency, FxRatesSnapshot } from '@/lib/fx';
 import {
   getBrowserRpcUrl,
+  getPrivyMeChain,
   isContractsDeployed,
   ME_CHAIN_ID,
   ME_CHAIN_ID_HEX,
@@ -548,6 +549,7 @@ function PrivyBridge({ children }: { children: ReactNode }) {
 
 export function TekPayWalletProvider({ children }: { children: ReactNode }) {
   const privyAppId = process.env.NEXT_PUBLIC_PRIVY_APP_ID?.trim();
+  const privyChain = useMemo(() => getPrivyMeChain(), []);
 
   if (privyAppId) {
     return (
@@ -555,8 +557,8 @@ export function TekPayWalletProvider({ children }: { children: ReactNode }) {
         appId={privyAppId}
         config={{
           loginMethods: ['google', 'email', 'wallet'],
-          defaultChain: meNetworkTestnet,
-          supportedChains: [meNetworkTestnet],
+          defaultChain: privyChain,
+          supportedChains: [privyChain],
           embeddedWallets: {
             ethereum: {
               createOnLogin: 'users-without-wallets',

@@ -51,7 +51,7 @@ export const meNetworkTestnet = defineChain({
   },
   rpcUrls: {
     default: {
-      http: ['/api/me/rpc'],
+      http: ['http://118.175.0.249:8545'],
     },
     public: {
       http: ['http://118.175.0.249:8545'],
@@ -65,6 +65,17 @@ export const meNetworkTestnet = defineChain({
   },
   testnet: true,
 });
+
+export function getPrivyMeChain() {
+  const rpcUrl = getBrowserRpcUrl();
+  return defineChain({
+    ...meNetworkTestnet,
+    rpcUrls: {
+      default: { http: [rpcUrl] },
+      public: { http: [rpcUrl] },
+    },
+  });
+}
 
 export const TEKPAY_ESCROW_ABI = tekPayEscrowAbiJson as Abi;
 export const TEKPAY_USD_ABI = tekPayUsdAbiJson as Abi;
