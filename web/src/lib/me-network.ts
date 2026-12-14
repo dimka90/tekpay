@@ -103,7 +103,7 @@ export const VERIFIED_MERCHANTS: VerifiedMerchantProfile[] = [
     category: 'Coffee & Artisan Goods',
     wallet: '0x464Ea006F1D76a737Da56B576143aaEC97440089',
     meAddress: 'me1ge82qph36a48xld9ddtkzsa2ajt5gqyf9kwn3s',
-    meId: 'MEID:TEKFIR:MERCHANT:001',
+    meId: '2612149475788',
     verified: true,
     settledCount: 142,
     region: 'Lagos / Global',
