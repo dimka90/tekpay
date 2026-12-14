@@ -183,7 +183,13 @@ export function SiteNav() {
             ) : (
               <button
                 type="button"
-                onClick={() => setAuthModalOpen(true)}
+                onClick={() => {
+                  if (privyConfigured) {
+                    connectWithPrivy();
+                  } else {
+                    setAuthModalOpen(true);
+                  }
+                }}
                 className="inline-flex items-center gap-2 rounded-full bg-[#0d1117] px-4 sm:px-5 py-2.5 text-[13px] sm:text-[13.5px] font-bold text-white hover:bg-[#1f2937] transition-colors cursor-pointer shadow-xs"
               >
                 <span>Get started</span>
