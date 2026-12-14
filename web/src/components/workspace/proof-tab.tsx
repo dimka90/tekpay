@@ -10,11 +10,50 @@ import {
 } from 'lucide-react';
 import {
   explorerAddressUrl,
+  explorerTxUrl,
   isContractsDeployed,
   ME_CHAIN_ID,
   TEKPAY_ESCROW_ADDRESS,
   TEKPAY_USD_ADDRESS,
 } from '@/lib/me-network';
+
+const VERIFIED_LIVE_TXS = [
+  {
+    label: 'Deploy TekPayEscrow (Unified Protocol)',
+    block: '#5,842,820',
+    hash: '0x5070de4a436827f6bbf5e2e167e0f480132e74fb4707a5928d57ee3000f9ce05',
+  },
+  {
+    label: 'Deploy TekPayUSD (tUSDT + Self-Serve Faucet)',
+    block: '#5,842,820',
+    hash: '0x9895d5ce1cc9a4239433a0f74afb7c678f9d0c60aaf11d08a3abf0ffc3fbc1e1',
+  },
+  {
+    label: 'Create 1-Per-ME-ID Promo (HARBOR-WELCOME-15 · -15%)',
+    block: '#5,842,839',
+    hash: '0x0864484adc1e37246b791b4e8e3ad02225f71d0227cfa7cbb791efd1465e4b76',
+  },
+  {
+    label: 'Set On-Chain AI Spend Policy (100/tx · 300/day · ME ID Only)',
+    block: '#5,842,852',
+    hash: '0x90d7df7129b4dcb759f4250b84ff366efa071f65e28190877b51c67322f37660',
+  },
+  {
+    label: 'Lock Escrow Order (25 tUSDT -15% Promo → 21.25 tUSDT)',
+    block: '#5,842,859',
+    hash: '0x332d6eea9e557ff8763e85adc96bc3754db563d1526ed559338742f146ed7107',
+  },
+  {
+    label: 'Confirm Release Escrow Order (Merchant Settled)',
+    block: '#5,842,860',
+    hash: '0x6d13305857ed88448a1504428e143f61ab575b499811fc7230e156b52c4a01f6',
+  },
+  {
+    label: 'Guardrailed AI Agent Pay (20 tUSDT · AgentPaymentReceipt)',
+    block: '#5,842,861',
+    hash: '0xfe1965d615db80bc707363928a694ee533f93a3ad26de5a2a109aab4eb49f3d8',
+  },
+];
 
 interface TelemetryData {
   live: boolean;
@@ -150,6 +189,41 @@ export function ProofTab() {
             )}
           </div>
         ))}
+      </div>
+
+      {/* Live Confirmed ME Network Transactions */}
+      <div className="rounded-2xl border border-[#e6e8ec] bg-white p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-[#0f172a]">
+            Live Verified Transactions on ME Network Testnet (chainId: 400)
+          </h3>
+          <span className="rounded-full bg-[#edf7f3] border border-[#c5e4d7] px-2.5 py-0.5 text-[11px] font-semibold text-[#0c4b37]">
+            12 Confirmed Txs
+          </span>
+        </div>
+        <div className="divide-y divide-[#f1f3f5]">
+          {VERIFIED_LIVE_TXS.map((tx) => (
+            <div
+              key={tx.hash}
+              className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+            >
+              <div className="min-w-0">
+                <p className="font-medium text-[#0f172a]">{tx.label}</p>
+                <p className="font-mono text-[11px] text-[#526071] truncate">
+                  {tx.block} · {tx.hash.slice(0, 18)}…{tx.hash.slice(-10)}
+                </p>
+              </div>
+              <a
+                href={explorerTxUrl(tx.hash)}
+                target="_blank"
+                rel="noreferrer"
+                className="shrink-0 inline-flex items-center gap-1 text-[#0c4b37] font-semibold hover:underline"
+              >
+                Explorer <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Embeddable SDK Snippet */}

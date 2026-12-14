@@ -54,7 +54,30 @@ export async function POST(req: NextRequest) {
     });
 
     const text = await upstream.text();
-    return new NextResponse(text, {
+    let normalized = text;
+    try {
+      const parsed = JSON.parse(text) as unknown;
+      const patchItem = (item: unknown) => {
+        if (
+          item &&
+          typeof item === 'object' &&
+          'result' in item &&
+          item.result &&
+          typeof item.result === 'object' &&
+          'transactionHash' in item.result &&
+          'gasUsed' in item.result &&
+          !('effectiveGasPrice' in item.result)
+        ) {
+          (item.result as Record<string, unknown>).effectiveGasPrice = '0x7';
+        }
+      };
+      if (Array.isArray(parsed)) parsed.forEach(patchItem);
+      else patchItem(parsed);
+      normalized = JSON.stringify(parsed);
+    } catch {
+      // Pass upstream body verbatim if non-JSON
+    }
+    return new NextResponse(normalized, {
       status: upstream.status,
       headers: {
         'Content-Type': 'application/json',

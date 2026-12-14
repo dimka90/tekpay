@@ -17,9 +17,10 @@ export const ZERO_ADDRESS =
   '0x0000000000000000000000000000000000000000' as const;
 
 export const TEKPAY_USD_ADDRESS = (process.env.NEXT_PUBLIC_TEKPAY_USD_ADDRESS ||
-  ZERO_ADDRESS) as Address;
+  '0xFfE18f443143CCE1EB081f915a21614ee16754E5') as Address;
 export const TEKPAY_ESCROW_ADDRESS = (process.env
-  .NEXT_PUBLIC_TEKPAY_ESCROW_ADDRESS || ZERO_ADDRESS) as Address;
+  .NEXT_PUBLIC_TEKPAY_ESCROW_ADDRESS ||
+  '0xf512Ffc14767F4A9Ee3B837d936D47B42c836304') as Address;
 
 export function isContractsDeployed(): boolean {
   return (
@@ -101,7 +102,7 @@ export const VERIFIED_MERCHANTS: VerifiedMerchantProfile[] = [
     name: 'Kola Commerce Storefront',
     category: 'Coffee & Artisan Goods',
     wallet: '0x464Ea006F1D76a737Da56B576143aaEC97440089',
-    meAddress: 'me1tekpaymerchantdemo000000000000000000000',
+    meAddress: 'me1ge82qph36a48xld9ddtkzsa2ajt5gqyf9kwn3s',
     meId: 'MEID:TEKFIR:MERCHANT:001',
     verified: true,
     settledCount: 142,

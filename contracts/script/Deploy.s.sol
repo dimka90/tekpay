@@ -30,7 +30,7 @@ contract DeployTekPay {
         // Seed verified demo merchants for Demo Shop, Bank Bridge & AI Guardrail Lab
         escrow.registerVerifiedPayee(
             deployer,
-            "me1tekpaymerchantdemo000000000000000000000",
+            "me1ge82qph36a48xld9ddtkzsa2ajt5gqyf9kwn3s",
             keccak256("MEID:TEKFIR:MERCHANT:001"),
             "Kola Commerce Storefront",
             true

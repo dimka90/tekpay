@@ -134,7 +134,7 @@ export async function POST(req: NextRequest) {
               parseUnits('50', 6),
               BigInt(Math.floor(Date.now() / 1000) + 3600),
               keccak256(stringToHex('HARBOR-WELCOME-15')),
-              keccak256(stringToHex('MEID:ALREADY:CLAIMED')),
+              keccak256(stringToHex('MEID:TEKFIR:CAPTAIN:LIVE')),
               keccak256(stringToHex('SYBIL-TEST')),
             ],
           })

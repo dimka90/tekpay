@@ -63,8 +63,22 @@ tekpay/
 | **EVM JSON-RPC** | `http://118.175.0.249:8545` *(proxied via `/api/me/rpc` over HTTPS in `web/`)* |
 | **ME Hub Cosmos REST / DID** | `http://118.175.0.249:1317` *(proxied via `/api/me/did` over HTTPS in `web/`)* |
 | **Block Explorer** | `https://www.explorer-testnet.me/` |
-| **`TekPayUSD (tUSDT)`** | *Pending faucet funding & live broadcast* |
-| **`TekPayEscrow`** | *Pending faucet funding & live broadcast* |
+| **Deployer / Verified Merchant #1** | `0x464Ea006F1D76a737Da56B576143aaEC97440089` (`me1ge82qph36a48xld9ddtkzsa2ajt5gqyf9kwn3s`) |
+| **`TekPayUSD (tUSDT)`** | [`0xFfE18f443143CCE1EB081f915a21614ee16754E5`](https://www.explorer-testnet.me/address/0xFfE18f443143CCE1EB081f915a21614ee16754E5) |
+| **`TekPayEscrow`** | [`0xf512Ffc14767F4A9Ee3B837d936D47B42c836304`](https://www.explorer-testnet.me/address/0xf512Ffc14767F4A9Ee3B837d936D47B42c836304) |
+
+### Live Verified On-Chain Proofs (ME Network Testnet)
+
+| Action | Block | Transaction Hash |
+| --- | --- | --- |
+| Deploy `TekPayUSD` | `#5,842,820` | [`0x9895d5ce...3fbc1e1`](https://www.explorer-testnet.me/tx/0x9895d5ce1cc9a4239433a0f74afb7c678f9d0c60aaf11d08a3abf0ffc3fbc1e1) |
+| Deploy `TekPayEscrow` | `#5,842,820` | [`0x5070de4a...0f9ce05`](https://www.explorer-testnet.me/tx/0x5070de4a436827f6bbf5e2e167e0f480132e74fb4707a5928d57ee3000f9ce05) |
+| Register Verified Merchant (Kola Commerce) | `#5,842,836` | [`0xeb6e3f7e...a31d13a`](https://www.explorer-testnet.me/tx/0xeb6e3f7e080757d99642418022e8db2782901fd515eec85da18656d2ea31d13a) |
+| Create 1-Per-ME-ID Promo (`HARBOR-WELCOME-15`) | `#5,842,839` | [`0x0864484a...65e4b76`](https://www.explorer-testnet.me/tx/0x0864484adc1e37246b791b4e8e3ad02225f71d0227cfa7cbb791efd1465e4b76) |
+| Set On-Chain AI Spend Policy (`100/tx`, `300/day`, ME ID Only) | `#5,842,852` | [`0x90d7df71...2f37660`](https://www.explorer-testnet.me/tx/0x90d7df7129b4dcb759f4250b84ff366efa071f65e28190877b51c67322f37660) |
+| Lock Escrow Order (`25 tUSDT -15% Promo → 21.25 tUSDT`) | `#5,842,859` | [`0x332d6eea...6ed7107`](https://www.explorer-testnet.me/tx/0x332d6eea9e557ff8763e85adc96bc3754db563d1526ed559338742f146ed7107) |
+| Confirm Release Escrow Order | `#5,842,860` | [`0x6d133058...c4a01f6`](https://www.explorer-testnet.me/tx/0x6d13305857ed88448a1504428e143f61ab575b499811fc7230e156b52c4a01f6) |
+| Guardrailed AI Agent Pay (`20 tUSDT` · `AgentPaymentReceipt`) | `#5,842,861` | [`0xfe1965d6...b49f3d8`](https://www.explorer-testnet.me/tx/0xfe1965d615db80bc707363928a694ee533f93a3ad26de5a2a109aab4eb49f3d8) |
 
 ---
 
