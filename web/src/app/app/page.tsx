@@ -74,17 +74,17 @@ function WorkspaceInner() {
     Number(tUsdtBalance || 0) + Number(mecBalance || 0) * fx.mecUsdPrice;
 
   return (
-    <div className="min-h-screen bg-[#f8f8f5] flex flex-col">
+    <div className="min-h-screen bg-[#f7f9fc] flex flex-col">
       <SiteNav />
 
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 pt-4 pb-28 lg:pb-14 flex-1">
         {statusMessage && (
-          <div className="mb-5 rounded-2xl border border-[#bfe3d7] bg-[#eaf6f2] px-4 py-3 text-xs text-[#0b6e5c] flex items-center justify-between gap-2">
+          <div className="mb-5 rounded-2xl border border-[#c3dcff] bg-[#eef5ff] px-4 py-3 text-xs text-[#1162e8] flex items-center justify-between gap-2">
             <span className="font-medium">{statusMessage}</span>
             <button
               type="button"
               onClick={clearStatus}
-              className="text-[#0b6e5c]/70 hover:text-[#0b6e5c] cursor-pointer"
+              className="text-[#1162e8]/70 hover:text-[#1162e8] cursor-pointer"
               aria-label="Dismiss message"
             >
               <X className="h-3.5 w-3.5" />
@@ -94,7 +94,7 @@ function WorkspaceInner() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Desktop Sleek Left Sidebar (Cryptty / Mercury inspired) */}
-          <aside className="hidden lg:flex lg:col-span-3 flex-col rounded-[24px] border border-[#e7e8e3] bg-white p-3 shadow-[0_6px_24px_rgba(13,17,23,0.03)] sticky top-24">
+          <aside className="hidden lg:flex lg:col-span-3 flex-col rounded-[24px] border border-[#e4e9f2] bg-white p-3 shadow-[0_6px_24px_rgba(13,17,23,0.03)] sticky top-24">
             <p className="px-3 pt-2 pb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#8f98a3]">
               Workspace
             </p>
@@ -109,8 +109,8 @@ function WorkspaceInner() {
                     onClick={() => setTab(t.id)}
                     className={`w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#0b6e5c] text-white shadow-[0_6px_16px_rgba(11,110,92,0.22)]'
-                        : 'text-[#4b5563] hover:bg-[#f8f8f5] hover:text-[#0d1117]'
+                        ? 'bg-[#1162e8] text-white shadow-[0_6px_16px_rgba(17,98,232,0.22)]'
+                        : 'text-[#4b5563] hover:bg-[#f7f9fc] hover:text-[#0d1117]'
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
@@ -127,29 +127,29 @@ function WorkspaceInner() {
             <div className="space-y-1">
               <Link
                 href="/demo-shop"
-                className="w-full flex items-center justify-between rounded-xl px-3.5 py-2 text-[13px] font-medium text-[#4b5563] hover:bg-[#f8f8f5] hover:text-[#0d1117]"
+                className="w-full flex items-center justify-between rounded-xl px-3.5 py-2 text-[13px] font-medium text-[#4b5563] hover:bg-[#f7f9fc] hover:text-[#0d1117]"
               >
                 <span className="inline-flex items-center gap-2.5">
-                  <Store className="h-4 w-4 text-[#0b6e5c]" />
+                  <Store className="h-4 w-4 text-[#1162e8]" />
                   Demo Shop
                 </span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#9aa3ad]" />
               </Link>
               <Link
                 href="/till"
-                className="w-full flex items-center justify-between rounded-xl px-3.5 py-2 text-[13px] font-medium text-[#4b5563] hover:bg-[#f8f8f5] hover:text-[#0d1117]"
+                className="w-full flex items-center justify-between rounded-xl px-3.5 py-2 text-[13px] font-medium text-[#4b5563] hover:bg-[#f7f9fc] hover:text-[#0d1117]"
               >
                 <span className="inline-flex items-center gap-2.5">
-                  <QrCode className="h-4 w-4 text-[#0b6e5c]" />
+                  <QrCode className="h-4 w-4 text-[#1162e8]" />
                   QR Till
                 </span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#9aa3ad]" />
               </Link>
             </div>
 
-            <div className="mt-4 rounded-xl bg-[#f8f8f5] border border-[#eceee9] p-3 text-[11px]">
-              <div className="flex items-center gap-1.5 font-semibold text-[#0b6e5c]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#0b6e5c]" />
+            <div className="mt-4 rounded-xl bg-[#f7f9fc] border border-[#eceee9] p-3 text-[11px]">
+              <div className="flex items-center gap-1.5 font-semibold text-[#1162e8]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#1162e8]" />
                 ME Network Testnet
               </div>
               <p className="mt-1 font-mono text-[10px] text-[#59636e]">
@@ -164,7 +164,7 @@ function WorkspaceInner() {
             {tab === 'home' && (
               <div className="space-y-5">
                 {/* Executive Forest-Teal Balance Hero */}
-                <div className="rounded-[28px] bg-gradient-to-br from-[#0b5d4c] via-[#0e745e] to-[#08463a] p-6 sm:p-7 text-white shadow-[0_18px_40px_-16px_rgba(11,93,76,0.45)] relative overflow-hidden">
+                <div className="rounded-[28px] bg-gradient-to-br from-[#09204a] via-[#1149b8] to-[#0c3585] p-6 sm:p-7 text-white shadow-[0_18px_40px_-16px_rgba(17,73,184,0.45)] relative overflow-hidden">
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute -right-14 -top-14 h-56 w-56 rounded-full border border-white/12"
@@ -177,10 +177,10 @@ function WorkspaceInner() {
                   <div className="relative z-10 flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="inline-flex items-center gap-1.5 rounded-full bg-white/14 px-3 py-1 text-[11px] font-semibold text-white">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
+                        <span className="h-1.5 w-1.5 rounded-full bg-sky-300" />
                         <span className="truncate">{meIdLabel}</span>
                       </div>
-                      <p className="mt-4 text-xs font-medium text-emerald-100/80">
+                      <p className="mt-4 text-xs font-medium text-sky-100/80">
                         Available Balance ({currency})
                       </p>
                       <p className="mt-1 text-4xl sm:text-[44px] font-extrabold tracking-tight text-white leading-none">
@@ -188,7 +188,7 @@ function WorkspaceInner() {
                           ? '••••••'
                           : formatFiat(totalUsd, currency, fx.rates)}
                       </p>
-                      <p className="mt-2 text-xs text-emerald-100/85 font-mono">
+                      <p className="mt-2 text-xs text-sky-100/85 font-mono">
                         {hideBalances
                           ? '•••• MEC · •••• tUSDT'
                           : `${mecBalance} MEC  ·  ${tUsdtBalance} tUSDT`}
@@ -214,7 +214,7 @@ function WorkspaceInner() {
                       <button
                         type="button"
                         onClick={connectWithPrivy}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#0b5d4c] hover:bg-emerald-50 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#0f42a3] hover:bg-sky-50 cursor-pointer"
                       >
                         <Sparkles className="h-3.5 w-3.5" />
                         Continue with Gmail / Email
@@ -236,7 +236,7 @@ function WorkspaceInner() {
                       </button>
                     </div>
                   ) : (
-                    <div className="relative z-10 mt-6 pt-4 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-100/90">
+                    <div className="relative z-10 mt-6 pt-4 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-xs text-sky-100/90">
                       <span className="font-mono truncate">
                         {email ? `${email} · ` : ''}
                         {address.slice(0, 8)}…{address.slice(-6)}
@@ -278,10 +278,10 @@ function WorkspaceInner() {
                         key={card.title}
                         type="button"
                         onClick={card.onClick}
-                        className="group rounded-[22px] border border-[#e7e8e3] bg-white p-4 sm:p-5 text-left hover:border-[#0b6e5c] hover:shadow-[0_10px_28px_rgba(13,17,23,0.06)] transition-all cursor-pointer flex flex-col justify-between min-h-[120px]"
+                        className="group rounded-[22px] border border-[#e4e9f2] bg-white p-4 sm:p-5 text-left hover:border-[#1162e8] hover:shadow-[0_10px_28px_rgba(13,17,23,0.06)] transition-all cursor-pointer flex flex-col justify-between min-h-[120px]"
                       >
                         <div className="flex items-center justify-between">
-                          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#eaf6f2] text-[#0b6e5c]">
+                          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#eef5ff] text-[#1162e8]">
                             <Icon className="h-4 w-4" />
                           </span>
                           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#0d1117] text-white opacity-80 group-hover:opacity-100 transition-opacity">
@@ -302,10 +302,10 @@ function WorkspaceInner() {
 
                   <Link
                     href="/demo-shop"
-                    className="group rounded-[22px] border border-[#e7e8e3] bg-white p-4 sm:p-5 text-left hover:border-[#0b6e5c] hover:shadow-[0_10px_28px_rgba(13,17,23,0.06)] transition-all flex flex-col justify-between min-h-[120px]"
+                    className="group rounded-[22px] border border-[#e4e9f2] bg-white p-4 sm:p-5 text-left hover:border-[#1162e8] hover:shadow-[0_10px_28px_rgba(13,17,23,0.06)] transition-all flex flex-col justify-between min-h-[120px]"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#eaf6f2] text-[#0b6e5c]">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#eef5ff] text-[#1162e8]">
                         <Store className="h-4 w-4" />
                       </span>
                       <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#0d1117] text-white opacity-80 group-hover:opacity-100 transition-opacity">
@@ -324,14 +324,14 @@ function WorkspaceInner() {
                 </div>
 
                 {/* Activity Feed */}
-                <div className="rounded-[24px] border border-[#e7e8e3] bg-white p-5 sm:p-6">
+                <div className="rounded-[24px] border border-[#e4e9f2] bg-white p-5 sm:p-6">
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <h2 className="text-sm font-bold text-[#0d1117]">
                       Recent Activity
                     </h2>
                     <Link
                       href="/till"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#0b6e5c] hover:underline whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#1162e8] hover:underline whitespace-nowrap shrink-0"
                     >
                       <QrCode className="h-3.5 w-3.5" />
                       QR Till
@@ -356,7 +356,7 @@ function WorkspaceInner() {
                           <p
                             className={`text-xs font-bold font-mono ${
                               item.direction === 'in'
-                                ? 'text-[#0b6e5c]'
+                                ? 'text-[#1162e8]'
                                 : item.direction === 'guard'
                                   ? 'text-rose-700'
                                   : 'text-[#0d1117]'
@@ -364,7 +364,7 @@ function WorkspaceInner() {
                           >
                             {item.amountLabel}
                           </p>
-                          <span className="inline-block mt-1 rounded-full bg-[#f8f8f5] border border-[#e7e8e3] px-2.5 py-0.5 text-[10px] font-semibold text-[#59636e]">
+                          <span className="inline-block mt-1 rounded-full bg-[#f7f9fc] border border-[#e4e9f2] px-2.5 py-0.5 text-[10px] font-semibold text-[#59636e]">
                             {item.status}
                           </span>
                         </div>
@@ -386,7 +386,7 @@ function WorkspaceInner() {
       {/* Mobile Fixed Bottom Navigation Bar */}
       <nav
         aria-label="Workspace navigation"
-        className="no-print lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[#e7e8e3] bg-white/95 backdrop-blur-md px-2 py-2"
+        className="no-print lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[#e4e9f2] bg-white/95 backdrop-blur-md px-2 py-2"
       >
         <div className="grid grid-cols-5 gap-1">
           {TABS.map((t) => {
@@ -398,7 +398,7 @@ function WorkspaceInner() {
                 type="button"
                 onClick={() => setTab(t.id)}
                 className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium cursor-pointer ${
-                  active ? 'text-[#0b6e5c] font-bold' : 'text-[#59636e]'
+                  active ? 'text-[#1162e8] font-bold' : 'text-[#59636e]'
                 }`}
               >
                 <Icon className="h-4 w-4" />
@@ -416,7 +416,7 @@ export default function AppWorkspacePage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#f8f8f5] flex items-center justify-center text-sm text-[#59636e]">
+        <div className="min-h-screen bg-[#f7f9fc] flex items-center justify-center text-sm text-[#59636e]">
           Loading TekPay workspace…
         </div>
       }

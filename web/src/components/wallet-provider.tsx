@@ -416,7 +416,7 @@ export function TekPayWalletProvider({ children }: { children: ReactNode }) {
           },
           appearance: {
             theme: 'light',
-            accentColor: '#0c4b37',
+            accentColor: '#1162e8',
           },
         }}
       >

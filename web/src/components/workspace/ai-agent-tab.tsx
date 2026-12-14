@@ -113,7 +113,7 @@ export function AiAgentTab() {
       <div className="rounded-2xl border border-[#e6e8ec] bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0c4b37]">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1162e8]">
               <Bot className="h-4 w-4" />
               Propose-Only AI + 5-Layer Invoice Scam Guard
             </div>
@@ -135,7 +135,7 @@ export function AiAgentTab() {
                 setPrompt(s.text);
                 void runPropose(s.text);
               }}
-              className="rounded-lg border border-[#e6e8ec] bg-[#fafaf8] px-2.5 py-1 text-[11px] font-medium text-[#0f172a] hover:bg-[#edf7f3] cursor-pointer"
+              className="rounded-lg border border-[#e6e8ec] bg-[#f7f9fc] px-2.5 py-1 text-[11px] font-medium text-[#0f172a] hover:bg-[#eef5ff] cursor-pointer"
             >
               {s.label}
             </button>
@@ -148,13 +148,13 @@ export function AiAgentTab() {
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             placeholder="e.g. Pay Kola Commerce 25 tUSDT with promo HARBOR-WELCOME-15"
-            className="flex-1 min-w-0 rounded-xl border border-[#e6e8ec] bg-[#fafaf8] px-3.5 py-2.5 text-sm text-[#0f172a] focus:outline-none focus:border-[#0c4b37]"
+            className="flex-1 min-w-0 rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-sm text-[#0f172a] focus:outline-none focus:border-[#1162e8]"
           />
           <button
             type="button"
             disabled={parsing}
             onClick={() => void runPropose()}
-            className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0c4b37] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#083828] cursor-pointer"
+            className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1162e8] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#0d4ec2] cursor-pointer"
           >
             {parsing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Screen &amp; Propose
@@ -162,7 +162,7 @@ export function AiAgentTab() {
         </div>
 
         {proposal && (
-          <div className="rounded-xl border border-[#e6e8ec] bg-[#fafaf8] p-4 space-y-3">
+          <div className="rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-semibold text-[#0f172a]">{proposal.summary}</p>
               <span
@@ -171,7 +171,7 @@ export function AiAgentTab() {
                     ? 'bg-[#fef2f2] text-[#991b1b] border border-[#fecaca]'
                     : proposal.verdict === 'REVIEW_WITH_CAUTION'
                       ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                      : 'bg-[#edf7f3] text-[#0c4b37] border border-[#c5e4d7]'
+                      : 'bg-[#eef5ff] text-[#1162e8] border border-[#c3dcff]'
                 }`}
               >
                 {proposal.verdict.replace(/_/g, ' ')} · Risk {proposal.riskScore}/100
@@ -185,7 +185,7 @@ export function AiAgentTab() {
                   className="flex items-start gap-2 rounded-lg bg-white border border-[#e6e8ec] px-3 py-2 text-xs"
                 >
                   {c.status === 'pass' ? (
-                    <CheckCircle2 className="h-4 w-4 text-[#0c4b37] shrink-0 mt-0.5" />
+                    <CheckCircle2 className="h-4 w-4 text-[#1162e8] shrink-0 mt-0.5" />
                   ) : c.status === 'warn' ? (
                     <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
                   ) : (
@@ -219,7 +219,7 @@ export function AiAgentTab() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="rounded-xl border border-[#e6e8ec] bg-[#fafaf8] p-3">
+          <div className="rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] p-3">
             <label className="text-[11px] font-medium text-[#526071]">
               Max Per Tx (tUSDT)
             </label>
@@ -230,7 +230,7 @@ export function AiAgentTab() {
               className="mt-1 w-full bg-white rounded-lg border border-[#e6e8ec] px-2.5 py-1.5 text-sm font-mono text-[#0f172a]"
             />
           </div>
-          <div className="rounded-xl border border-[#e6e8ec] bg-[#fafaf8] p-3">
+          <div className="rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] p-3">
             <label className="text-[11px] font-medium text-[#526071]">
               Rolling 24h Cap (tUSDT)
             </label>
@@ -241,7 +241,7 @@ export function AiAgentTab() {
               className="mt-1 w-full bg-white rounded-lg border border-[#e6e8ec] px-2.5 py-1.5 text-sm font-mono text-[#0f172a]"
             />
           </div>
-          <div className="rounded-xl border border-[#e6e8ec] bg-[#fafaf8] p-3 flex flex-col justify-between">
+          <div className="rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] p-3 flex flex-col justify-between">
             <span className="text-[11px] font-medium text-[#526071]">
               Require Verified ME ID
             </span>
@@ -250,7 +250,7 @@ export function AiAgentTab() {
                 type="checkbox"
                 checked={requireVerifiedMeId}
                 onChange={(e) => setRequireVerifiedMeId(e.target.checked)}
-                className="h-4 w-4 accent-[#0c4b37]"
+                className="h-4 w-4 accent-[#1162e8]"
               />
               {requireVerifiedMeId ? 'Enforced On-Chain' : 'Disabled'}
             </label>
@@ -277,7 +277,7 @@ export function AiAgentTab() {
                     | 'sybil_promo_farm'
                 )
               }
-              className="inline-flex items-center justify-between gap-2 rounded-xl border border-[#e6e8ec] bg-[#fafaf8] px-3.5 py-2.5 text-xs font-semibold text-[#0f172a] hover:border-[#0f172a] hover:bg-white cursor-pointer"
+              className="inline-flex items-center justify-between gap-2 rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-xs font-semibold text-[#0f172a] hover:border-[#0f172a] hover:bg-white cursor-pointer"
             >
               <span className="flex items-center gap-2">
                 <Terminal className="h-3.5 w-3.5 text-[#991b1b]" />
@@ -289,9 +289,9 @@ export function AiAgentTab() {
         </div>
 
         {attackResult && (
-          <div className="rounded-xl border border-[#c5e4d7] bg-[#0f172a] p-4 text-xs text-slate-100 space-y-2">
+          <div className="rounded-xl border border-[#c3dcff] bg-[#0f172a] p-4 text-xs text-slate-100 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-sky-300">
                 <ShieldCheck className="h-4 w-4" />
                 ON-CHAIN REVERT CONFIRMED · 0 FUNDS MOVED
               </span>

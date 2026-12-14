@@ -79,7 +79,7 @@
       'border-bottom:1px solid #f1f5f9;font-family:system-ui,-apple-system,sans-serif;';
     bar.innerHTML =
       '<div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#0f172a;">' +
-      '<span style="width:8px;height:8px;border-radius:999px;background:#0c4b37;display:inline-block;"></span>' +
+      '<span style="width:8px;height:8px;border-radius:999px;background:#1162e8;display:inline-block;"></span>' +
       'TekPay · ME ID Verified Escrow</div>';
 
     var closeBtn = document.createElement('button');
@@ -97,7 +97,7 @@
     var iframe = document.createElement('iframe');
     iframe.src = checkoutUrl;
     iframe.title = 'TekPay Escrow Checkout';
-    iframe.style.cssText = 'border:0;width:100%;flex:1;background:#fafaf8;';
+    iframe.style.cssText = 'border:0;width:100%;flex:1;background:#f7f9fc;';
 
     shell.appendChild(bar);
     shell.appendChild(iframe);

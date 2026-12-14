@@ -7,7 +7,7 @@ import { BentoShowcase } from '@/components/bento-showcase';
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#f8f8f5]">
+    <div className="min-h-screen flex flex-col bg-[#f7f9fc]">
       <SiteNav />
 
       <main className="flex-1">
@@ -29,7 +29,7 @@ export default function HomePage() {
                   <span className="relative z-10">both ways.</span>
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 right-0 bottom-1.5 sm:bottom-2 h-2.5 sm:h-3 -rotate-[0.8deg] rounded-full bg-[#a7ebd5]/80 z-0"
+                    className="absolute left-0 right-0 bottom-1.5 sm:bottom-2 h-2.5 sm:h-3 -rotate-[0.8deg] rounded-full bg-[#93c5fd]/80 z-0"
                   />
                 </span>
               </h1>
@@ -41,14 +41,14 @@ export default function HomePage() {
               <div className="mt-9 flex flex-wrap items-center gap-5">
                 <Link
                   href="/app"
-                  className="inline-flex items-center gap-3 rounded-full bg-[#0b6e5c] px-7 py-3.5 text-sm font-bold text-white hover:bg-[#085749] transition-colors shadow-[0_10px_26px_rgba(11,110,92,0.28)]"
+                  className="inline-flex items-center gap-3 rounded-full bg-[#1162e8] px-7 py-3.5 text-sm font-bold text-white hover:bg-[#0d4ec2] transition-colors shadow-[0_10px_26px_rgba(17,98,232,0.28)]"
                 >
                   <span>Start with TekPay</span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <a
                   href="#how-it-works"
-                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0d1117] hover:text-[#0b6e5c] transition-colors"
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0d1117] hover:text-[#1162e8] transition-colors"
                 >
                   <span>See how it works</span>
                   <ArrowDown className="h-4 w-4" />
@@ -69,7 +69,7 @@ export default function HomePage() {
         <BentoShowcase />
       </main>
 
-      <footer className="border-t border-[#e7e8e3] bg-[#f8f8f5] py-9">
+      <footer className="border-t border-[#e4e9f2] bg-[#f7f9fc] py-9">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#59636e]">
           <div className="flex items-center gap-2.5">
             <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#0d1117] text-white font-bold text-[11px]">

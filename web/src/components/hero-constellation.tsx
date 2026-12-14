@@ -29,17 +29,17 @@ export function HeroConstellation() {
       {/* Subtle concentric orbital ring */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute h-[320px] w-[320px] sm:h-[370px] sm:w-[370px] rounded-full border border-[#e3e5df]"
+        className="pointer-events-none absolute h-[320px] w-[320px] sm:h-[370px] sm:w-[370px] rounded-full border border-[#dde4f0]"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute h-[210px] w-[210px] sm:h-[250px] sm:w-[250px] rounded-full border border-dashed border-[#e8eae4]"
+        className="pointer-events-none absolute h-[210px] w-[210px] sm:h-[250px] sm:w-[250px] rounded-full border border-dashed border-[#e4eaf4]"
       />
 
       {/* Floating Teal Coin Accent (Top Right) */}
       <div
         aria-hidden="true"
-        className="absolute right-6 sm:right-10 top-2 sm:top-4 h-12 w-12 rounded-full bg-[#0b6e5c] text-white flex items-center justify-center font-bold text-lg shadow-[0_14px_28px_rgba(11,110,92,0.32)]"
+        className="absolute right-6 sm:right-10 top-2 sm:top-4 h-12 w-12 rounded-full bg-[#1162e8] text-white flex items-center justify-center font-bold text-lg shadow-[0_14px_28px_rgba(17,98,232,0.32)]"
       >
         ₦
       </div>
@@ -48,10 +48,10 @@ export function HeroConstellation() {
       <div className="card-elevated absolute left-0 sm:left-2 top-3 sm:top-5 w-[235px] sm:w-[265px] rounded-2xl p-4 sm:p-5 -rotate-[3deg] transition-transform duration-300 hover:rotate-0 z-10">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#78828d]">
-            <Wallet className="h-3 w-3 text-[#0b6e5c]" />
+            <Wallet className="h-3 w-3 text-[#1162e8]" />
             Your ME Wallet
           </span>
-          <span className="rounded-md bg-[#eaf6f2] px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#0b6e5c]">
+          <span className="rounded-md bg-[#eef5ff] px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#1162e8]">
             ME · 400
           </span>
         </div>
@@ -63,23 +63,23 @@ export function HeroConstellation() {
         </p>
         <div className="mt-3 pt-2.5 border-t border-[#f1f3f2] flex items-center justify-between text-[11px] text-[#59636e]">
           <span>Escrow protected · Zero P2P risk</span>
-          <ArrowUpRight className="h-3.5 w-3.5 text-[#0b6e5c]" />
+          <ArrowUpRight className="h-3.5 w-3.5 text-[#1162e8]" />
         </div>
       </div>
 
       {/* Center Hub Pill: TekPay | Powered by Meta Earth */}
-      <div className="relative z-20 -translate-x-5 sm:-translate-x-12 -translate-y-2 rounded-2xl border border-[#8fd4be] bg-white px-3.5 py-2.5 shadow-[0_12px_32px_rgba(11,110,92,0.14)] flex items-center gap-2.5">
-        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0b6e5c] text-white font-extrabold text-sm">
+      <div className="relative z-20 -translate-x-5 sm:-translate-x-12 -translate-y-2 rounded-2xl border border-[#93c5fd] bg-white px-3.5 py-2.5 shadow-[0_12px_32px_rgba(17,98,232,0.14)] flex items-center gap-2.5">
+        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#1162e8] text-white font-extrabold text-sm">
           T
         </span>
-        <div className="pr-2 border-r border-[#e7e8e3]">
+        <div className="pr-2 border-r border-[#e4e9f2]">
           <p className="text-xs sm:text-sm font-extrabold tracking-tight text-[#0d1117]">
             TekPay
           </p>
         </div>
         <div className="text-[10px] leading-tight text-[#59636e]">
           <p className="font-semibold text-[#0d1117]">Powered by Meta Earth</p>
-          <p className="font-mono text-[#0b6e5c]">
+          <p className="font-mono text-[#1162e8]">
             {liveBlock ? `Block #${liveBlock.toLocaleString('en-US')}` : 'chainId: 400'}
           </p>
         </div>
@@ -88,7 +88,7 @@ export function HeroConstellation() {
       {/* Card 2: Right Merchant Escrow Invoice Card */}
       <div className="card-elevated absolute right-0 top-[95px] sm:top-[92px] w-[160px] sm:w-[184px] rounded-2xl p-4 rotate-[3.5deg] transition-transform duration-300 hover:rotate-0 z-10">
         <div className="flex items-center justify-between">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eaf6f2] text-[#0b6e5c]">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eef5ff] text-[#1162e8]">
             <Receipt className="h-3.5 w-3.5" />
           </span>
           <ArrowUpRight className="h-3.5 w-3.5 text-[#78828d]" />
@@ -100,7 +100,7 @@ export function HeroConstellation() {
           ₦{sampleNaira.toLocaleString('en-US')}
         </p>
         <p className="mt-0.5 text-[11px] text-[#59636e]">Kola Commerce</p>
-        <div className="mt-3 pt-2 border-t border-[#f1f3f2] flex items-center gap-1 text-[10px] font-semibold text-[#0b6e5c]">
+        <div className="mt-3 pt-2 border-t border-[#f1f3f2] flex items-center gap-1 text-[10px] font-semibold text-[#1162e8]">
           <CheckCircle2 className="h-3 w-3 shrink-0" />
           <span>-15% ME ID Promo</span>
         </div>
@@ -109,7 +109,7 @@ export function HeroConstellation() {
       {/* Card 3: Bottom-Left Bank Transfer Conversion Card */}
       <div className="card-elevated absolute left-1 sm:left-4 bottom-8 sm:bottom-10 w-[250px] sm:w-[290px] rounded-2xl p-4 sm:p-5 -rotate-[1.5deg] transition-transform duration-300 hover:rotate-0 z-10">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#eaf6f2] text-[#0b6e5c]">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#eef5ff] text-[#1162e8]">
             <Building2 className="h-4 w-4" />
           </span>
           <div>
@@ -126,7 +126,7 @@ export function HeroConstellation() {
           <span className="text-[#9aa3ad] font-semibold">.00</span>
         </p>
         <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-[#59636e]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#0b6e5c]" />
+          <span className="h-1.5 w-1.5 rounded-full bg-[#1162e8]" />
           <span>Converting Naira ⇄ tUSDT via ME Escrow</span>
         </div>
       </div>
@@ -134,16 +134,16 @@ export function HeroConstellation() {
       {/* Floating Bottom-Right Deep Teal Action Pill */}
       <Link
         href="/app"
-        className="absolute right-2 sm:right-4 bottom-1 sm:bottom-3 z-30 rounded-2xl bg-[#0b6e5c] px-4 py-3 text-white shadow-[0_14px_30px_rgba(11,110,92,0.34)] hover:bg-[#085749] transition-colors flex items-center gap-2.5"
+        className="absolute right-2 sm:right-4 bottom-1 sm:bottom-3 z-30 rounded-2xl bg-[#1162e8] px-4 py-3 text-white shadow-[0_14px_30px_rgba(17,98,232,0.34)] hover:bg-[#0d4ec2] transition-colors flex items-center gap-2.5"
       >
-        <Sparkles className="h-4 w-4 text-emerald-200 shrink-0" />
+        <Sparkles className="h-4 w-4 text-sky-200 shrink-0" />
         <div className="leading-tight">
           <p className="text-xs font-bold">Humans. Merchants. Agents.</p>
-          <p className="text-[10px] text-emerald-100/90">
+          <p className="text-[10px] text-sky-100/90">
             On-chain caps &amp; ME ID trust
           </p>
         </div>
-        <ArrowUpRight className="h-4 w-4 text-emerald-200 shrink-0" />
+        <ArrowUpRight className="h-4 w-4 text-sky-200 shrink-0" />
       </Link>
     </div>
   );

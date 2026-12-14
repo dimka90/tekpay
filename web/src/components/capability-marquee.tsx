@@ -31,7 +31,7 @@ export function CapabilityMarquee() {
   return (
     <section
       aria-label="TekPay capabilities"
-      className="relative border-y border-[#e7e8e3] bg-white/80 py-4 overflow-hidden"
+      className="relative border-y border-[#e4e9f2] bg-white/80 py-4 overflow-hidden"
     >
       <div
         className={`animate-tekpay-marquee items-center gap-10 pr-10 ${
@@ -45,12 +45,12 @@ export function CapabilityMarquee() {
               key={`${item.label}-${idx}`}
               className="inline-flex items-center gap-2.5 text-[13px] font-semibold text-[#1f2937] shrink-0"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#e7e8e3] bg-[#f8f8f5] text-[#0b6e5c]">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#e4e9f2] bg-[#f7f9fc] text-[#1162e8]">
                 <Icon className="h-3.5 w-3.5" />
               </span>
               <span>{item.label}</span>
               {item.tag && (
-                <span className="rounded-full bg-[#0b6e5c] px-2 py-0.5 text-[10px] font-bold text-white">
+                <span className="rounded-full bg-[#1162e8] px-2 py-0.5 text-[10px] font-bold text-white">
                   {item.tag}
                 </span>
               )}
@@ -60,7 +60,7 @@ export function CapabilityMarquee() {
       </div>
 
       {/* Right Edge Fade + Pause Toggle */}
-      <div className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-[#f8f8f5] to-transparent" />
+      <div className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-[#f7f9fc] to-transparent" />
       <button
         type="button"
         onClick={() => setPaused((p) => !p)}

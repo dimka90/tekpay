@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #f8f8f5;
+  --bg: #f7f9fc;
   --surface: #ffffff;
-  --border: #e7e8e3;
+  --border: #e4e9f2;
   --ink: #0d1117;
   --muted: #59636e;
-  --teal: #0b6e5c;
-  --teal-hover: #085749;
-  --teal-soft: #eaf6f2;
-  --teal-border: #bfe3d7;
+  --teal: #1162e8;
+  --teal-hover: #0d4ec2;
+  --teal-soft: #eef5ff;
+  --teal-border: #c3dcff;
 }
 
 * {
@@ -28,8 +28,8 @@ body {
 }
 
 ::selection {
-  background-color: #c7f2e3;
-  color: #064e3b;
+  background-color: #dbeafe;
+  color: #1e3a8a;
 }
 
 @keyframes tekpay-marquee {

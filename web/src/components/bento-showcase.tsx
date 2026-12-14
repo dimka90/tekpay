@@ -60,7 +60,7 @@ export function BentoShowcase() {
       {/* Spondify-Inspired Asymmetric Bento Grid */}
       <section className="mx-auto max-w-6xl px-4 sm:px-6 py-20 sm:py-24">
         <div className="text-center max-w-xl mx-auto">
-          <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#0b6e5c]">
+          <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#1162e8]">
             Benefits
           </p>
           <h2 className="mt-2 text-3xl sm:text-4xl font-extrabold tracking-tight text-[#0d1117]">
@@ -74,13 +74,13 @@ export function BentoShowcase() {
         {/* Row 1: 7 + 5 Asymmetric Bento */}
         <div className="mt-12 grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Card 1: Emerald Global Corridor & ME ID Card */}
-          <div className="lg:col-span-7 rounded-[28px] bg-gradient-to-br from-[#14875e] via-[#0e7454] to-[#0a5440] p-7 sm:p-8 text-white relative overflow-hidden flex flex-col justify-between min-h-[290px]">
+          <div className="lg:col-span-7 rounded-[28px] bg-gradient-to-br from-[#1254cf] via-[#0e42a8] to-[#09286b] p-7 sm:p-8 text-white relative overflow-hidden flex flex-col justify-between min-h-[290px]">
             <div className="relative z-10 max-w-md">
               <h3 className="text-xl sm:text-2xl font-bold tracking-tight">
                 ME ID Verified Worldwide
               </h3>
-              <p className="mt-2 text-sm text-emerald-50/90 leading-relaxed">
-                Every merchant and escrow counterparty is anchored to live Meta Earth DID (<code className="font-mono text-emerald-200">KYC_LEVEL_TWO</code>) before funds ever leave your wallet.
+              <p className="mt-2 text-sm text-sky-50/90 leading-relaxed">
+                Every merchant and escrow counterparty is anchored to live Meta Earth DID (<code className="font-mono text-sky-200">KYC_LEVEL_TWO</code>) before funds ever leave your wallet.
               </p>
             </div>
 
@@ -96,7 +96,7 @@ export function BentoShowcase() {
                   className="rounded-2xl bg-white/12 backdrop-blur-xs border border-white/15 p-3 sm:p-3.5"
                 >
                   <p className="text-xs font-bold text-white">{node.city}</p>
-                  <p className="mt-0.5 text-[11px] text-emerald-100/90 font-mono truncate">
+                  <p className="mt-0.5 text-[11px] text-sky-100/90 font-mono truncate">
                     {node.tag}
                   </p>
                 </div>
@@ -128,7 +128,7 @@ export function BentoShowcase() {
             <div className="mt-6 space-y-2 relative">
               <div className="rounded-2xl bg-white p-3.5 shadow-[0_4px_16px_rgba(15,23,42,0.05)] flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0d1117]">
-                  <span className="h-5 w-5 rounded-full bg-[#0b6e5c] text-white text-[10px] flex items-center justify-center">
+                  <span className="h-5 w-5 rounded-full bg-[#1162e8] text-white text-[10px] flex items-center justify-center">
                     ₦
                   </span>
                   NGN
@@ -151,7 +151,7 @@ export function BentoShowcase() {
                   </span>
                   tUSDT
                 </span>
-                <span className="font-mono text-sm font-bold text-[#0b6e5c]">
+                <span className="font-mono text-sm font-bold text-[#1162e8]">
                   100.00 tUSDT
                 </span>
               </div>
@@ -166,7 +166,7 @@ export function BentoShowcase() {
             <div className="rounded-2xl bg-white p-4 shadow-[0_8px_24px_rgba(15,23,42,0.05)] space-y-2.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-[#0d1117]">HARBOR-WELCOME-15</span>
-                <span className="rounded-full bg-[#eaf6f2] px-2 py-0.5 text-[10px] font-bold text-[#0b6e5c]">
+                <span className="rounded-full bg-[#eef5ff] px-2 py-0.5 text-[10px] font-bold text-[#1162e8]">
                   -15% Applied
                 </span>
               </div>
@@ -218,12 +218,12 @@ export function BentoShowcase() {
           </div>
 
           {/* Card 5: Soft Mint Security Radar Card */}
-          <div className="rounded-[28px] bg-[#edf9f4] border border-[#d2efe3] p-6 sm:p-7 flex flex-col justify-between min-h-[260px]">
+          <div className="rounded-[28px] bg-[#eef6ff] border border-[#c9dfff] p-6 sm:p-7 flex flex-col justify-between min-h-[260px]">
             <div className="flex items-center justify-center py-4">
               <div className="relative flex h-28 w-28 items-center justify-center">
-                <span className="absolute inset-0 rounded-full border-2 border-[#0b6e5c]/20" />
-                <span className="absolute inset-3 rounded-full border-2 border-t-[#0b6e5c] border-r-[#0b6e5c] border-b-transparent border-l-transparent" />
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0b6e5c] text-white shadow-[0_10px_24px_rgba(11,110,92,0.3)]">
+                <span className="absolute inset-0 rounded-full border-2 border-[#1162e8]/20" />
+                <span className="absolute inset-3 rounded-full border-2 border-t-[#1162e8] border-r-[#1162e8] border-b-transparent border-l-transparent" />
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#1162e8] text-white shadow-[0_10px_24px_rgba(17,98,232,0.3)]">
                   <ShieldCheck className="h-6 w-6" />
                 </span>
               </div>
@@ -242,10 +242,10 @@ export function BentoShowcase() {
 
       {/* Dedicated Dark Interactive Security Lab (Live eth_call Proof) */}
       <section className="mx-auto max-w-6xl px-4 sm:px-6 pb-20">
-        <div className="rounded-[32px] bg-[#0b0f0e] text-white p-7 sm:p-10 border border-white/10 overflow-hidden relative">
+        <div className="rounded-[32px] bg-[#080d18] text-white p-7 sm:p-10 border border-white/10 overflow-hidden relative">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-6">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 px-3 py-1 text-[11px] font-semibold text-emerald-300">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/15 border border-sky-400/30 px-3 py-1 text-[11px] font-semibold text-sky-300">
                 <Sparkles className="h-3 w-3" />
                 Live on ME Network Testnet · 0xf512…6304
               </span>
@@ -253,7 +253,7 @@ export function BentoShowcase() {
                 Try to break TekPayEscrow right now.
               </h2>
               <p className="mt-2.5 text-sm text-slate-300 leading-relaxed">
-                Click any exploit below to send a real <code className="font-mono text-emerald-300">eth_call</code> directly to our live contract on ME Network (<code className="font-mono">chainId: 400</code>). Watch the EVM revert atomically with zero funds moved.
+                Click any exploit below to send a real <code className="font-mono text-sky-300">eth_call</code> directly to our live contract on ME Network (<code className="font-mono">chainId: 400</code>). Watch the EVM revert atomically with zero funds moved.
               </p>
 
               <div className="mt-6 flex flex-wrap gap-2.5">
@@ -261,7 +261,7 @@ export function BentoShowcase() {
                   type="button"
                   disabled={simLoading}
                   onClick={() => void runAttack('spoofed_payee')}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#34d399] px-4 py-2.5 text-xs font-bold text-[#052e1f] hover:bg-[#6ee7b7] transition-colors cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#38bdf8] px-4 py-2.5 text-xs font-bold text-[#06182c] hover:bg-[#7dd3fc] transition-colors cursor-pointer disabled:opacity-60"
                 >
                   {simLoading ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -290,10 +290,10 @@ export function BentoShowcase() {
             </div>
 
             <div className="lg:col-span-6">
-              <div className="rounded-2xl bg-[#111917] border border-white/10 p-5 font-mono text-xs">
+              <div className="rounded-2xl bg-[#0f172a] border border-white/10 p-5 font-mono text-xs">
                 <div className="flex items-center justify-between text-[11px] text-slate-400 pb-3 border-b border-white/10">
                   <span>ME Network EVM · eth_call Trace</span>
-                  <span className="text-emerald-400">
+                  <span className="text-sky-400">
                     {simResult
                       ? `Block #${simResult.network.blockNumber?.toLocaleString('en-US')}`
                       : 'Ready'}
@@ -302,7 +302,7 @@ export function BentoShowcase() {
 
                 {simResult ? (
                   <div className="mt-3.5 space-y-2.5">
-                    <p className="text-emerald-300 font-bold flex items-center gap-1.5">
+                    <p className="text-sky-300 font-bold flex items-center gap-1.5">
                       <CheckCircle2 className="h-4 w-4" />
                       BLOCKED ON-CHAIN ({simResult.executionMode}) · 0 MOVED
                     </p>
@@ -318,7 +318,7 @@ export function BentoShowcase() {
                   </div>
                 ) : (
                   <div className="mt-3.5 space-y-2 text-slate-300">
-                    <p className="text-emerald-300">
+                    <p className="text-sky-300">
                       // Contract: 0xf512Ffc14767F4A9Ee3B837d936D47B42c836304
                     </p>
                     <p className="text-slate-400">
@@ -333,14 +333,14 @@ export function BentoShowcase() {
                 <div className="mt-5 pt-3.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 font-sans">
                   <Link
                     href="/demo-shop"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300 hover:text-emerald-200"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-300 hover:text-sky-200"
                   >
                     <Code2 className="h-3.5 w-3.5" />
                     Try 2-Line Demo Shop
                   </Link>
                   <Link
                     href="/app?tab=proof"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-white hover:text-emerald-300"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-white hover:text-sky-300"
                   >
                     View all 12 live tx proofs <ArrowRight className="h-3.5 w-3.5" />
                   </Link>

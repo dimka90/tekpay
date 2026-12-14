@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#f8f8f5',
+  themeColor: '#f7f9fc',
 };
 
 export default function RootLayout({
@@ -37,7 +37,7 @@ export default function RootLayout({
     <html lang="en" className={`${jakarta.variable} ${mono.variable}`}>
       <body
         style={{ fontFamily: 'var(--font-jakarta), system-ui, sans-serif' }}
-        className="bg-[#f8f8f5] text-[#0d1117] antialiased min-h-screen"
+        className="bg-[#f7f9fc] text-[#0d1117] antialiased min-h-screen"
       >
         <TekPayWalletProvider>{children}</TekPayWalletProvider>
       </body>
