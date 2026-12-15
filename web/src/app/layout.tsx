@@ -20,6 +20,19 @@ export const metadata: Metadata = {
   title: 'TekPay. — ME ID Payments, Merchant Checkout & AI Escrow on Meta Earth',
   description:
     'ME ID-verified MEC & stablecoin consumer payments, 2-way Nigerian bank rails, 2-line merchant checkout SDK, and on-chain guardrailed AI escrow on Meta Earth Network.',
+  openGraph: {
+    title: 'TekPay. — Crypto & Bank Payments, Verified by ME ID',
+    description:
+      'Pay verified merchants in MEC or stablecoins, drop a 2-line checkout onto any storefront, settle to 299 Nigerian banks, and enforce on-chain AI spend caps on Meta Earth.',
+    type: 'website',
+    siteName: 'TekPay',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'TekPay. — Crypto & Bank Payments, Verified by ME ID',
+    description:
+      'ME ID-verified payments, 299-bank Nigerian NUBAN bridge, 2-line checkout SDK & on-chain AI spend caps on Meta Earth Testnet.',
+  },
 };
 
 export const viewport: Viewport = {
