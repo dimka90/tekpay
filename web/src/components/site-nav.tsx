@@ -85,25 +85,25 @@ export function SiteNav() {
         Skip to main content
       </a>
 
-      <header className="no-print sticky top-0 z-40 bg-[#f7f9fc]/85 backdrop-blur-md">
-        <div className="mx-auto flex h-20 max-w-[1220px] items-center justify-between gap-3 px-4 sm:px-6">
+      <header className="no-print sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-[#f1f3f6]">
+        <div className="mx-auto flex h-[74px] max-w-[1220px] items-center justify-between gap-3 px-4 sm:px-6">
           {/* Brand Wordmark */}
           <Link
             href="/"
             className="flex items-center gap-2.5 text-[#0d1117] shrink-0 group"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0d1117] text-white font-bold text-sm tracking-tight transition-transform group-hover:scale-105">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0d1117] text-white font-bold text-xs tracking-tight transition-transform group-hover:scale-105">
               T
             </span>
-            <span className="text-[20px] font-extrabold tracking-tight">
+            <span className="text-[19px] font-extrabold tracking-tight">
               TekPay<span className="text-[#0f4c81]">.</span>
             </span>
           </Link>
 
-          {/* Floating Center Pill Capsule (Desktop) */}
+          {/* Clean Flat Minimal Center Navigation (Desktop) */}
           <nav
             aria-label="Primary navigation"
-            className="hidden lg:flex items-center gap-1 rounded-full border border-[#e4e9f2] bg-white/95 px-2.5 py-1.5 shadow-[0_2px_14px_rgba(13,17,23,0.04)]"
+            className="hidden lg:flex items-center gap-1"
           >
             {navLinks.map((item) => {
               const baseHref = item.href.split('?')[0];
@@ -116,10 +116,10 @@ export function SiteNav() {
                   key={item.label}
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
-                  className={`rounded-full px-4 py-1.5 text-[13.5px] font-medium transition-colors ${
+                  className={`rounded-full px-3.5 py-1.5 text-[13.5px] transition-colors ${
                     active
-                      ? 'bg-[#f1f5f9] text-[#0d1117] font-semibold'
-                      : 'text-[#4b5563] hover:text-[#0d1117]'
+                      ? 'text-[#0d1117] font-semibold'
+                      : 'text-[#525d6d] font-medium hover:text-[#0d1117]'
                   }`}
                 >
                   {item.label}
@@ -131,7 +131,7 @@ export function SiteNav() {
           {/* Right Controls: Currency Switcher + Unified CTA + Mobile Menu */}
           <div className="flex items-center gap-2.5 shrink-0">
             <div
-              className="hidden sm:flex items-center rounded-full border border-[#dde4f0] bg-white p-1 shadow-[0_2px_10px_rgba(13,17,23,0.03)]"
+              className="hidden sm:flex items-center rounded-full bg-[#f3f5f8] p-0.5"
               role="group"
               aria-label="Display currency"
             >
@@ -141,10 +141,10 @@ export function SiteNav() {
                   type="button"
                   aria-pressed={currency === c}
                   onClick={() => setCurrency(c)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold tracking-wide transition-colors cursor-pointer ${
+                  className={`rounded-full px-3 py-1 text-[11.5px] font-semibold tracking-wide transition-colors cursor-pointer ${
                     currency === c
-                      ? 'bg-[#0d1117] text-white'
-                      : 'text-[#59636e] hover:text-[#0d1117]'
+                      ? 'bg-white text-[#0d1117] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                      : 'text-[#64748b] hover:text-[#0d1117]'
                   }`}
                 >
                   {c}

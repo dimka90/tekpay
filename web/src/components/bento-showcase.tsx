@@ -4,15 +4,17 @@ import { useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
-  ArrowUpDown,
+  Bot,
+  Building2,
   CheckCircle2,
   Code2,
   Loader2,
+  Lock,
+  QrCode,
   ShieldCheck,
-  Sparkles,
   Terminal,
+  Wallet,
 } from 'lucide-react';
-import { useTekPayWallet } from './wallet-provider';
 
 interface AttackSimResponse {
   blocked: boolean;
@@ -31,7 +33,6 @@ interface AttackSimResponse {
 }
 
 export function BentoShowcase() {
-  const { fx } = useTekPayWallet();
   const [simLoading, setSimLoading] = useState(false);
   const [simResult, setSimResult] = useState<AttackSimResponse | null>(null);
 
@@ -52,214 +53,167 @@ export function BentoShowcase() {
     }
   }
 
-  const ngn100 = Math.round(100 * fx.rates.NGN).toLocaleString('en-US');
-
   return (
     <div id="how-it-works" className="bg-white">
-      {/* Spondify-Inspired Asymmetric Bento Grid */}
-      <section className="mx-auto max-w-6xl px-4 sm:px-6 py-20 sm:py-24">
-        <div className="text-center max-w-xl mx-auto">
-          <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#0f4c81]">
-            Benefits
-          </p>
-          <h2 className="mt-2 text-3xl sm:text-4xl font-extrabold tracking-tight text-[#0d1117]">
-            Smarter Payments Start Here
-          </h2>
-          <p className="mt-3 text-sm sm:text-base text-[#59636e]">
-            One unified smart contract on Meta Earth powering ME ID escrow, local Nigerian bank rails, and guardrailed AI commerce.
-          </p>
-        </div>
+      {/* Section 1: Clean Sleek 3-Step Flow (Till-inspired calm precision) */}
+      <section className="mx-auto max-w-[1060px] px-4 sm:px-6 pt-24 pb-20">
+        <h2 className="text-center text-3xl sm:text-[36px] font-bold tracking-[-0.03em] text-[#0d1117]">
+          How it works
+        </h2>
 
-        {/* Row 1: 7 + 5 Asymmetric Bento */}
-        <div className="mt-12 grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Card 1: Clear Midnight-Slate Global Corridor & ME ID Card */}
-          <div className="lg:col-span-7 rounded-3xl border border-[#243247] bg-gradient-to-br from-[#1b273c] via-[#152033] to-[#111a2b] p-7 sm:p-8 text-white relative overflow-hidden flex flex-col justify-between min-h-[280px]">
-            <div className="relative z-10 max-w-md">
-              <h3 className="text-xl sm:text-2xl font-bold tracking-tight">
-                ME ID Verified Worldwide
-              </h3>
-              <p className="mt-2 text-sm text-slate-200/90 leading-relaxed">
-                Every merchant and escrow counterparty is anchored to live Meta Earth DID (<code className="font-mono text-sky-300">KYC_LEVEL_TWO</code>) before funds ever leave your wallet.
-              </p>
-            </div>
-
-            {/* Clean Architectural Dot Corridor Visual */}
-            <div className="relative z-10 mt-8 grid grid-cols-3 gap-2.5 sm:gap-3">
-              {[
-                { city: 'Lagos & Jos', tag: '299 NG Banks' },
-                { city: 'ME Hub · 400', tag: 'DID #2612149475788' },
-                { city: 'Global Web', tag: 'USD · EUR · MEC' },
-              ].map((node) => (
-                <div
-                  key={node.city}
-                  className="rounded-2xl bg-white/[0.08] border border-white/12 p-3 sm:p-3.5"
-                >
-                  <p className="text-xs font-bold text-white">{node.city}</p>
-                  <p className="mt-0.5 text-[11px] text-sky-200/90 font-mono truncate">
-                    {node.tag}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -right-16 -top-16 h-60 w-60 rounded-full border border-white/[0.07]"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -right-6 -top-6 h-40 w-40 rounded-full border border-white/[0.09]"
-            />
+        <div className="mt-12 grid grid-cols-1 md:grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-4">
+          <div className="rounded-2xl border border-[#eaedf2] bg-white p-7 text-center shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <span className="mx-auto inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#f3f6fa] text-[#0f4c81]">
+              <Wallet className="h-5 w-5" />
+            </span>
+            <h3 className="mt-5 text-[15px] font-semibold text-[#0d1117]">
+              Sign in with ME ID
+            </h3>
+            <p className="mt-2 text-[13.5px] leading-relaxed text-[#64748b]">
+              Start with Gmail, email, or your ME wallet. Every merchant anchors to live ME Hub DID.
+            </p>
           </div>
 
-          {/* Card 2: Cohesive Pearl-Slate 2-Way Naira FX Converter Preview */}
-          <div className="lg:col-span-5 rounded-3xl bg-[#f8fafc] border border-[#e2e8f0] p-7 sm:p-8 flex flex-col justify-between min-h-[280px]">
-            <div>
-              <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0d1117]">
-                2-Way Naira Bank Bridge
-              </h3>
-              <p className="mt-2 text-sm text-[#59636e]">
-                Deposit or cash out straight to 299 Nigerian banks with live Paystack 10-digit NUBAN name verification.
-              </p>
-            </div>
+          <ArrowRight
+            className="hidden md:block h-4 w-4 text-[#cbd5e1] shrink-0"
+            aria-hidden="true"
+          />
 
-            <div className="mt-6 space-y-2 relative">
-              <div className="rounded-2xl border border-[#e6ecf4] bg-white p-3.5 flex items-center justify-between">
-                <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0d1117]">
-                  <span className="h-5 w-5 rounded-full bg-[#0d1117] text-white text-[10px] flex items-center justify-center">
-                    ₦
-                  </span>
-                  NGN
-                </span>
-                <span className="font-mono text-sm font-bold text-[#0d1117] tabular-nums">
-                  ₦{ngn100}.00
-                </span>
-              </div>
-
-              <div className="flex justify-center -my-3 relative z-10">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0d1117] text-white">
-                  <ArrowUpDown className="h-3.5 w-3.5" />
-                </span>
-              </div>
-
-              <div className="rounded-2xl border border-[#e6ecf4] bg-white p-3.5 flex items-center justify-between">
-                <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0d1117]">
-                  <span className="h-5 w-5 rounded-full bg-[#0f4c81] text-white text-[10px] flex items-center justify-center">
-                    $
-                  </span>
-                  tUSDT
-                </span>
-                <span className="font-mono text-sm font-bold text-[#0f4c81] tabular-nums">
-                  100.00 tUSDT
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Row 2: 4 + 4 + 4 Balanced Bento */}
-        <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-5">
-          {/* Card 3: Soft White 1-Per-ME-ID Promos & Split Bills */}
-          <div className="rounded-3xl bg-[#f8fafc] border border-[#e2e8f0] p-6 sm:p-7 flex flex-col justify-between min-h-[255px]">
-            <div className="rounded-2xl border border-[#e6ecf4] bg-white p-4 space-y-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[#0d1117]">HARBOR-WELCOME-15</span>
-                <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[10px] font-bold text-[#0f4c81]">
-                  -15% Applied
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-[11px] text-[#59636e]">
-                <span>2nd burner wallet claim</span>
-                <span className="font-mono font-semibold text-rose-700">
-                  PromoAlreadyClaimed
-                </span>
-              </div>
-            </div>
-            <div className="mt-6">
-              <h3 className="text-lg font-bold text-[#0d1117]">
-                Sybil-Proof Promos &amp; Splits
-              </h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#59636e]">
-                1-per-human merchant discounts keyed to ME ID plus all-or-nothing group split escrow.
-              </p>
-            </div>
+          <div className="rounded-2xl border border-[#eaedf2] bg-white p-7 text-center shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <span className="mx-auto inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#f3f6fa] text-[#0f4c81]">
+              <QrCode className="h-5 w-5" />
+            </span>
+            <h3 className="mt-5 text-[15px] font-semibold text-[#0d1117]">
+              Pay, checkout, or cash out
+            </h3>
+            <p className="mt-2 text-[13.5px] leading-relaxed text-[#64748b]">
+              Lock verified escrow, drop 2-line <code className="font-mono text-xs text-[#0f4c81]">checkout.js</code>, or resolve 299 Nigerian banks live.
+            </p>
           </div>
 
-          {/* Card 4: Crisp Real 2-Line SDK Snippet Card (No loud blue!) */}
-          <div className="rounded-3xl bg-[#f8fafc] border border-[#e2e8f0] p-6 sm:p-7 flex flex-col justify-between min-h-[255px]">
-            <div className="rounded-2xl bg-[#152033] border border-[#243247] p-4 font-mono text-[11px] leading-relaxed text-slate-200 overflow-x-auto">
-              <p className="text-slate-400">{'<!-- 2-line merchant install -->'}</p>
-              <p className="mt-1 text-sky-300">{'<script src="/checkout.js"></script>'}</p>
-              <p className="text-emerald-300">{'<button data-tekpay="25">Pay</button>'}</p>
-            </div>
-            <div className="mt-6">
-              <h3 className="text-lg font-bold text-[#0d1117]">
-                2-Line Merchant Checkout
-              </h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#59636e]">
-                Drop <code className="font-mono text-[#0f4c81]">/checkout.js</code> on any store to accept MEC &amp; tUSDT with zero backend setup.
-              </p>
-            </div>
-          </div>
+          <ArrowRight
+            className="hidden md:block h-4 w-4 text-[#cbd5e1] shrink-0"
+            aria-hidden="true"
+          />
 
-          {/* Card 5: Clean Slate Security Radar Card */}
-          <div className="rounded-3xl bg-[#f8fafc] border border-[#e2e8f0] p-6 sm:p-7 flex flex-col justify-between min-h-[255px]">
-            <div className="flex items-center justify-center py-3">
-              <div className="relative flex h-24 w-24 items-center justify-center">
-                <span className="absolute inset-0 rounded-full border-2 border-[#0f172a]/12" />
-                <span className="absolute inset-2.5 rounded-full border-2 border-t-[#0f4c81] border-r-[#0f4c81] border-b-transparent border-l-transparent" />
-                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#152033] text-white">
-                  <ShieldCheck className="h-5 w-5 text-sky-300" />
-                </span>
-              </div>
-            </div>
-            <div className="mt-4">
-              <h3 className="text-lg font-bold text-[#0d1117]">
-                On-Chain AI Guardrails
-              </h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#59636e]">
-                Per-tx caps, rolling 24h limits, and ME ID payee locks enforced in Solidity — even hijacked AI can&apos;t drain your wallet.
-              </p>
-            </div>
+          <div className="rounded-2xl border border-[#eaedf2] bg-white p-7 text-center shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <span className="mx-auto inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#f3f6fa] text-[#0f4c81]">
+              <CheckCircle2 className="h-5 w-5" />
+            </span>
+            <h3 className="mt-5 text-[15px] font-semibold text-[#0d1117]">
+              Settled on Meta Earth
+            </h3>
+            <p className="mt-2 text-[13.5px] leading-relaxed text-[#64748b]">
+              Instant Naira delivery or on-chain finality on Chain 400 — with a verifiable receipt.
+            </p>
           </div>
         </div>
       </section>
 
-      {/* Dedicated Refined Slate Interactive Security Lab (Live eth_call Proof) */}
-      <section className="mx-auto max-w-6xl px-4 sm:px-6 pb-20">
-        <div className="rounded-3xl bg-gradient-to-br from-[#172336] via-[#131d2e] to-[#101827] text-white p-7 sm:p-10 border border-[#243247] overflow-hidden relative">
+      {/* Section 2: Safe for people, merchants & AI agents (Clean 3-card calm grid) */}
+      <section className="mx-auto max-w-[1060px] px-4 sm:px-6 pb-20">
+        <h2 className="text-center text-3xl sm:text-[36px] font-bold tracking-[-0.03em] text-[#0d1117]">
+          Safe for people and AI agents
+        </h2>
+
+        <div className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="rounded-2xl border border-[#eaedf2] bg-white p-7 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between">
+            <div>
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#f3f6fa] text-[#0f4c81]">
+                <Lock className="h-4.5 w-4.5" />
+              </span>
+              <h3 className="mt-5 text-[16px] font-semibold text-[#0d1117]">
+                Verified by ME ID
+              </h3>
+              <p className="mt-2 text-[13.5px] leading-relaxed text-[#64748b]">
+                Every storefront and 1-per-human promo is bound to Meta Earth DID (<code className="font-mono text-xs text-[#334155]">KYC_LEVEL_TWO</code>). Burner wallets and spoofed payees are rejected automatically.
+              </p>
+            </div>
+            <Link
+              href="/demo-shop"
+              className="mt-5 inline-flex items-center gap-1 text-[13px] font-semibold text-[#0f4c81] hover:underline"
+            >
+              Try the 2-line demo shop <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          <div className="rounded-2xl border border-[#eaedf2] bg-white p-7 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between">
+            <div>
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#f3f6fa] text-[#0f4c81]">
+                <Building2 className="h-4.5 w-4.5" />
+              </span>
+              <h3 className="mt-5 text-[16px] font-semibold text-[#0d1117]">
+                299 Nigerian banks, live NUBAN
+              </h3>
+              <p className="mt-2 text-[13.5px] leading-relaxed text-[#64748b]">
+                Account holder names are resolved live via Paystack before a single tUSDT locks — zero blind P2P transfers or wrong-account mistakes.
+              </p>
+            </div>
+            <Link
+              href="/app?tab=bank"
+              className="mt-5 inline-flex items-center gap-1 text-[13px] font-semibold text-[#0f4c81] hover:underline"
+            >
+              Open Bank Bridge <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          <div className="rounded-2xl border border-[#eaedf2] bg-white p-7 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between">
+            <div>
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#f3f6fa] text-[#0f4c81]">
+                <Bot className="h-4.5 w-4.5" />
+              </span>
+              <h3 className="mt-5 text-[16px] font-semibold text-[#0d1117]">
+                AI that can&apos;t overspend
+              </h3>
+              <p className="mt-2 text-[13.5px] leading-relaxed text-[#64748b]">
+                Your AI assistant drafts payments inside hard Solidity caps (<code className="font-mono text-xs text-[#334155]">100/tx · 300/day</code>) and ME ID payee locks. Prompt-injected scams revert on-chain.
+              </p>
+            </div>
+            <Link
+              href="/app?tab=ai"
+              className="mt-5 inline-flex items-center gap-1 text-[13px] font-semibold text-[#0f4c81] hover:underline"
+            >
+              Meet the AI guard <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 3: Compact Interactive Live On-Chain Proof Strip (For HARBOR Judges) */}
+      <section className="mx-auto max-w-[1060px] px-4 sm:px-6 pb-24">
+        <div className="rounded-3xl border border-[#e5e9f0] bg-[#f8f9fb] p-7 sm:p-9">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-6">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/15 border border-sky-400/30 px-3 py-1 text-[11px] font-semibold text-sky-300">
-                <Sparkles className="h-3 w-3" />
+              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#0f4c81]">
+                <ShieldCheck className="h-3.5 w-3.5" />
                 Live on ME Network Testnet · 0xf512…6304
               </span>
-              <h2 className="mt-4 text-2xl sm:text-3xl font-extrabold tracking-tight">
-                Try to break TekPayEscrow right now.
+              <h2 className="mt-3 text-2xl sm:text-[28px] font-bold tracking-[-0.03em] text-[#0d1117]">
+                Test the on-chain guardrails live.
               </h2>
-              <p className="mt-2.5 text-sm text-slate-300 leading-relaxed">
-                Click any exploit below to send a real <code className="font-mono text-sky-300">eth_call</code> directly to our live contract on ME Network (<code className="font-mono">chainId: 400</code>). Watch the EVM revert atomically with zero funds moved.
+              <p className="mt-2 text-[14px] text-[#525d6d] leading-relaxed">
+                Fire a real <code className="font-mono text-xs text-[#0d1117]">eth_call</code> directly against our deployed <code className="font-mono text-xs text-[#0d1117]">TekPayEscrow</code> contract on Chain 400 and watch the EVM block each exploit atomically.
               </p>
 
-              <div className="mt-6 flex flex-wrap gap-2.5">
+              <div className="mt-5 flex flex-wrap gap-2">
                 <button
                   type="button"
                   disabled={simLoading}
                   onClick={() => void runAttack('spoofed_payee')}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#38bdf8] px-4 py-2.5 text-xs font-bold text-[#06182c] hover:bg-[#7dd3fc] transition-colors cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e293b] transition-colors cursor-pointer disabled:opacity-60"
                 >
                   {simLoading ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <Terminal className="h-3.5 w-3.5" />
                   )}
-                  Attack: Spoofed AI Payee
+                  Spoofed AI Payee
                 </button>
                 <button
                   type="button"
                   disabled={simLoading}
                   onClick={() => void runAttack('over_per_tx_cap')}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/10 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#d8e0ec] bg-white px-4 py-2 text-xs font-semibold text-[#0d1117] hover:bg-[#f1f5f9] transition-colors cursor-pointer"
                 >
                   Over Per-Tx Cap
                 </button>
@@ -267,7 +221,7 @@ export function BentoShowcase() {
                   type="button"
                   disabled={simLoading}
                   onClick={() => void runAttack('sybil_promo_farm')}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/10 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#d8e0ec] bg-white px-4 py-2 text-xs font-semibold text-[#0d1117] hover:bg-[#f1f5f9] transition-colors cursor-pointer"
                 >
                   Sybil Promo Bot
                 </button>
@@ -275,57 +229,57 @@ export function BentoShowcase() {
             </div>
 
             <div className="lg:col-span-6">
-              <div className="rounded-2xl bg-[#0f172a] border border-white/10 p-5 font-mono text-xs">
-                <div className="flex items-center justify-between text-[11px] text-slate-400 pb-3 border-b border-white/10">
+              <div className="rounded-2xl border border-[#e2e8f0] bg-white p-5 font-mono text-xs shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                <div className="flex items-center justify-between text-[11px] text-[#64748b] pb-3 border-b border-[#f1f3f6]">
                   <span>ME Network EVM · eth_call Trace</span>
-                  <span className="text-sky-400">
+                  <span className="text-[#0f4c81] font-semibold">
                     {simResult
                       ? `Block #${simResult.network.blockNumber?.toLocaleString('en-US')}`
-                      : 'Ready'}
+                      : 'Chain 400 Ready'}
                   </span>
                 </div>
 
                 {simResult ? (
-                  <div className="mt-3.5 space-y-2.5">
-                    <p className="text-sky-300 font-bold flex items-center gap-1.5">
+                  <div className="mt-3.5 space-y-2">
+                    <p className="text-emerald-700 font-bold flex items-center gap-1.5">
                       <CheckCircle2 className="h-4 w-4" />
                       BLOCKED ON-CHAIN ({simResult.executionMode}) · 0 MOVED
                     </p>
-                    <p className="text-rose-300 break-all">
-                      Error: {simResult.scenario.expectedError}
+                    <p className="text-rose-700 break-all">
+                      Revert: {simResult.scenario.expectedError}
                     </p>
-                    <p className="text-slate-400 text-[11px] break-all">
-                      Raw Revert: {simResult.rawRevertData}
+                    <p className="text-[#64748b] text-[11px] break-all">
+                      Raw data: {simResult.rawRevertData}
                     </p>
-                    <p className="font-sans text-xs text-slate-300 pt-1">
+                    <p className="font-sans text-xs text-[#475569] pt-1">
                       {simResult.scenario.explanation}
                     </p>
                   </div>
                 ) : (
-                  <div className="mt-3.5 space-y-2 text-slate-300">
-                    <p className="text-sky-300">
-                      // Contract: 0xf512Ffc14767F4A9Ee3B837d936D47B42c836304
+                  <div className="mt-3.5 space-y-1.5 text-[#525d6d]">
+                    <p className="text-[#0f4c81] font-semibold">
+                      // TekPayEscrow: 0xf512Ffc14767F4A9Ee3B837d936D47B42c836304
                     </p>
-                    <p className="text-slate-400">
+                    <p className="text-[#64748b]">
                       // Policy: maxPerTx=100 tUSDT · dailyCap=300 tUSDT · ME_ID=true
                     </p>
-                    <p className="text-slate-200 pt-1">
-                      Click any red-team attack button to execute a live revert proof on ME Network Testnet.
+                    <p className="font-sans text-xs text-[#475569] pt-1">
+                      Click any button to execute a live revert proof against ME Network Testnet.
                     </p>
                   </div>
                 )}
 
-                <div className="mt-5 pt-3.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 font-sans">
+                <div className="mt-4 pt-3 border-t border-[#f1f3f6] flex flex-wrap items-center justify-between gap-3 font-sans">
                   <Link
                     href="/demo-shop"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-300 hover:text-sky-200"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f4c81] hover:underline"
                   >
                     <Code2 className="h-3.5 w-3.5" />
-                    Try 2-Line Demo Shop
+                    2-Line Demo Shop
                   </Link>
                   <Link
                     href="/app?tab=proof"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-white hover:text-sky-300"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0d1117] hover:text-[#0f4c81]"
                   >
                     View all 12 live tx proofs <ArrowRight className="h-3.5 w-3.5" />
                   </Link>

@@ -1,15 +1,12 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #f7f9fc;
+  --bg: #ffffff;
   --surface: #ffffff;
-  --border: #e4e9f2;
+  --border: #eaedf2;
   --ink: #0d1117;
   --muted: #59636e;
-  --teal: #0d1117;
-  --teal-hover: #1f2937;
-  --teal-soft: #f1f5f9;
-  --teal-border: #d5dee9;
+  --accent: #0f4c81;
 }
 
 * {
@@ -31,72 +28,64 @@ body {
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
 :focus-visible {
   outline: 2px solid #0f4c81;
   outline-offset: 2px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-  .animate-tekpay-marquee,
-  .animate-float-a,
-  .animate-float-b,
-  .animate-float-c,
-  .animate-orbit-slow {
-    animation: none !important;
-  }
-}
-
 ::selection {
   background-color: #e2e8f0;
-  color: #1e3a8a;
+  color: #0f172a;
 }
 
-@keyframes tekpay-marquee {
-  0% {
-    transform: translateX(0);
-  }
-  100% {
+/* Smooth infinite feature ticker with native edge fade masks */
+.tekpay-marquee {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 92%, transparent);
+}
+
+.tekpay-marquee-track {
+  display: flex;
+  gap: 44px;
+  width: max-content;
+  animation: tekpay-marquee-scroll 40s linear infinite;
+}
+
+.tekpay-marquee:hover .tekpay-marquee-track,
+.tekpay-marquee-track.paused {
+  animation-play-state: paused !important;
+}
+
+@keyframes tekpay-marquee-scroll {
+  to {
     transform: translateX(-50%);
   }
 }
 
-.animate-tekpay-marquee {
-  display: flex;
-  width: max-content;
-  animation: tekpay-marquee 34s linear infinite;
-}
-
-.animate-tekpay-marquee.paused {
-  animation-play-state: paused;
-}
-
-@keyframes tekpay-float-a {
-  0%, 100% {
+/* Silky 60fps orbital & floating physics (uses transform so Tailwind rotate classes compose cleanly) */
+@keyframes tekpay-float {
+  0%,
+  100% {
     transform: translateY(0px);
   }
   50% {
-    transform: translateY(-5px);
+    transform: translateY(-6px);
   }
 }
 
-@keyframes tekpay-float-b {
-  0%, 100% {
-    transform: translateY(0px);
+@keyframes tekpay-float-coin {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
   }
   50% {
-    transform: translateY(5px);
-  }
-}
-
-@keyframes tekpay-float-c {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-4px);
+    transform: translateY(-7px) scale(1.04);
   }
 }
 
@@ -109,28 +98,59 @@ body {
   }
 }
 
-.animate-float-a {
-  animation: tekpay-float-a 6.5s ease-in-out infinite;
+@keyframes tekpay-fade-swap {
+  from {
+    opacity: 0.25;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0px);
+  }
 }
 
-.animate-float-b {
-  animation: tekpay-float-b 7.4s ease-in-out infinite;
+.tekpay-float {
+  animation: tekpay-float 6s ease-in-out infinite;
 }
 
-.animate-float-c {
-  animation: tekpay-float-c 8.2s ease-in-out infinite;
+.tekpay-float-delayed {
+  animation: tekpay-float 6.8s ease-in-out 1.4s infinite;
 }
 
-.animate-orbit-slow {
+.tekpay-float-slow {
+  animation: tekpay-float 7.4s ease-in-out 0.8s infinite;
+}
+
+.tekpay-float-coin {
+  animation: tekpay-float-coin 4.4s ease-in-out infinite;
+}
+
+.tekpay-orbit-spin {
   animation: tekpay-orbit-spin 42s linear infinite;
 }
 
-.card-elevated {
-  background: #ffffff;
-  border: 1px solid #e4e9f2;
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.04),
-    0 8px 24px -12px rgba(15, 23, 42, 0.08);
+.tekpay-orbit-spin-reverse {
+  animation: tekpay-orbit-spin 58s linear infinite reverse;
+}
+
+.tekpay-fade-swap {
+  animation: tekpay-fade-swap 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .tekpay-marquee-track,
+  .tekpay-float,
+  .tekpay-float-delayed,
+  .tekpay-float-slow,
+  .tekpay-float-coin,
+  .tekpay-orbit-spin,
+  .tekpay-orbit-spin-reverse,
+  .tekpay-fade-swap {
+    animation: none !important;
+  }
 }
 
 @media print {

@@ -4,17 +4,128 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowUpRight,
-  Building2,
-  CheckCircle2,
-  Receipt,
-  Sparkles,
+  Check,
+  Landmark,
+  ReceiptText,
+  ShieldCheck,
   Wallet,
 } from 'lucide-react';
 import { useTekPayWallet } from './wallet-provider';
 import { formatFiat } from '@/lib/fx';
 
+interface ConstellationPhase {
+  id: string;
+  converting: boolean;
+  walletBadge: string;
+  walletAsset: string;
+  walletStatus: string;
+  walletFooter: string;
+  coinSymbol: '$' | '₦';
+  invoiceCode: string;
+  invoiceUsd: number;
+  invoiceLabel: string;
+  invoiceLinkLabel: string;
+  receiverEyebrow: string;
+  receiverTitle: string;
+  receiverUsd: number;
+  receiverMode: 'ngn' | 'tusdt';
+  receiverStatus: string;
+}
+
+const PHASES: ConstellationPhase[] = [
+  {
+    id: 'ngn-converting',
+    converting: true,
+    walletBadge: 'ME · 400',
+    walletAsset: '100 tUSDT',
+    walletStatus: 'Sending as Naira…',
+    walletFooter: 'ME ID #2612149475788 · KYC L2',
+    coinSymbol: '$',
+    invoiceCode: 'ESCROW #1042',
+    invoiceUsd: 21.25,
+    invoiceLabel: 'Kola Commerce',
+    invoiceLinkLabel: '-15% ME ID Promo',
+    receiverEyebrow: 'RECEIVER GETS',
+    receiverTitle: 'GTBank · NUBAN Verified',
+    receiverUsd: 100,
+    receiverMode: 'ngn',
+    receiverStatus: 'Verifying NUBAN via Paystack…',
+  },
+  {
+    id: 'ngn-settled',
+    converting: false,
+    walletBadge: 'ME · 400',
+    walletAsset: '100 tUSDT',
+    walletStatus: 'Delivered as Naira.',
+    walletFooter: 'ME ID #2612149475788 · KYC L2',
+    coinSymbol: '₦',
+    invoiceCode: 'ESCROW #1042',
+    invoiceUsd: 21.25,
+    invoiceLabel: 'Paid in full',
+    invoiceLinkLabel: 'Receipt verified',
+    receiverEyebrow: 'RECEIVER GETS',
+    receiverTitle: 'GTBank · NUBAN Verified',
+    receiverUsd: 100,
+    receiverMode: 'ngn',
+    receiverStatus: 'Naira delivered instantly',
+  },
+  {
+    id: 'agent-checking',
+    converting: true,
+    walletBadge: 'AI GUARD',
+    walletAsset: '25.00 tUSDT',
+    walletStatus: 'Checking ME ID & cap…',
+    walletFooter: '100 tUSDT/tx · 300/day enforced',
+    coinSymbol: '$',
+    invoiceCode: 'CHECKOUT #208',
+    invoiceUsd: 25,
+    invoiceLabel: 'Lagos Cloud Tools',
+    invoiceLinkLabel: 'ME ID locked',
+    receiverEyebrow: 'MERCHANT GETS',
+    receiverTitle: 'Verified ME ID Treasury',
+    receiverUsd: 25,
+    receiverMode: 'tusdt',
+    receiverStatus: 'Validating on TekPayEscrow…',
+  },
+  {
+    id: 'agent-settled',
+    converting: false,
+    walletBadge: 'AI GUARD',
+    walletAsset: '25.00 tUSDT',
+    walletStatus: 'Settled on Meta Earth.',
+    walletFooter: 'Spoofed payees blocked on-chain',
+    coinSymbol: '₦',
+    invoiceCode: 'CHECKOUT #208',
+    invoiceUsd: 25,
+    invoiceLabel: 'Confirmed on Chain 400',
+    invoiceLinkLabel: 'View proof',
+    receiverEyebrow: 'MERCHANT GETS',
+    receiverTitle: 'Verified ME ID Treasury',
+    receiverUsd: 25,
+    receiverMode: 'tusdt',
+    receiverStatus: 'Settled on ME Network',
+  },
+];
+
+function StarburstIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M12 2.5v19M2.5 12h19M5.28 5.28l13.44 13.44M18.72 5.28L5.28 18.72" />
+    </svg>
+  );
+}
+
 export function HeroConstellation() {
   const { currency, fx } = useTekPayWallet();
+  const [phaseIdx, setPhaseIdx] = useState(0);
   const [liveBlock, setLiveBlock] = useState<number | null>(null);
 
   useEffect(() => {
@@ -42,157 +153,363 @@ export function HeroConstellation() {
     };
   }, []);
 
-  const bankSampleNgn = Math.round(100 * fx.rates.NGN);
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (mq.matches) return;
+
+    const timer = window.setInterval(() => {
+      setPhaseIdx((prev) => (prev + 1) % PHASES.length);
+    }, 2800);
+
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const phase = PHASES[phaseIdx];
+  const ngnAmount = Math.round(phase.receiverUsd * (fx.rates.NGN || 1380));
+  const receiverMajor =
+    phase.receiverMode === 'ngn'
+      ? `₦${ngnAmount.toLocaleString('en-US')}`
+      : `${phase.receiverUsd.toFixed(0)} tUSDT`;
+  const receiverMinor = phase.receiverMode === 'ngn' ? '.00' : '';
 
   return (
-    <div className="relative mx-auto lg:ml-auto lg:mr-0 w-full max-w-[620px] py-4 select-none">
-      {/* Subtle Architectural Radial Backdrop + Clean Orbit Rings */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 flex items-center justify-center"
-      >
-        <div className="h-[360px] w-[360px] sm:h-[430px] sm:w-[430px] rounded-full bg-[radial-gradient(circle,rgba(15,76,129,0.06)_0%,rgba(247,249,252,0)_70%)]" />
-        <div className="absolute h-[330px] w-[330px] sm:h-[410px] sm:w-[410px] rounded-full border border-[#e3e9f3]" />
-        <div className="absolute h-[230px] w-[230px] sm:h-[290px] sm:w-[290px] rounded-full border border-dashed border-[#d7e1ef] animate-orbit-slow">
-          <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 h-2.5 w-2.5 rounded-full bg-[#0f4c81] ring-4 ring-[#f7f9fc]" />
-        </div>
-      </div>
+    <div className="relative mx-auto w-full max-w-[590px] select-none">
+      {/* DESKTOP / TABLET ANIMATED ORBITAL CONSTELLATION (Exact Non-Overlapping Spatial Choreography) */}
+      <div className="relative hidden h-[495px] sm:block">
+        {/* Whisper-Soft Ambient Cool Glow */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-12 rounded-full bg-gradient-to-tr from-[#e8f1fb]/75 via-[#f1f5f9]/55 to-transparent blur-3xl"
+        />
 
-      {/* Zero-Overlap Clean Layered Grid */}
-      <div className="relative z-10 space-y-3.5">
-        {/* Top Row: ME Wallet (7 cols) + Merchant Escrow Invoice (5 cols) */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-stretch">
-          <div className="sm:col-span-7 card-elevated animate-float-a rounded-2xl p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748b]">
-                <Wallet className="h-3.5 w-3.5 text-[#0f172a]" />
-                Your ME Wallet
-              </span>
-              <span className="rounded-md bg-[#f1f5f9] border border-[#e2e8f0] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-[#334155]">
-                ME · 400
-              </span>
-            </div>
+        {/* Dual Counter-Rotating Orbital SVG Rings + Live Orbiting Beads */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 590 495"
+          className="pointer-events-none absolute inset-0 h-full w-full"
+          fill="none"
+        >
+          <circle cx="272" cy="252" r="196" stroke="#e2e8f0" strokeWidth="1.2" />
 
-            <div className="mt-3.5">
-              <p className="text-[30px] sm:text-[32px] font-extrabold tracking-tight text-[#0d1117] leading-none tabular-nums">
-                12.50 <span className="text-[#94a3b8] font-bold">MEC</span>
-              </p>
-              <p className="mt-1.5 text-[11.5px] font-mono text-[#64748b]">
-                420.00 tUSDT · ME ID #2612149475788
-              </p>
-            </div>
+          <g
+            className="tekpay-orbit-spin"
+            style={{ transformOrigin: '272px 252px' }}
+          >
+            <circle
+              cx="272"
+              cy="252"
+              r="142"
+              stroke="#cbd5e1"
+              strokeWidth="1.15"
+              strokeDasharray="4 6"
+            />
+            <circle cx="272" cy="110" r="3.5" fill="#0f4c81" opacity="0.65" />
+          </g>
 
-            <div className="mt-4 pt-3 border-t border-[#f1f5f9] flex items-center justify-between text-[11.5px] font-medium text-[#475569]">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                KYC Level 2 · Escrow protected
-              </span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-[#64748b]" />
-            </div>
+          <g
+            className="tekpay-orbit-spin-reverse"
+            style={{ transformOrigin: '272px 252px' }}
+          >
+            <circle cx="468" cy="252" r="4" fill="#38bdf8" opacity="0.75" />
+          </g>
+        </svg>
+
+        {/* 1. TOP-LEFT WALLET CARD */}
+        <div
+          className={`tekpay-float absolute left-2 top-3 z-10 w-[286px] -rotate-[2.4deg] rounded-[22px] border bg-white p-5 transition-all duration-500 ${
+            phase.converting
+              ? 'border-[#bfdbfe] shadow-[0_18px_46px_rgba(15,76,129,0.09)]'
+              : 'border-[#e6ecf2] shadow-[0_16px_42px_rgba(15,23,42,0.05)]'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[#64748b]">
+              <Wallet className="h-3.5 w-3.5 text-[#64748b]" />
+              YOUR ME WALLET
+            </span>
+            <span className="rounded-md border border-[#dbeafe] bg-[#f0f7ff] px-2 py-0.5 font-mono text-[9.5px] font-semibold tracking-wide text-[#0f4c81]">
+              {phase.walletBadge}
+            </span>
           </div>
 
-          <div className="sm:col-span-5 card-elevated animate-float-b rounded-2xl p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#f1f5f9] text-[#0f172a]">
-                <Receipt className="h-4 w-4" />
-              </span>
-              <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#64748b]">
-                Escrow #1042
-              </span>
-            </div>
+          <p
+            key={phase.walletAsset}
+            className="tekpay-fade-swap tnum mt-3 text-[31px] font-bold leading-none tracking-[-0.03em] text-[#0d1117]"
+          >
+            {phase.walletAsset}
+          </p>
 
-            <div className="mt-4">
-              <p className="text-[26px] sm:text-[28px] font-extrabold tracking-tight text-[#0d1117] leading-none tabular-nums">
-                {formatFiat(21.25, currency, fx.rates)}
-              </p>
-              <p className="mt-1.5 text-xs font-medium text-[#475569]">
-                Kola Commerce
-              </p>
-            </div>
+          <p
+            key={phase.walletStatus}
+            className="tekpay-fade-swap mt-1.5 text-[13px] text-[#59636e]"
+          >
+            {phase.walletStatus}
+          </p>
 
-            <div className="mt-4 pt-3 border-t border-[#f1f5f9] flex items-center gap-1.5 text-[11px] font-semibold text-[#0f4c81]">
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-              <span>-15% ME ID Promo</span>
-            </div>
+          <div className="mt-4 flex items-center justify-between border-t border-[#f1f5f9] pt-3 text-[11px] text-[#64748b]">
+            <span className="truncate">{phase.walletFooter}</span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#0d1117]/70" />
           </div>
         </div>
 
-        {/* Center Live Network Bridge Strip (Sits Cleanly in Gap — Zero Overlap!) */}
-        <div className="flex justify-center">
-          <div className="inline-flex items-center gap-3 rounded-full border border-[#dce4f0] bg-white px-4 py-2 shadow-[0_2px_10px_rgba(15,23,42,0.05)]">
-            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#0d1117] text-white font-bold text-[11px]">
+        {/* 2. TOP-RIGHT FLOATING COIN ($ <-> ₦) */}
+        <div className="tekpay-float-coin absolute right-[72px] top-1 z-20">
+          <div className="relative grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-[#1e293b] to-[#0d1117] text-white shadow-[0_12px_26px_rgba(13,17,23,0.24)] ring-4 ring-[#0f4c81]/10">
+            <span className="grid h-9 w-9 place-items-center rounded-full border border-white/20">
+              <span
+                key={phase.coinSymbol}
+                className="tekpay-fade-swap text-[15px] font-bold leading-none"
+              >
+                {phase.coinSymbol}
+              </span>
+            </span>
+          </div>
+        </div>
+
+        {/* 3. MIDDLE-LEFT TEKPAY BRAND BRIDGE PILL (Clean 56px Air Gap Before Right Card) */}
+        <div
+          className={`absolute left-[54px] top-[210px] z-20 inline-flex items-center gap-3 rounded-2xl border bg-white px-4 py-2.5 transition-all duration-500 ${
+            phase.converting
+              ? 'border-[#0f4c81]/50 shadow-[0_12px_32px_rgba(15,76,129,0.12)] ring-4 ring-[#0f4c81]/8'
+              : 'border-[#e2e8f0] shadow-[0_10px_28px_rgba(15,23,42,0.05)]'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-[#0d1117] text-xs font-bold text-white shadow-2xs">
               T
             </span>
-            <span className="text-xs font-bold text-[#0d1117] pr-2.5 border-r border-[#e2e8f0]">
+            <span className="text-[16px] font-extrabold tracking-[-0.03em] text-[#0d1117]">
               TekPay
             </span>
-            <span className="text-[11.5px] font-medium text-[#475569]">
-              Meta Earth Network
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f1f5f9] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#0f4c81]">
+          </div>
+
+          <span className="h-7 w-px bg-[#e6ecf2]" aria-hidden="true" />
+
+          <div className="leading-tight">
+            <p className="text-[9.5px] text-[#64748b]">Meta Earth</p>
+            <p className="font-mono text-[10.5px] font-semibold text-[#0f4c81] flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              {liveBlock
-                ? `Block #${liveBlock.toLocaleString('en-US')}`
-                : 'Chain 400'}
+              {liveBlock ? `#${liveBlock.toLocaleString('en-US')}` : 'Chain 400'}
+            </p>
+          </div>
+        </div>
+
+        {/* 4. MIDDLE-RIGHT TALL ESCROW / CHECKOUT CARD */}
+        <Link
+          href="/demo-shop"
+          className="tekpay-float-delayed group absolute right-2 top-[88px] z-10 block w-[208px] rotate-[3.2deg] rounded-[22px] border border-[#e6ecf2] bg-white p-5 shadow-[0_16px_42px_rgba(15,23,42,0.05)] transition-all duration-300 hover:border-[#0f4c81]/40 hover:shadow-[0_20px_48px_rgba(15,76,129,0.1)]"
+        >
+          <div className="flex items-center justify-between">
+            <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#f1f5f9] text-[#0f4c81]">
+              <ReceiptText className="h-4 w-4" />
+            </span>
+            <ArrowUpRight className="h-3.5 w-3.5 text-[#0d1117]/70 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+          </div>
+
+          <p
+            key={phase.invoiceCode}
+            className="tekpay-fade-swap mt-5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.1em] text-[#64748b]"
+          >
+            {phase.invoiceCode}
+          </p>
+
+          <p
+            key={`${phase.invoiceUsd}-${currency}`}
+            className="tekpay-fade-swap tnum mt-1 text-[25px] font-bold leading-tight tracking-[-0.03em] text-[#0d1117]"
+          >
+            {formatFiat(phase.invoiceUsd, currency, fx.rates)}
+          </p>
+
+          <p
+            key={phase.invoiceLabel}
+            className="tekpay-fade-swap mt-1 text-[12px] text-[#59636e]"
+          >
+            {phase.invoiceLabel}
+          </p>
+
+          <div className="mt-5 flex items-center justify-between border-t border-[#f1f5f9] pt-3 text-[11px] font-semibold text-[#0f4c81]">
+            <span>{phase.invoiceLinkLabel}</span>
+            <ArrowUpRight className="h-3 w-3" />
+          </div>
+        </Link>
+
+        {/* 5. BOTTOM-LEFT WIDE RECEIVER CARD (Smoothly solidifies silver -> solid black on delivery) */}
+        <div
+          className={`tekpay-float-slow absolute bottom-[34px] left-[28px] z-10 w-[338px] -rotate-[1.5deg] rounded-[22px] border bg-white p-5 transition-all duration-500 ${
+            !phase.converting
+              ? 'border-[#bfdbfe] shadow-[0_20px_48px_rgba(15,76,129,0.08)]'
+              : 'border-[#e6ecf2] shadow-[0_18px_44px_rgba(15,23,42,0.05)]'
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#f1f5f9] text-[#0f4c81]">
+              {phase.receiverMode === 'ngn' ? (
+                <Landmark className="h-4 w-4" />
+              ) : (
+                <ShieldCheck className="h-4 w-4" />
+              )}
+            </span>
+            <div className="leading-tight">
+              <p className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[#64748b]">
+                {phase.receiverEyebrow}
+              </p>
+              <p className="mt-0.5 text-[13px] font-semibold text-[#0d1117]">
+                {phase.receiverTitle}
+              </p>
+            </div>
+          </div>
+
+          <p className="tnum mt-4 text-[33px] font-bold leading-none tracking-[-0.03em] transition-all duration-500">
+            <span
+              className={
+                phase.converting
+                  ? 'text-[#0d1117]/22 transition-colors duration-500'
+                  : 'text-[#0d1117] transition-colors duration-500'
+              }
+            >
+              {receiverMajor}
+            </span>
+            {receiverMinor && (
+              <span
+                className={
+                  phase.converting
+                    ? 'text-[22px] text-[#0d1117]/12 transition-colors duration-500'
+                    : 'text-[22px] text-[#64748b]/60 transition-colors duration-500'
+                }
+              >
+                {receiverMinor}
+              </span>
+            )}
+          </p>
+
+          <div className="mt-4 flex items-center gap-2 border-t border-[#f1f5f9] pt-3 text-[11.5px]">
+            {phase.converting ? (
+              <span className="relative flex h-2 w-2 shrink-0">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#0f4c81] opacity-60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-[#38bdf8]" />
+              </span>
+            ) : (
+              <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-700">
+                <Check className="h-2.5 w-2.5" strokeWidth={3} />
+              </span>
+            )}
+            <span
+              key={phase.receiverStatus}
+              className={`tekpay-fade-swap font-medium ${
+                phase.converting ? 'text-[#64748b]' : 'text-emerald-700'
+              }`}
+            >
+              {phase.receiverStatus}
             </span>
           </div>
         </div>
 
-        {/* Bottom Row: 2-Way Bank Rail (7 cols) + Executive Slate CTA Tile (5 cols) */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-stretch">
-          <div className="sm:col-span-7 card-elevated animate-float-c rounded-2xl p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#f1f5f9] text-[#0f172a]">
-                  <Building2 className="h-4 w-4" />
-                </span>
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.11em] text-[#64748b]">
-                    2-Way Bank Rail · 299 NG Banks
-                  </p>
-                  <p className="text-xs font-bold text-[#0d1117]">
-                    GTBank · Live Paystack NUBAN
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <p className="mt-3.5 text-[28px] sm:text-[31px] font-extrabold tracking-tight text-[#0d1117] leading-none tabular-nums">
-              ₦{bankSampleNgn.toLocaleString('en-US')}
-              <span className="text-[#94a3b8] font-semibold">.00</span>
+        {/* 6. BOTTOM-RIGHT SLEEK EXECUTIVE PILL */}
+        <Link
+          href="/app"
+          className="group absolute bottom-0 right-2 z-20 inline-flex items-center gap-3 rounded-[18px] bg-[#0d1117] px-4 py-3 text-white shadow-[0_14px_32px_rgba(13,17,23,0.2)] transition-all duration-200 hover:bg-[#1e293b]"
+        >
+          <StarburstIcon className="h-5 w-5 shrink-0 text-sky-300 transition-transform duration-500 group-hover:rotate-45" />
+          <div className="leading-tight">
+            <p className="text-[12.5px] font-bold tracking-[-0.01em] text-white">
+              Humans. Merchants. Agents.
             </p>
+            <p className="mt-0.5 text-[10px] text-slate-300">
+              One ME ID rail for everyday payments.
+            </p>
+          </div>
+          <ArrowUpRight className="ml-0.5 h-3.5 w-3.5 shrink-0 text-sky-300 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+        </Link>
+      </div>
 
-            <div className="mt-3 flex items-center gap-2 text-[11.5px] text-[#475569]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#0f4c81]" />
-              <span>100 tUSDT ⇄ Instant Naira Settlement</span>
+      {/* MOBILE CLEAN RESPONSIVE STACK */}
+      <div className="space-y-3 sm:hidden">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="rounded-[20px] border border-[#e6ecf2] bg-white p-4 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[#64748b]">
+                ME WALLET
+              </span>
+              <span className="rounded-md bg-[#f0f7ff] px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#0f4c81]">
+                {phase.walletBadge}
+              </span>
             </div>
+            <p className="tnum mt-2 text-xl font-bold text-[#0d1117]">
+              {phase.walletAsset}
+            </p>
+            <p className="mt-1 text-xs text-[#59636e]">{phase.walletStatus}</p>
           </div>
 
-          <Link
-            href="/app"
-            className="sm:col-span-5 group rounded-2xl border border-[#243247] bg-gradient-to-br from-[#1a2538] to-[#121b2b] p-5 text-white hover:from-[#1f2c42] hover:to-[#162134] transition-colors flex flex-col justify-between"
-          >
-            <div className="flex items-center justify-between">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-sky-300">
-                <Sparkles className="h-4 w-4" />
+          <div className="rounded-[20px] border border-[#e6ecf2] bg-white p-4 shadow-2xs">
+            <p className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[#64748b]">
+              {phase.invoiceCode}
+            </p>
+            <p className="tnum mt-2 text-xl font-bold text-[#0d1117]">
+              {formatFiat(phase.invoiceUsd, currency, fx.rates)}
+            </p>
+            <p className="mt-1 text-xs font-medium text-[#0f4c81]">
+              {phase.invoiceLinkLabel} ↗
+            </p>
+          </div>
+        </div>
+
+        <div className="flex justify-center">
+          <div className="inline-flex items-center gap-2.5 rounded-2xl border border-[#e2e8f0] bg-white px-4 py-2 shadow-2xs">
+            <span className="grid h-6 w-6 place-items-center rounded-lg bg-[#0d1117] text-[11px] font-bold text-white">
+              T
+            </span>
+            <span className="text-sm font-bold text-[#0d1117]">TekPay</span>
+            <span className="h-4 w-px bg-[#e6ecf2]" />
+            <span className="font-mono text-[11px] font-medium text-[#0f4c81]">
+              {liveBlock ? `Block #${liveBlock.toLocaleString('en-US')}` : 'ME · 400'}
+            </span>
+          </div>
+        </div>
+
+        <div className="rounded-[20px] border border-[#e6ecf2] bg-white p-4 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[#64748b]">
+                {phase.receiverEyebrow}
+              </p>
+              <p className="text-xs font-semibold text-[#0d1117]">
+                {phase.receiverTitle}
+              </p>
+            </div>
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-[#f1f5f9] text-[#0f4c81]">
+              <Landmark className="h-4 w-4" />
+            </span>
+          </div>
+          <p className="tnum mt-3 text-3xl font-bold">
+            <span
+              className={
+                phase.converting ? 'text-[#0d1117]/25' : 'text-[#0d1117]'
+              }
+            >
+              {receiverMajor}
+            </span>
+            {receiverMinor && (
+              <span
+                className={
+                  phase.converting
+                    ? 'text-xl text-[#0d1117]/15'
+                    : 'text-xl text-[#64748b]/60'
+                }
+              >
+                {receiverMinor}
               </span>
-              <ArrowUpRight className="h-4 w-4 text-slate-300 group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
-            </div>
-
-            <div className="mt-4">
-              <p className="text-[15px] font-bold tracking-tight leading-snug">
-                Humans. Merchants. Agents.
-              </p>
-              <p className="mt-1.5 text-[11.5px] text-slate-300 leading-relaxed">
-                Hard on-chain spend caps &amp; ME ID verification in one rail.
-              </p>
-            </div>
-
-            <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] font-semibold text-sky-300">
-              <span>Launch Workspace</span>
-              <span>→</span>
-            </div>
-          </Link>
+            )}
+          </p>
+          <p className="mt-2 flex items-center gap-2 text-xs font-medium text-[#0f4c81]">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                phase.converting
+                  ? 'animate-pulse bg-[#38bdf8]'
+                  : 'bg-emerald-500'
+              }`}
+            />
+            {phase.receiverStatus}
+          </p>
         </div>
       </div>
     </div>
