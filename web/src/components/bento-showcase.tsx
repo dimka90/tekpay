@@ -11,7 +11,6 @@ import {
   ShieldCheck,
   Sparkles,
   Terminal,
-  Zap,
 } from 'lucide-react';
 import { useTekPayWallet } from './wallet-provider';
 
@@ -73,14 +72,14 @@ export function BentoShowcase() {
 
         {/* Row 1: 7 + 5 Asymmetric Bento */}
         <div className="mt-12 grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Card 1: Emerald Global Corridor & ME ID Card */}
-          <div className="lg:col-span-7 rounded-[28px] bg-gradient-to-br from-[#0c1322] via-[#152138] to-[#0a101c] p-7 sm:p-8 text-white relative overflow-hidden flex flex-col justify-between min-h-[290px]">
+          {/* Card 1: Clear Midnight-Slate Global Corridor & ME ID Card */}
+          <div className="lg:col-span-7 rounded-3xl border border-[#243247] bg-gradient-to-br from-[#1b273c] via-[#152033] to-[#111a2b] p-7 sm:p-8 text-white relative overflow-hidden flex flex-col justify-between min-h-[280px]">
             <div className="relative z-10 max-w-md">
               <h3 className="text-xl sm:text-2xl font-bold tracking-tight">
                 ME ID Verified Worldwide
               </h3>
-              <p className="mt-2 text-sm text-sky-50/90 leading-relaxed">
-                Every merchant and escrow counterparty is anchored to live Meta Earth DID (<code className="font-mono text-sky-200">KYC_LEVEL_TWO</code>) before funds ever leave your wallet.
+              <p className="mt-2 text-sm text-slate-200/90 leading-relaxed">
+                Every merchant and escrow counterparty is anchored to live Meta Earth DID (<code className="font-mono text-sky-300">KYC_LEVEL_TWO</code>) before funds ever leave your wallet.
               </p>
             </div>
 
@@ -93,65 +92,64 @@ export function BentoShowcase() {
               ].map((node) => (
                 <div
                   key={node.city}
-                  className="rounded-2xl bg-white/12 backdrop-blur-xs border border-white/15 p-3 sm:p-3.5"
+                  className="rounded-2xl bg-white/[0.08] border border-white/12 p-3 sm:p-3.5"
                 >
                   <p className="text-xs font-bold text-white">{node.city}</p>
-                  <p className="mt-0.5 text-[11px] text-sky-100/90 font-mono truncate">
+                  <p className="mt-0.5 text-[11px] text-sky-200/90 font-mono truncate">
                     {node.tag}
                   </p>
                 </div>
               ))}
             </div>
 
-            {/* Subtle Decorative Concentric Circles */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full border border-white/12"
+              className="pointer-events-none absolute -right-16 -top-16 h-60 w-60 rounded-full border border-white/[0.07]"
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -right-6 -top-6 h-44 w-44 rounded-full border border-white/15"
+              className="pointer-events-none absolute -right-6 -top-6 h-40 w-40 rounded-full border border-white/[0.09]"
             />
           </div>
 
-          {/* Card 2: Warm Sand 2-Way Naira FX Converter Preview */}
-          <div className="lg:col-span-5 rounded-[28px] bg-[#fdf5ee] border border-[#f5e3d3] p-7 sm:p-8 flex flex-col justify-between min-h-[290px]">
+          {/* Card 2: Cohesive Pearl-Slate 2-Way Naira FX Converter Preview */}
+          <div className="lg:col-span-5 rounded-3xl bg-[#f8fafc] border border-[#e2e8f0] p-7 sm:p-8 flex flex-col justify-between min-h-[280px]">
             <div>
               <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0d1117]">
                 2-Way Naira Bank Bridge
               </h3>
               <p className="mt-2 text-sm text-[#59636e]">
-                Deposit or cash out straight to 299 Nigerian banks with instant 10-digit NUBAN name verification.
+                Deposit or cash out straight to 299 Nigerian banks with live Paystack 10-digit NUBAN name verification.
               </p>
             </div>
 
             <div className="mt-6 space-y-2 relative">
-              <div className="rounded-2xl bg-white p-3.5 shadow-[0_4px_16px_rgba(15,23,42,0.05)] flex items-center justify-between">
+              <div className="rounded-2xl border border-[#e6ecf4] bg-white p-3.5 flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0d1117]">
                   <span className="h-5 w-5 rounded-full bg-[#0d1117] text-white text-[10px] flex items-center justify-center">
                     ₦
                   </span>
                   NGN
                 </span>
-                <span className="font-mono text-sm font-bold text-[#0d1117]">
+                <span className="font-mono text-sm font-bold text-[#0d1117] tabular-nums">
                   ₦{ngn100}.00
                 </span>
               </div>
 
               <div className="flex justify-center -my-3 relative z-10">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0d1117] text-white shadow-sm">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0d1117] text-white">
                   <ArrowUpDown className="h-3.5 w-3.5" />
                 </span>
               </div>
 
-              <div className="rounded-2xl bg-white p-3.5 shadow-[0_4px_16px_rgba(15,23,42,0.05)] flex items-center justify-between">
+              <div className="rounded-2xl border border-[#e6ecf4] bg-white p-3.5 flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0d1117]">
-                  <span className="h-5 w-5 rounded-full bg-[#0d1117] text-white text-[10px] flex items-center justify-center">
+                  <span className="h-5 w-5 rounded-full bg-[#0f4c81] text-white text-[10px] flex items-center justify-center">
                     $
                   </span>
                   tUSDT
                 </span>
-                <span className="font-mono text-sm font-bold text-[#0f4c81]">
+                <span className="font-mono text-sm font-bold text-[#0f4c81] tabular-nums">
                   100.00 tUSDT
                 </span>
               </div>
@@ -162,8 +160,8 @@ export function BentoShowcase() {
         {/* Row 2: 4 + 4 + 4 Balanced Bento */}
         <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-5">
           {/* Card 3: Soft White 1-Per-ME-ID Promos & Split Bills */}
-          <div className="rounded-[28px] bg-[#f7f8fa] border border-[#eceef2] p-6 sm:p-7 flex flex-col justify-between min-h-[260px]">
-            <div className="rounded-2xl bg-white p-4 shadow-[0_8px_24px_rgba(15,23,42,0.05)] space-y-2.5">
+          <div className="rounded-3xl bg-[#f8fafc] border border-[#e2e8f0] p-6 sm:p-7 flex flex-col justify-between min-h-[255px]">
+            <div className="rounded-2xl border border-[#e6ecf4] bg-white p-4 space-y-2.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-[#0d1117]">HARBOR-WELCOME-15</span>
                 <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[10px] font-bold text-[#0f4c81]">
@@ -187,44 +185,31 @@ export function BentoShowcase() {
             </div>
           </div>
 
-          {/* Card 4: Soft Ice-Blue 2-Line SDK Card */}
-          <div className="rounded-[28px] bg-[#eef4ff] border border-[#dce8ff] p-6 sm:p-7 flex flex-col justify-between min-h-[260px]">
-            <div className="flex items-center justify-center py-4">
-              <div className="relative flex items-center justify-center">
-                <div className="grid grid-cols-3 gap-2 opacity-65">
-                  {Array.from({ length: 9 }).map((_, i) => (
-                    <span
-                      key={i}
-                      className={`h-8 w-8 rounded-xl ${
-                        i === 4
-                          ? 'bg-[#2563eb] text-white shadow-[0_8px_20px_rgba(37,99,235,0.4)] flex items-center justify-center opacity-100'
-                          : 'bg-white/90'
-                      }`}
-                    >
-                      {i === 4 && <Zap className="h-4 w-4" />}
-                    </span>
-                  ))}
-                </div>
-              </div>
+          {/* Card 4: Crisp Real 2-Line SDK Snippet Card (No loud blue!) */}
+          <div className="rounded-3xl bg-[#f8fafc] border border-[#e2e8f0] p-6 sm:p-7 flex flex-col justify-between min-h-[255px]">
+            <div className="rounded-2xl bg-[#152033] border border-[#243247] p-4 font-mono text-[11px] leading-relaxed text-slate-200 overflow-x-auto">
+              <p className="text-slate-400">{'<!-- 2-line merchant install -->'}</p>
+              <p className="mt-1 text-sky-300">{'<script src="/checkout.js"></script>'}</p>
+              <p className="text-emerald-300">{'<button data-tekpay="25">Pay</button>'}</p>
             </div>
-            <div className="mt-4">
+            <div className="mt-6">
               <h3 className="text-lg font-bold text-[#0d1117]">
                 2-Line Merchant Checkout
               </h3>
               <p className="mt-1.5 text-xs leading-relaxed text-[#59636e]">
-                Drop <code className="font-mono text-[#1d4ed8]">/checkout.js</code> on any store to accept MEC &amp; tUSDT with zero backend setup.
+                Drop <code className="font-mono text-[#0f4c81]">/checkout.js</code> on any store to accept MEC &amp; tUSDT with zero backend setup.
               </p>
             </div>
           </div>
 
-          {/* Card 5: Soft Mint Security Radar Card */}
-          <div className="rounded-[28px] bg-[#f1f5f9] border border-[#dce4ee] p-6 sm:p-7 flex flex-col justify-between min-h-[260px]">
-            <div className="flex items-center justify-center py-4">
-              <div className="relative flex h-28 w-28 items-center justify-center">
-                <span className="absolute inset-0 rounded-full border-2 border-[#0d1117]/20" />
-                <span className="absolute inset-3 rounded-full border-2 border-t-[#0d1117] border-r-[#0d1117] border-b-transparent border-l-transparent" />
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0d1117] text-white shadow-[0_10px_24px_rgba(13,17,23,0.3)]">
-                  <ShieldCheck className="h-6 w-6" />
+          {/* Card 5: Clean Slate Security Radar Card */}
+          <div className="rounded-3xl bg-[#f8fafc] border border-[#e2e8f0] p-6 sm:p-7 flex flex-col justify-between min-h-[255px]">
+            <div className="flex items-center justify-center py-3">
+              <div className="relative flex h-24 w-24 items-center justify-center">
+                <span className="absolute inset-0 rounded-full border-2 border-[#0f172a]/12" />
+                <span className="absolute inset-2.5 rounded-full border-2 border-t-[#0f4c81] border-r-[#0f4c81] border-b-transparent border-l-transparent" />
+                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#152033] text-white">
+                  <ShieldCheck className="h-5 w-5 text-sky-300" />
                 </span>
               </div>
             </div>
@@ -240,9 +225,9 @@ export function BentoShowcase() {
         </div>
       </section>
 
-      {/* Dedicated Dark Interactive Security Lab (Live eth_call Proof) */}
+      {/* Dedicated Refined Slate Interactive Security Lab (Live eth_call Proof) */}
       <section className="mx-auto max-w-6xl px-4 sm:px-6 pb-20">
-        <div className="rounded-[32px] bg-[#080d18] text-white p-7 sm:p-10 border border-white/10 overflow-hidden relative">
+        <div className="rounded-3xl bg-gradient-to-br from-[#172336] via-[#131d2e] to-[#101827] text-white p-7 sm:p-10 border border-[#243247] overflow-hidden relative">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-6">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/15 border border-sky-400/30 px-3 py-1 text-[11px] font-semibold text-sky-300">

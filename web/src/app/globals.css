@@ -75,28 +75,28 @@ body {
 
 @keyframes tekpay-float-a {
   0%, 100% {
-    transform: translateY(0px) rotate(-2.5deg);
+    transform: translateY(0px);
   }
   50% {
-    transform: translateY(-7px) rotate(-1.5deg);
+    transform: translateY(-5px);
   }
 }
 
 @keyframes tekpay-float-b {
   0%, 100% {
-    transform: translateY(0px) rotate(3.5deg);
+    transform: translateY(0px);
   }
   50% {
-    transform: translateY(7px) rotate(2.3deg);
+    transform: translateY(5px);
   }
 }
 
 @keyframes tekpay-float-c {
   0%, 100% {
-    transform: translateY(0px) rotate(-1.5deg);
+    transform: translateY(0px);
   }
   50% {
-    transform: translateY(-6px) rotate(-0.6deg);
+    transform: translateY(-4px);
   }
 }
 
@@ -127,10 +127,10 @@ body {
 
 .card-elevated {
   background: #ffffff;
-  border: 1px solid rgba(15, 23, 42, 0.06);
+  border: 1px solid #e4e9f2;
   box-shadow:
     0 1px 2px rgba(15, 23, 42, 0.04),
-    0 14px 36px -14px rgba(15, 23, 42, 0.12);
+    0 8px 24px -12px rgba(15, 23, 42, 0.08);
 }
 
 @media print {

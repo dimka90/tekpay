@@ -19,10 +19,22 @@ export function HeroConstellation() {
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/me/did')
+    fetch('/api/me/rpc', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'eth_blockNumber',
+        params: [],
+      }),
+    })
       .then((r) => r.json())
       .then((d) => {
-        if (alive && d?.evm?.latestBlock) setLiveBlock(d.evm.latestBlock);
+        if (alive && typeof d?.result === 'string') {
+          const parsed = Number.parseInt(d.result, 16);
+          if (Number.isFinite(parsed) && parsed > 0) setLiveBlock(parsed);
+        }
       })
       .catch(() => {});
     return () => {
@@ -33,136 +45,156 @@ export function HeroConstellation() {
   const bankSampleNgn = Math.round(100 * fx.rates.NGN);
 
   return (
-    <div className="relative mx-auto lg:ml-auto lg:mr-0 lg:translate-x-4 w-full max-w-[640px] min-h-[480px] sm:min-h-[540px] flex items-center justify-center select-none">
-      {/* Outer Solid Orbital Ring */}
+    <div className="relative mx-auto lg:ml-auto lg:mr-0 w-full max-w-[620px] py-4 select-none">
+      {/* Subtle Architectural Radial Backdrop + Clean Orbit Rings */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute h-[350px] w-[350px] sm:h-[440px] sm:w-[440px] rounded-full border border-[#dde4f0]"
-      />
-      {/* Rotating Dashed Inner Orbit Ring with Live Satellite Dot */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute h-[230px] w-[230px] sm:h-[300px] sm:w-[300px] rounded-full border border-dashed border-[#d7e0ee] animate-orbit-slow"
+        className="pointer-events-none absolute inset-0 flex items-center justify-center"
       >
-        <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 h-3 w-3 rounded-full bg-[#0d1117] ring-4 ring-white" />
-      </div>
-
-      {/* Floating Obsidian Coin Accent (Top Right) */}
-      <div
-        aria-hidden="true"
-        className="absolute right-4 sm:right-8 top-0 sm:top-2 h-14 w-14 rounded-full bg-[#0d1117] text-white flex items-center justify-center font-extrabold text-xl shadow-[0_16px_34px_rgba(13,17,23,0.28)]"
-      >
-        ₦
-      </div>
-
-      {/* Card 1: Large Top-Left ME Wallet Card (Floating Rhythm A) */}
-      <div className="card-elevated animate-float-a absolute left-0 sm:left-3 top-2 sm:top-4 w-[260px] sm:w-[330px] rounded-[24px] p-5 sm:p-6 z-10">
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#6b7280]">
-            <Wallet className="h-3.5 w-3.5 text-[#0d1117]" />
-            Your ME Wallet
-          </span>
-          <span className="rounded-lg bg-[#f1f5f9] border border-[#dce4ee] px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#0d1117]">
-            ME · 400
-          </span>
-        </div>
-        <p className="mt-3 text-3xl sm:text-[34px] font-extrabold tracking-tight text-[#0d1117]">
-          12.50 <span className="text-[#94a3b8]">MEC</span>
-        </p>
-        <p className="mt-1 text-xs text-[#64748b]">
-          420.00 tUSDT · ME ID #2612149475788 · KYC L2
-        </p>
-        <div className="mt-4 pt-3 border-t border-[#f1f5f9] flex items-center justify-between text-xs font-medium text-[#475569]">
-          <span>Escrow protected · Zero P2P risk</span>
-          <ArrowUpRight className="h-4 w-4 text-[#0d1117]" />
+        <div className="h-[360px] w-[360px] sm:h-[430px] sm:w-[430px] rounded-full bg-[radial-gradient(circle,rgba(15,76,129,0.06)_0%,rgba(247,249,252,0)_70%)]" />
+        <div className="absolute h-[330px] w-[330px] sm:h-[410px] sm:w-[410px] rounded-full border border-[#e3e9f3]" />
+        <div className="absolute h-[230px] w-[230px] sm:h-[290px] sm:w-[290px] rounded-full border border-dashed border-[#d7e1ef] animate-orbit-slow">
+          <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 h-2.5 w-2.5 rounded-full bg-[#0f4c81] ring-4 ring-[#f7f9fc]" />
         </div>
       </div>
 
-      {/* Center Hub Pill: TekPay | Powered by Meta Earth */}
-      <div className="relative z-20 -translate-x-2 sm:-translate-x-10 -translate-y-2 rounded-2xl border border-[#cbd5e1] bg-white px-4 py-3 shadow-[0_14px_34px_rgba(13,17,23,0.12)] flex items-center gap-3">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0d1117] text-white font-extrabold text-sm">
-          T
-        </span>
-        <div className="pr-2.5 border-r border-[#e4e9f2]">
-          <p className="text-sm font-extrabold tracking-tight text-[#0d1117]">
-            TekPay
-          </p>
-        </div>
-        <div className="text-[11px] leading-tight text-[#59636e]">
-          <p className="font-bold text-[#0d1117]">Powered by Meta Earth</p>
-          <p className="font-mono text-[#0f4c81] flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#0f4c81] animate-pulse" />
-            {liveBlock
-              ? `Block #${liveBlock.toLocaleString('en-US')}`
-              : 'chainId: 400'}
-          </p>
-        </div>
-      </div>
+      {/* Zero-Overlap Clean Layered Grid */}
+      <div className="relative z-10 space-y-3.5">
+        {/* Top Row: ME Wallet (7 cols) + Merchant Escrow Invoice (5 cols) */}
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-stretch">
+          <div className="sm:col-span-7 card-elevated animate-float-a rounded-2xl p-5 flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748b]">
+                <Wallet className="h-3.5 w-3.5 text-[#0f172a]" />
+                Your ME Wallet
+              </span>
+              <span className="rounded-md bg-[#f1f5f9] border border-[#e2e8f0] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-[#334155]">
+                ME · 400
+              </span>
+            </div>
 
-      {/* Card 2: Large Right Merchant Escrow Invoice Card (Floating Rhythm B) */}
-      <div className="card-elevated animate-float-b absolute right-0 top-[96px] sm:top-[88px] w-[185px] sm:w-[238px] rounded-[24px] p-4 sm:p-6 z-10">
-        <div className="flex items-center justify-between">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#f1f5f9] text-[#0d1117]">
-            <Receipt className="h-4 w-4" />
-          </span>
-          <ArrowUpRight className="h-4 w-4 text-[#64748b]" />
-        </div>
-        <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.12em] text-[#6b7280]">
-          Escrow #1042
-        </p>
-        <p className="mt-1 text-2xl sm:text-[28px] font-extrabold tracking-tight text-[#0d1117]">
-          {formatFiat(21.25, currency, fx.rates)}
-        </p>
-        <p className="mt-1 text-xs font-medium text-[#59636e]">
-          Kola Commerce
-        </p>
-        <div className="mt-4 pt-3 border-t border-[#f1f5f9] flex items-center gap-1.5 text-[11px] font-semibold text-[#0f4c81]">
-          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-          <span>-15% ME ID Promo</span>
-        </div>
-      </div>
+            <div className="mt-3.5">
+              <p className="text-[30px] sm:text-[32px] font-extrabold tracking-tight text-[#0d1117] leading-none tabular-nums">
+                12.50 <span className="text-[#94a3b8] font-bold">MEC</span>
+              </p>
+              <p className="mt-1.5 text-[11.5px] font-mono text-[#64748b]">
+                420.00 tUSDT · ME ID #2612149475788
+              </p>
+            </div>
 
-      {/* Card 3: Large Bottom-Left 2-Way Bank Rail Card (Floating Rhythm C) */}
-      <div className="card-elevated animate-float-c absolute left-0 sm:left-4 bottom-7 sm:bottom-9 w-[280px] sm:w-[360px] rounded-[24px] p-5 sm:p-6 z-10">
-        <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f1f5f9] text-[#0d1117]">
-            <Building2 className="h-4 w-4" />
-          </span>
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6b7280]">
-              2-Way Bank Rail · 299 NG Banks
-            </p>
-            <p className="text-xs sm:text-sm font-bold text-[#0d1117]">
-              GTBank · NUBAN Verified
-            </p>
+            <div className="mt-4 pt-3 border-t border-[#f1f5f9] flex items-center justify-between text-[11.5px] font-medium text-[#475569]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                KYC Level 2 · Escrow protected
+              </span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#64748b]" />
+            </div>
+          </div>
+
+          <div className="sm:col-span-5 card-elevated animate-float-b rounded-2xl p-5 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#f1f5f9] text-[#0f172a]">
+                <Receipt className="h-4 w-4" />
+              </span>
+              <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#64748b]">
+                Escrow #1042
+              </span>
+            </div>
+
+            <div className="mt-4">
+              <p className="text-[26px] sm:text-[28px] font-extrabold tracking-tight text-[#0d1117] leading-none tabular-nums">
+                {formatFiat(21.25, currency, fx.rates)}
+              </p>
+              <p className="mt-1.5 text-xs font-medium text-[#475569]">
+                Kola Commerce
+              </p>
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-[#f1f5f9] flex items-center gap-1.5 text-[11px] font-semibold text-[#0f4c81]">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+              <span>-15% ME ID Promo</span>
+            </div>
           </div>
         </div>
-        <p className="mt-3.5 text-3xl sm:text-[34px] font-extrabold tracking-tight text-[#0d1117]">
-          ₦{bankSampleNgn.toLocaleString('en-US')}
-          <span className="text-[#94a3b8] font-semibold">.00</span>
-        </p>
-        <div className="mt-3 flex items-center gap-2 text-xs text-[#59636e]">
-          <span className="h-2 w-2 rounded-full bg-[#0f4c81]" />
-          <span>100 tUSDT ⇄ Instant Naira Settlement</span>
+
+        {/* Center Live Network Bridge Strip (Sits Cleanly in Gap — Zero Overlap!) */}
+        <div className="flex justify-center">
+          <div className="inline-flex items-center gap-3 rounded-full border border-[#dce4f0] bg-white px-4 py-2 shadow-[0_2px_10px_rgba(15,23,42,0.05)]">
+            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#0d1117] text-white font-bold text-[11px]">
+              T
+            </span>
+            <span className="text-xs font-bold text-[#0d1117] pr-2.5 border-r border-[#e2e8f0]">
+              TekPay
+            </span>
+            <span className="text-[11.5px] font-medium text-[#475569]">
+              Meta Earth Network
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f1f5f9] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#0f4c81]">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              {liveBlock
+                ? `Block #${liveBlock.toLocaleString('en-US')}`
+                : 'Chain 400'}
+            </span>
+          </div>
+        </div>
+
+        {/* Bottom Row: 2-Way Bank Rail (7 cols) + Executive Slate CTA Tile (5 cols) */}
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-stretch">
+          <div className="sm:col-span-7 card-elevated animate-float-c rounded-2xl p-5 flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#f1f5f9] text-[#0f172a]">
+                  <Building2 className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.11em] text-[#64748b]">
+                    2-Way Bank Rail · 299 NG Banks
+                  </p>
+                  <p className="text-xs font-bold text-[#0d1117]">
+                    GTBank · Live Paystack NUBAN
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <p className="mt-3.5 text-[28px] sm:text-[31px] font-extrabold tracking-tight text-[#0d1117] leading-none tabular-nums">
+              ₦{bankSampleNgn.toLocaleString('en-US')}
+              <span className="text-[#94a3b8] font-semibold">.00</span>
+            </p>
+
+            <div className="mt-3 flex items-center gap-2 text-[11.5px] text-[#475569]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#0f4c81]" />
+              <span>100 tUSDT ⇄ Instant Naira Settlement</span>
+            </div>
+          </div>
+
+          <Link
+            href="/app"
+            className="sm:col-span-5 group rounded-2xl border border-[#243247] bg-gradient-to-br from-[#1a2538] to-[#121b2b] p-5 text-white hover:from-[#1f2c42] hover:to-[#162134] transition-colors flex flex-col justify-between"
+          >
+            <div className="flex items-center justify-between">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-sky-300">
+                <Sparkles className="h-4 w-4" />
+              </span>
+              <ArrowUpRight className="h-4 w-4 text-slate-300 group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+            </div>
+
+            <div className="mt-4">
+              <p className="text-[15px] font-bold tracking-tight leading-snug">
+                Humans. Merchants. Agents.
+              </p>
+              <p className="mt-1.5 text-[11.5px] text-slate-300 leading-relaxed">
+                Hard on-chain spend caps &amp; ME ID verification in one rail.
+              </p>
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] font-semibold text-sky-300">
+              <span>Launch Workspace</span>
+              <span>→</span>
+            </div>
+          </Link>
         </div>
       </div>
-
-      {/* Floating Bottom-Right Executive Obsidian Action Pill */}
-      <Link
-        href="/app"
-        className="absolute right-0 sm:right-2 bottom-0 sm:bottom-2 z-30 rounded-2xl bg-[#0d1117] px-5 py-3.5 text-white shadow-[0_16px_34px_rgba(13,17,23,0.32)] hover:bg-[#1f2937] transition-colors flex items-center gap-3"
-      >
-        <Sparkles className="h-4 w-4 text-sky-300 shrink-0" />
-        <div className="leading-tight">
-          <p className="text-xs sm:text-[13px] font-bold">
-            Humans. Merchants. Agents.
-          </p>
-          <p className="text-[11px] text-slate-300">
-            On-chain caps &amp; ME ID trust
-          </p>
-        </div>
-        <ArrowUpRight className="h-4 w-4 text-sky-300 shrink-0" />
-      </Link>
     </div>
   );
 }

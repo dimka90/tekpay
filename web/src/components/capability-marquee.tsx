@@ -31,10 +31,10 @@ export function CapabilityMarquee() {
   return (
     <section
       aria-label="TekPay capabilities"
-      className="relative border-y border-[#e4e9f2] bg-white/80 py-4 overflow-hidden"
+      className="relative border-y border-[#e6ecf4] bg-white/90 py-3.5 overflow-hidden"
     >
       <div
-        className={`animate-tekpay-marquee items-center gap-10 pr-10 ${
+        className={`animate-tekpay-marquee items-center gap-9 pr-9 ${
           paused ? 'paused' : ''
         }`}
       >
@@ -43,14 +43,14 @@ export function CapabilityMarquee() {
           return (
             <div
               key={`${item.label}-${idx}`}
-              className="inline-flex items-center gap-2.5 text-[13px] font-semibold text-[#1f2937] shrink-0"
+              className="inline-flex items-center gap-2.5 text-[13px] font-medium text-[#334155] shrink-0"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#e4e9f2] bg-[#f7f9fc] text-[#0f4c81]">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#e6ecf4] bg-[#f8fafc] text-[#0f4c81]">
                 <Icon className="h-3.5 w-3.5" />
               </span>
               <span>{item.label}</span>
               {item.tag && (
-                <span className="rounded-full bg-[#0d1117] px-2 py-0.5 text-[10px] font-bold text-white">
+                <span className="rounded-full bg-[#f1f5f9] border border-[#e2e8f0] px-2 py-0.5 text-[10px] font-semibold text-[#334155]">
                   {item.tag}
                 </span>
               )}
@@ -59,13 +59,14 @@ export function CapabilityMarquee() {
         })}
       </div>
 
-      {/* Right Edge Fade + Pause Toggle */}
-      <div className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-[#f7f9fc] to-transparent" />
+      {/* Smooth Left & Right Edge Fade Masks + Pause Toggle */}
+      <div className="pointer-events-none absolute inset-y-0 left-0 w-20 bg-gradient-to-r from-white to-transparent" />
+      <div className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-white to-transparent" />
       <button
         type="button"
         onClick={() => setPaused((p) => !p)}
         aria-label={paused ? 'Resume marquee' : 'Pause marquee'}
-        className="absolute right-4 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full border border-[#e2e4de] bg-white text-[#4b5563] hover:text-[#0d1117] shadow-2xs cursor-pointer"
+        className="absolute right-4 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full border border-[#e2e8f0] bg-white text-[#64748b] hover:text-[#0d1117] shadow-2xs cursor-pointer"
       >
         {paused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
       </button>
