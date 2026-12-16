@@ -91,12 +91,35 @@
       'border-radius:8px;cursor:pointer;font-size:13px;line-height:1;';
     function closeModal() {
       document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('message', onFrameMessage);
       backdrop.remove();
     }
     function onKeyDown(ev) {
       if (ev.key === 'Escape') closeModal();
     }
+    function onFrameMessage(ev) {
+      try {
+        var expectedOrigin = new URL(host).origin;
+        if (ev.origin !== expectedOrigin) return;
+      } catch (_) {
+        return;
+      }
+      if (!ev.data || ev.data.type !== 'TEKPAY_OPEN_TOP' || typeof ev.data.url !== 'string') {
+        return;
+      }
+      try {
+        var nextUrl = new URL(ev.data.url);
+        if (nextUrl.origin !== new URL(host).origin) return;
+        closeModal();
+        if (nextUrl.origin === window.location.origin) {
+          window.location.href = nextUrl.toString();
+        } else {
+          window.open(nextUrl.toString(), '_blank', 'noopener,noreferrer');
+        }
+      } catch (_) {}
+    }
     document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('message', onFrameMessage);
 
     closeBtn.onclick = closeModal;
     bar.appendChild(closeBtn);
@@ -104,6 +127,7 @@
     var iframe = document.createElement('iframe');
     iframe.src = checkoutUrl;
     iframe.title = 'TekPay Escrow Checkout';
+    iframe.setAttribute('allow', 'clipboard-write *; publickey-credentials-get *');
     iframe.style.cssText = 'border:0;width:100%;flex:1;background:#f8f9fb;';
 
     shell.appendChild(bar);

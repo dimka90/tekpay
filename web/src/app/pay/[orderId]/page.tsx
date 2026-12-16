@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useMemo, useState } from 'react';
+import { use, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -39,6 +39,19 @@ export default function HostedPayPage({
   const { orderId } = use(params);
   const search = useSearchParams();
   const isEmbed = search.get('embed') === '1';
+  const autoSignIn = search.get('signin') === '1';
+  const [inIframe, setInIframe] = useState(isEmbed);
+  const autoTriggeredSignInRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined' && window.self !== window.top) {
+        setInIframe(true);
+      }
+    } catch {
+      setInIframe(true);
+    }
+  }, []);
 
   const rawMerchantParam = (search.get('merchant') || '').trim();
   const rawMeIdParam = (search.get('meid') || '').trim();
@@ -52,6 +65,7 @@ export default function HostedPayPage({
     currency,
     fx,
     meIdLabel,
+    sessionLoading,
     privyConfigured,
     connectWithPrivy,
     connectInjectedWallet,
@@ -59,6 +73,45 @@ export default function HostedPayPage({
     getWalletClient,
     addActivity,
   } = useTekPayWallet();
+
+  // Auto-open Privy login cleanly once we land in a top-level window from an embedded checkout modal
+  useEffect(() => {
+    if (
+      !autoSignIn ||
+      inIframe ||
+      sessionLoading ||
+      address ||
+      !privyConfigured ||
+      autoTriggeredSignInRef.current
+    ) {
+      return;
+    }
+    autoTriggeredSignInRef.current = true;
+    connectWithPrivy();
+  }, [autoSignIn, inIframe, sessionLoading, address, privyConfigured, connectWithPrivy]);
+
+  function openTopLevelSignIn() {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('embed');
+    url.searchParams.set('signin', '1');
+    const target = url.toString();
+
+    try {
+      window.parent?.postMessage({ type: 'TEKPAY_OPEN_TOP', url: target }, '*');
+    } catch {
+      // Ignore postMessage restriction
+    }
+    try {
+      if (window.top && window.top.location.origin === window.location.origin) {
+        window.top.location.href = target;
+        return;
+      }
+    } catch {
+      // Cross-origin parent storefront — open secure checkout tab
+    }
+    window.open(target, '_blank', 'noopener,noreferrer');
+  }
 
   const [token, setToken] = useState<'MEC' | 'tUSDT'>(initialToken);
   const [applyPromo, setApplyPromo] = useState(Boolean(initialPromo));
@@ -336,7 +389,9 @@ export default function HostedPayPage({
                   <button
                     type="button"
                     onClick={() => {
-                      if (privyConfigured) {
+                      if (inIframe) {
+                        openTopLevelSignIn();
+                      } else if (privyConfigured) {
                         connectWithPrivy();
                       } else {
                         void connectInjectedWallet();
@@ -350,7 +405,13 @@ export default function HostedPayPage({
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={() => void connectInjectedWallet()}
+                      onClick={() => {
+                        if (inIframe) {
+                          openTopLevelSignIn();
+                        } else {
+                          void connectInjectedWallet();
+                        }
+                      }}
                       className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-3 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
                     >
                       <Wallet className="h-3.5 w-3.5 text-[#525d6d]" />
