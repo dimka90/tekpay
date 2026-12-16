@@ -34,7 +34,7 @@ export function BankTab() {
 
   // Banks directory
   const [banks, setBanks] = useState<NigerianBank[]>([]);
-  const [bankTotal, setBankTotal] = useState<number>(300);
+  const [bankTotal, setBankTotal] = useState<number>(301);
   const [bankSearch, setBankSearch] = useState('');
   const [selectedBank, setSelectedBank] = useState<NigerianBank | null>(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -102,8 +102,10 @@ export function BankTab() {
       .slice(0, 40);
   }, [banks, bankSearch]);
 
-  async function resolveNuban() {
-    if (!selectedBank) return;
+  async function resolveNuban(override?: { bank: NigerianBank; account: string }) {
+    const targetBank = override?.bank ?? selectedBank;
+    const targetAccount = override?.account ?? accountNumber;
+    if (!targetBank || targetAccount.length !== 10) return;
     setNubanError(null);
     setNubanResult(null);
     setResolving(true);
@@ -112,8 +114,8 @@ export function BankTab() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          accountNumber,
-          bankCode: selectedBank.code,
+          accountNumber: targetAccount,
+          bankCode: targetBank.code,
         }),
       });
       const data = await res.json();
@@ -127,6 +129,20 @@ export function BankTab() {
     } finally {
       setResolving(false);
     }
+  }
+
+  function fillPaystackTestAccount() {
+    const testBank =
+      banks.find((b) => b.code === '001') || {
+        name: 'Paystack Test Bank (Sandbox · 0001234567)',
+        code: '001',
+        slug: 'paystack-test-bank',
+      };
+    setSelectedBank(testBank);
+    setBankSearch(testBank.name);
+    setDropdownOpen(false);
+    setAccountNumber('0001234567');
+    void resolveNuban({ bank: testBank, account: '0001234567' });
   }
 
   const withdrawNum = Math.max(0, Number(withdrawAmount) || 0);
@@ -240,186 +256,260 @@ export function BankTab() {
   }
 
   return (
-    <div className="space-y-4">
-      {/* Live Rail Banner */}
-      <div className="rounded-2xl border border-[#d5dee9] bg-[#f1f5f9] p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2 text-[#0f4c81] font-semibold">
-          <Building2 className="h-4 w-4 shrink-0" />
-          <span>
-            Corridor #1: Nigerian Naira (₦) · {bankTotal} Live Banks · 1 USD = ₦
-            {Math.round(fx.rates.NGN).toLocaleString('en-US')}
+    <div className="space-y-5">
+      {/* Clean Page Header & Live Corridor Status */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[#0f172a]">
+            Bank Bridge
+          </h1>
+          <p className="mt-1 text-[13.5px] text-[#525d6d]">
+            Cash out ME Network funds to Nigerian bank accounts or fund your wallet in Naira.
+          </p>
+        </div>
+
+        <div className="inline-flex items-center gap-2 rounded-full border border-[#e5e9f0] bg-white px-3.5 py-1.5 text-xs text-[#525d6d] self-start sm:self-auto">
+          <Building2 className="h-3.5 w-3.5 text-[#0f4c81] shrink-0" />
+          <span className="font-semibold text-[#0f172a] tabular-nums">
+            {bankTotal} banks
+          </span>
+          <span aria-hidden="true" className="text-[#cbd5e1]">
+            ·
+          </span>
+          <span className="tabular-nums">
+            ₦{Math.round(fx.rates.NGN).toLocaleString('en-US')} / USD
           </span>
         </div>
-        <span className="rounded-full bg-white border border-[#d5dee9] px-2.5 py-0.5 text-[11px] font-medium text-[#0f4c81]">
-          NAIRA_RAIL_MODE=sandbox
-        </span>
       </div>
 
-      {/* Direction Switcher */}
-      <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#e6e8ec] bg-white p-1">
+      {/* Unified Segmented Direction Switcher */}
+      <div
+        role="tablist"
+        aria-label="Bank bridge direction"
+        className="inline-grid grid-cols-2 w-full sm:w-auto rounded-xl bg-[#f3f5f8] p-1"
+      >
         <button
           type="button"
+          role="tab"
+          aria-selected={direction === 'withdraw'}
           onClick={() => setDirection('withdraw')}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-semibold cursor-pointer ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
             direction === 'withdraw'
-              ? 'bg-[#0d1117] text-white'
-              : 'text-[#526071] hover:text-[#0f172a]'
+              ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+              : 'text-[#525d6d] hover:text-[#0f172a]'
           }`}
         >
-          <ArrowUpRight className="h-3.5 w-3.5" />
-          Withdraw to Bank (₦)
+          <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+          <span className="whitespace-nowrap">Withdraw to Bank</span>
         </button>
         <button
           type="button"
+          role="tab"
+          aria-selected={direction === 'deposit'}
           onClick={() => setDirection('deposit')}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-semibold cursor-pointer ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
             direction === 'deposit'
-              ? 'bg-[#0d1117] text-white'
-              : 'text-[#526071] hover:text-[#0f172a]'
+              ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+              : 'text-[#525d6d] hover:text-[#0f172a]'
           }`}
         >
-          <ArrowDownLeft className="h-3.5 w-3.5" />
-          Deposit Naira (₦ → MEC)
+          <ArrowDownLeft className="h-3.5 w-3.5 shrink-0" />
+          <span className="whitespace-nowrap">Deposit Naira</span>
         </button>
       </div>
 
       {/* WITHDRAW FLOW */}
       {direction === 'withdraw' ? (
-        <div className="rounded-2xl border border-[#e6e8ec] bg-white p-5 space-y-4">
-          {/* Searchable Bank Combobox */}
-          <div className="relative" ref={bankBoxRef}>
-            <label htmlFor="bank-search-input" className="text-xs font-medium text-[#526071]">
-              Select Nigerian Bank ({bankTotal} supported)
-            </label>
-            <div className="mt-1 relative">
-              <Search className="h-4 w-4 text-[#526071] absolute left-3 top-3" />
-              <input
-                id="bank-search-input"
-                type="text"
-                value={dropdownOpen ? bankSearch : selectedBank?.name || bankSearch}
-                onFocus={() => {
-                  setDropdownOpen(true);
-                  setBankSearch('');
-                }}
-                onChange={(e) => {
-                  setBankSearch(e.target.value);
-                  setDropdownOpen(true);
-                }}
-                placeholder="Search OPay, GTBank, Kuda, Moniepoint, Access…"
-                className="w-full rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] pl-9 pr-3.5 py-2.5 text-sm text-[#0f172a] focus:outline-none focus:border-[#0d1117]"
-              />
+        <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+          <div className="p-5 sm:p-6 space-y-5">
+            {/* Searchable Bank Combobox */}
+            <div className="relative" ref={bankBoxRef}>
+              <label
+                htmlFor="bank-search-input"
+                className="block text-xs font-semibold text-[#525d6d]"
+              >
+                Nigerian bank ({bankTotal} supported via Paystack NUBAN)
+              </label>
+              <div className="mt-1.5 relative">
+                <Search className="h-4 w-4 text-[#525d6d] absolute left-3.5 top-3 pointer-events-none" />
+                <input
+                  id="bank-search-input"
+                  type="text"
+                  role="combobox"
+                  aria-expanded={dropdownOpen}
+                  aria-controls="bank-options-listbox"
+                  value={dropdownOpen ? bankSearch : selectedBank?.name || bankSearch}
+                  onFocus={() => {
+                    setDropdownOpen(true);
+                    setBankSearch('');
+                  }}
+                  onChange={(e) => {
+                    setBankSearch(e.target.value);
+                    setDropdownOpen(true);
+                  }}
+                  placeholder="Search OPay, GTBank, Kuda, Moniepoint, Access…"
+                  className="w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] pl-10 pr-3.5 py-2.5 text-sm text-[#0f172a] placeholder:text-[#64748b] focus:bg-white focus:outline-none focus:border-[#0d1117] transition-colors"
+                />
+              </div>
+
+              {dropdownOpen && (
+                <div
+                  id="bank-options-listbox"
+                  role="listbox"
+                  className="absolute z-30 mt-1.5 max-h-60 w-full overflow-y-auto rounded-xl border border-[#e5e9f0] bg-white shadow-[0_10px_28px_rgba(15,23,42,0.08)] divide-y divide-[#f1f3f6]"
+                >
+                  {filteredBanks.length === 0 ? (
+                    <p className="px-4 py-3 text-xs text-[#525d6d]">
+                      No matching bank found. Try another name or bank code.
+                    </p>
+                  ) : (
+                    filteredBanks.map((b) => (
+                      <button
+                        key={`${b.code}-${b.name}`}
+                        type="button"
+                        role="option"
+                        aria-selected={selectedBank?.code === b.code}
+                        onClick={() => {
+                          setSelectedBank(b);
+                          setBankSearch(b.name);
+                          setDropdownOpen(false);
+                          setNubanResult(null);
+                        }}
+                        className="w-full flex items-center justify-between px-4 py-2.5 text-left text-xs hover:bg-[#f8f9fb] cursor-pointer"
+                      >
+                        <span className="font-medium text-[#0f172a]">{b.name}</span>
+                        <span className="font-mono text-[#525d6d]">{b.code}</span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
             </div>
 
-            {dropdownOpen && (
-              <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-[#e6e8ec] bg-white shadow-lg">
-                {filteredBanks.map((b) => (
-                  <button
-                    key={`${b.code}-${b.name}`}
-                    type="button"
-                    onClick={() => {
-                      setSelectedBank(b);
-                      setBankSearch(b.name);
-                      setDropdownOpen(false);
-                      setNubanResult(null);
-                    }}
-                    className="w-full flex items-center justify-between px-3.5 py-2 text-left text-xs hover:bg-[#f1f5f9] cursor-pointer"
-                  >
-                    <span className="font-medium text-[#0f172a]">{b.name}</span>
-                    <span className="font-mono text-[#526071]">{b.code}</span>
-                  </button>
-                ))}
+            {/* 10-Digit NUBAN Account Verification */}
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="nuban-account-input"
+                  className="text-xs font-semibold text-[#525d6d]"
+                >
+                  10-digit NUBAN account number
+                </label>
+                <button
+                  type="button"
+                  onClick={fillPaystackTestAccount}
+                  className="text-xs font-medium text-[#0f4c81] hover:underline cursor-pointer"
+                >
+                  Try Paystack sandbox test account
+                </button>
+              </div>
+              <div className="mt-1.5 flex gap-2">
+                <input
+                  id="nuban-account-input"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={10}
+                  value={accountNumber}
+                  onChange={(e) => {
+                    setAccountNumber(e.target.value.replace(/\D/g, '').slice(0, 10));
+                    setNubanResult(null);
+                    setNubanError(null);
+                  }}
+                  placeholder="0001234567"
+                  className="flex-1 min-w-0 rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono text-[#0f172a] placeholder:text-[#64748b] focus:bg-white focus:outline-none focus:border-[#0d1117] transition-colors"
+                />
+                <button
+                  type="button"
+                  disabled={accountNumber.length !== 10 || resolving}
+                  onClick={() => void resolveNuban()}
+                  className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer"
+                >
+                  {resolving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>{resolving ? 'Verifying…' : 'Verify Name'}</span>
+                </button>
+              </div>
+            </div>
+
+            {nubanError && (
+              <p className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-4 py-3 text-xs text-[#991b1b]">
+                {nubanError}
+              </p>
+            )}
+
+            {nubanResult && (
+              <div className="rounded-xl bg-[#f3f5f8] px-4 py-3.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <p className="font-semibold text-[#0f4c81] flex items-center gap-1.5">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span>{nubanResult.accountName}</span>
+                  </p>
+                  <p className="mt-0.5 text-[#525d6d]">
+                    {nubanResult.bankName} ·{' '}
+                    <span className="font-mono text-[#0f172a]">
+                      {nubanResult.accountNumber}
+                    </span>
+                  </p>
+                </div>
+                <span className="text-[11px] font-medium text-[#525d6d]">
+                  {nubanResult.mode === 'live-paystack'
+                    ? 'Verified live via Paystack'
+                    : 'Verified via NUBAN'}
+                </span>
               </div>
             )}
-          </div>
 
-          {/* 10-Digit NUBAN Account Verification */}
-          <div>
-            <label className="text-xs font-medium text-[#526071]">
-              10-Digit NUBAN Account Number
-            </label>
-            <div className="mt-1 flex gap-2">
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={10}
-                value={accountNumber}
-                onChange={(e) => {
-                  setAccountNumber(e.target.value.replace(/\D/g, '').slice(0, 10));
-                  setNubanResult(null);
-                }}
-                placeholder="e.g. 0123456789"
-                className="flex-1 min-w-0 rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-sm font-mono text-[#0f172a] focus:outline-none focus:border-[#0d1117]"
-              />
-              <button
-                type="button"
-                disabled={accountNumber.length !== 10 || resolving}
-                onClick={() => void resolveNuban()}
-                className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#0f172a] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1e293b] disabled:opacity-50 cursor-pointer"
-              >
-                {resolving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                Verify Name
-              </button>
-            </div>
-          </div>
-
-          {nubanError && (
-            <p className="rounded-xl bg-[#fef2f2] border border-[#fecaca] p-3 text-xs text-[#991b1b]">
-              {nubanError}
-            </p>
-          )}
-
-          {nubanResult && (
-            <div className="rounded-xl border border-[#d5dee9] bg-[#f1f5f9]/70 p-3.5 text-xs">
-              <p className="font-semibold text-[#0f4c81] flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                {nubanResult.accountName}
-              </p>
-              <p className="mt-1 text-[#334155]">
-                {nubanResult.bankName} · <span className="font-mono">{nubanResult.accountNumber}</span>
-              </p>
-              <p className="mt-1 text-[11px] text-[#526071]">{nubanResult.note}</p>
-            </div>
-          )}
-
-          {/* Amount & Quote */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-medium text-[#526071]">
-                Amount to Cash Out
-              </label>
-              <input
-                type="number"
-                min="1"
-                value={withdrawAmount}
-                onChange={(e) => setWithdrawAmount(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-sm font-mono text-[#0f172a]"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-[#526071]">Asset</label>
-              <div className="mt-1 grid grid-cols-2 gap-2">
-                {(['tUSDT', 'MEC'] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setWithdrawToken(t)}
-                    className={`rounded-xl border py-2.5 text-xs font-semibold cursor-pointer ${
-                      withdrawToken === t
-                        ? 'border-[#0d1117] bg-[#f1f5f9] text-[#0f4c81]'
-                        : 'border-[#e6e8ec] bg-white text-[#526071]'
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
+            {/* Amount & Settlement Asset */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+              <div>
+                <label
+                  htmlFor="withdraw-amount-input"
+                  className="block text-xs font-semibold text-[#525d6d]"
+                >
+                  Amount to cash out
+                </label>
+                <input
+                  id="withdraw-amount-input"
+                  type="number"
+                  min="1"
+                  value={withdrawAmount}
+                  onChange={(e) => setWithdrawAmount(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117] transition-colors"
+                />
+              </div>
+              <div>
+                <span className="block text-xs font-semibold text-[#525d6d]">
+                  Source asset
+                </span>
+                <div
+                  role="group"
+                  aria-label="Withdraw asset"
+                  className="mt-1.5 grid grid-cols-2 rounded-xl bg-[#f3f5f8] p-1"
+                >
+                  {(['tUSDT', 'MEC'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={withdrawToken === t}
+                      onClick={() => setWithdrawToken(t)}
+                      className={`rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                        withdrawToken === t
+                          ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                          : 'text-[#525d6d] hover:text-[#0f172a]'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          {/* Hairline Summary Footer */}
+          <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-4 rounded-b-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <p className="text-xs text-[#526071]">Recipient receives in bank</p>
-              <p className="text-xl font-semibold text-[#0f172a]">
+              <p className="text-xs text-[#525d6d]">Recipient receives in bank</p>
+              <p className="mt-0.5 text-2xl font-bold text-[#0f172a] tabular-nums">
                 ₦{ngnReceive.toLocaleString('en-US')}
               </p>
             </div>
@@ -427,27 +517,33 @@ export function BankTab() {
               type="button"
               disabled={!nubanResult || busy}
               onClick={() => void lockCashout()}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <ShieldCheck className="h-4 w-4 shrink-0" />
-              Lock Escrow &amp; Payout
+              {busy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <ShieldCheck className="h-4 w-4 shrink-0" />
+              )}
+              <span>Lock Escrow &amp; Payout</span>
             </button>
           </div>
 
           {cashoutRef && (
-            <div className="rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] p-4 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between">
+            <div className="border-t border-[#f1f3f6] px-5 sm:px-6 py-4 space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-[#0f172a]">
                   Cashout Ref: <code className="font-mono">{cashoutRef}</code>
                 </span>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                     cashoutSettled
-                      ? 'bg-[#f1f5f9] text-[#0f4c81]'
+                      ? 'bg-[#eff6ff] text-[#0f4c81]'
                       : 'bg-amber-50 text-amber-800 border border-amber-200'
                   }`}
                 >
-                  {cashoutSettled ? 'Naira Disbursed & Escrow Released' : 'Escrow Locked · Pending Bank Rail'}
+                  {cashoutSettled
+                    ? 'Naira Disbursed & Escrow Released'
+                    : 'Escrow Locked · Pending Bank Rail'}
                 </span>
               </div>
               {!cashoutSettled && (
@@ -455,45 +551,55 @@ export function BankTab() {
                   type="button"
                   disabled={busy}
                   onClick={() => void confirmCashoutWebhook()}
-                  className="rounded-lg bg-[#0f172a] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1e293b] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 cursor-pointer"
                 >
-                  Trigger Signed Sandbox Bank Confirmation
+                  {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>Confirm Signed Bank Settlement</span>
                 </button>
               )}
             </div>
           )}
-        </div>
+        </section>
       ) : (
         /* DEPOSIT FLOW */
-        <div className="rounded-2xl border border-[#e6e8ec] bg-white p-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+          <div className="p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-medium text-[#526071]">
-                Deposit Amount (NGN ₦)
+              <label
+                htmlFor="deposit-ngn-input"
+                className="block text-xs font-semibold text-[#525d6d]"
+              >
+                Deposit amount (NGN ₦)
               </label>
               <input
+                id="deposit-ngn-input"
                 type="number"
                 min="1000"
                 step="1000"
                 value={depositNgn}
                 onChange={(e) => setDepositNgn(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-sm font-mono text-[#0f172a]"
+                className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117] transition-colors"
               />
             </div>
             <div>
-              <label className="text-xs font-medium text-[#526071]">
+              <span className="block text-xs font-semibold text-[#525d6d]">
                 Receive on ME Network
-              </label>
-              <div className="mt-1 grid grid-cols-2 gap-2">
+              </span>
+              <div
+                role="group"
+                aria-label="Deposit asset"
+                className="mt-1.5 grid grid-cols-2 rounded-xl bg-[#f3f5f8] p-1"
+              >
                 {(['tUSDT', 'MEC'] as const).map((t) => (
                   <button
                     key={t}
                     type="button"
+                    aria-pressed={depositToken === t}
                     onClick={() => setDepositToken(t)}
-                    className={`rounded-xl border py-2.5 text-xs font-semibold cursor-pointer ${
+                    className={`rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
                       depositToken === t
-                        ? 'border-[#0d1117] bg-[#f1f5f9] text-[#0f4c81]'
-                        : 'border-[#e6e8ec] bg-white text-[#526071]'
+                        ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                        : 'text-[#525d6d] hover:text-[#0f172a]'
                     }`}
                   >
                     {t}
@@ -503,10 +609,10 @@ export function BankTab() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] p-4 flex items-center justify-between">
+          <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <p className="text-xs text-[#526071]">You receive on ME Testnet</p>
-              <p className="text-xl font-semibold text-[#0f172a] font-mono">
+              <p className="text-xs text-[#525d6d]">You receive on ME Testnet</p>
+              <p className="mt-0.5 text-2xl font-bold text-[#0f172a] font-mono tabular-nums">
                 {depTokenAmt} {depositToken}
               </p>
             </div>
@@ -514,57 +620,66 @@ export function BankTab() {
               type="button"
               disabled={busy}
               onClick={() => void createDepositVirtualAccount()}
-              className="rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
             >
-              Generate Virtual Account
+              {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>Generate Virtual Account</span>
             </button>
           </div>
 
           {depositQuote && (
-            <div className="rounded-xl border border-[#d5dee9] bg-[#f1f5f9]/60 p-4 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between">
+            <div className="border-t border-[#f1f3f6] px-5 sm:px-6 py-5 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-[#0f4c81] flex items-center gap-1.5">
                   <Clock className="h-4 w-4" />
-                  30-Min Escrow Virtual Account
+                  <span>30-Min Escrow Virtual Account</span>
                 </span>
-                <span className="font-mono text-[#0f4c81]">{depositQuote.reference}</span>
+                <span className="font-mono text-[#525d6d]">{depositQuote.reference}</span>
               </div>
-              <div className="rounded-lg bg-white border border-[#d5dee9] p-3 space-y-1">
-                <p className="text-[#526071]">
-                  Bank: <strong className="text-[#0f172a]">{depositQuote.virtualAccount.bankName}</strong>
-                </p>
-                <p className="text-[#526071]">
-                  Account Number:{' '}
-                  <strong className="font-mono text-sm text-[#0f172a]">
+
+              <div className="divide-y divide-[#f1f3f6] rounded-xl border border-[#e8ecf2] bg-[#fafbfc] px-4">
+                <div className="py-2.5 flex items-center justify-between">
+                  <span className="text-[#525d6d]">Bank</span>
+                  <span className="font-semibold text-[#0f172a]">
+                    {depositQuote.virtualAccount.bankName}
+                  </span>
+                </div>
+                <div className="py-2.5 flex items-center justify-between">
+                  <span className="text-[#525d6d]">Account number</span>
+                  <span className="font-mono text-sm font-bold text-[#0f172a] tabular-nums">
                     {depositQuote.virtualAccount.accountNumber}
-                  </strong>
-                </p>
-                <p className="text-[#526071]">
-                  Exact Transfer:{' '}
-                  <strong className="text-[#0f172a]">
+                  </span>
+                </div>
+                <div className="py-2.5 flex items-center justify-between">
+                  <span className="text-[#525d6d]">Exact transfer</span>
+                  <span className="font-semibold text-[#0f172a] tabular-nums">
                     ₦{depositQuote.amountNgn.toLocaleString('en-US')}
-                  </strong>
-                </p>
+                  </span>
+                </div>
               </div>
-              <p className="text-[11px] text-[#334155]">{depositQuote.banner}</p>
+
               {depositSettled ? (
                 <p className="font-semibold text-[#0f4c81] flex items-center gap-1.5">
-                  <CheckCircle2 className="h-4 w-4" />
-                  Webhook Verified! Credited {depositQuote.tokenAmount} {depositQuote.token} to your wallet.
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>
+                    Webhook verified! Credited {depositQuote.tokenAmount}{' '}
+                    {depositQuote.token} to your wallet.
+                  </span>
                 </p>
               ) : (
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => void confirmDepositWebhook()}
-                  className="rounded-lg bg-[#0f172a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1e293b] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 cursor-pointer"
                 >
-                  Simulate Bank Transfer Received (Signed Webhook)
+                  {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>Simulate Bank Transfer Received</span>
                 </button>
               )}
             </div>
           )}
-        </div>
+        </section>
       )}
     </div>
   );

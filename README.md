@@ -3,6 +3,8 @@
 **ME ID–Verified Consumer Payments, Merchant Checkout & Guardrailed AI Escrow on Meta Earth Network**
 
 > Built by **Team Tekfir** (`HARBOR-S-TEKFIR`) for **Meta Earth Hackathon 2026: HARBOR** — Primary Track: **Consumer Products & Payments**.
+>
+> **Live App:** https://tekpay.up.railway.app · **X:** https://x.com/useTekPay · **Network:** ME Network Testnet (`chainId: 400`)
 
 ---
 
@@ -16,7 +18,7 @@ Everyday crypto payments fail regular people for three reasons:
 **TekPay solves all three natively on Meta Earth Network (`chainId: 400`):**
 - **ME ID Confirmation of Payee:** Links ME Hub Cosmos DID (`me1...` / `ME ID`) to EVM settlement wallets (`0x...`) so payers verify *who* they are paying before funds move.
 - **Unified On-Chain Escrow (`TekPayEscrow.sol`):** Powers protected merchant orders, 1-per-ME-ID Sybil-proof promos, all-or-nothing group split bills, capped recurring subscriptions, and on-chain guardrailed AI agent spend policies (`maxPerTx`, rolling 24h `dailyCap`, `requireVerifiedMeId`).
-- **Global First, Emerging-Market Proven (`USD | EUR | NGN`):** Launches with a 2-way Nigerian Naira (`₦`) bank corridor featuring **367 Nigerian banks**, **live 10-digit NUBAN account-name lookup**, live FX quotes, and ME Network Escrow settlement.
+- **Global First, Emerging-Market Proven (`USD | EUR | NGN`):** Launches with a 2-way Nigerian Naira (`₦`) bank corridor featuring **300+ Nigerian banks**, **live Paystack 10-digit NUBAN account-name lookup**, live FX quotes, and ME Network Escrow settlement.
 - **2-Line Embeddable Checkout SDK (`checkout.js`):** Any merchant storefront drops in one script tag to accept `MEC` and `tUSDT` with live ME ID verification and escrow receipts.
 
 ---

@@ -16,7 +16,7 @@ import {
 
 const ITEMS = [
   { icon: ShieldCheck, label: 'ME ID Confirmation', tag: 'KYC L2' },
-  { icon: Building2, label: '299 Nigerian Banks & NUBAN' },
+  { icon: Building2, label: '300+ Nigerian Banks & NUBAN' },
   { icon: Code2, label: '2-Line Checkout SDK', tag: 'checkout.js' },
   { icon: Split, label: 'All-or-Nothing Split Bills' },
   { icon: Tag, label: '1-Per-ME-ID Promos', tag: 'Sybil-proof' },

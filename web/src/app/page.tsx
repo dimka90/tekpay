@@ -37,7 +37,7 @@ export default function HomePage() {
                 </h1>
 
                 <p className="mt-6 text-[15.5px] sm:text-[16.5px] font-normal text-[#525d6d] leading-[1.68] max-w-[445px]">
-                  Pay verified merchants in <strong className="font-semibold text-[#0d1117]">MEC</strong> or stablecoins, cash out straight to 299 Nigerian banks, drop a 2-line checkout onto any storefront, and put hard on-chain caps on AI agents.
+                  Pay verified merchants in <strong className="font-semibold text-[#0d1117]">MEC</strong> or stablecoins, cash out straight to 300+ Nigerian banks, drop a 2-line checkout onto any storefront, and put hard on-chain caps on AI agents.
                 </p>
 
                 <div className="mt-8 flex flex-wrap items-center gap-5">
@@ -73,7 +73,7 @@ export default function HomePage() {
       </main>
 
       <footer className="border-t border-[#f1f3f6] bg-white py-9">
-        <div className="mx-auto max-w-[1220px] px-4 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#64748b]">
+        <div className="mx-auto max-w-[1220px] px-4 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#525d6d]">
           <div className="flex items-center gap-2.5">
             <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#0d1117] text-white font-bold text-[11px]">
               T
@@ -94,6 +94,14 @@ export default function HomePage() {
             <Link href="/app?tab=proof" className="hover:text-[#0d1117]">
               Proof of payment
             </Link>
+            <a
+              href="https://x.com/useTekPay"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[#0d1117]"
+            >
+              X (@useTekPay)
+            </a>
             <a
               href="https://github.com/dimka90/tekpay"
               target="_blank"

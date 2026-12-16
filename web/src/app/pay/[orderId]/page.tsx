@@ -4,11 +4,14 @@ import { use, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
+  Check,
   CheckCircle2,
   Copy,
   ExternalLink,
+  Loader2,
   Printer,
   ShieldCheck,
+  Sparkles,
   Tag,
   Wallet,
 } from 'lucide-react';
@@ -26,6 +29,8 @@ import {
   ZERO_ADDRESS,
 } from '@/lib/me-network';
 
+const EVM_ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
+
 export default function HostedPayPage({
   params,
 }: {
@@ -35,11 +40,10 @@ export default function HostedPayPage({
   const search = useSearchParams();
   const isEmbed = search.get('embed') === '1';
 
-  const merchantWallet = (search.get('merchant') ||
-    VERIFIED_MERCHANTS[0].wallet) as Address;
-  const merchantMeId = search.get('meid') || VERIFIED_MERCHANTS[0].meId;
+  const rawMerchantParam = (search.get('merchant') || '').trim();
+  const rawMeIdParam = (search.get('meid') || '').trim();
   const itemName = search.get('item') || 'Merchant Escrow Invoice';
-  const rawAmount = Number(search.get('amount') || '25') || 25;
+  const rawAmount = Math.max(0.5, Number(search.get('amount') || '25') || 25);
   const initialToken = search.get('token') === 'MEC' ? 'MEC' : 'tUSDT';
   const initialPromo = search.get('promo') || 'HARBOR-WELCOME-15';
 
@@ -48,6 +52,8 @@ export default function HostedPayPage({
     currency,
     fx,
     meIdLabel,
+    privyConfigured,
+    connectWithPrivy,
     connectInjectedWallet,
     enterGuestDemo,
     getWalletClient,
@@ -62,13 +68,23 @@ export default function HostedPayPage({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const matchedMerchant = useMemo(
-    () =>
+  const matchedMerchant = useMemo(() => {
+    const q = rawMerchantParam.toLowerCase();
+    return (
       VERIFIED_MERCHANTS.find(
-        (m) => m.wallet.toLowerCase() === merchantWallet.toLowerCase()
-      ) || VERIFIED_MERCHANTS[0],
-    [merchantWallet]
-  );
+        (m) =>
+          (q && m.wallet.toLowerCase() === q) ||
+          (q && m.name.toLowerCase() === q) ||
+          (rawMeIdParam && m.meId === rawMeIdParam)
+      ) || VERIFIED_MERCHANTS[0]
+    );
+  }, [rawMerchantParam, rawMeIdParam]);
+
+  const merchantWallet: Address = EVM_ADDRESS_RE.test(rawMerchantParam)
+    ? (rawMerchantParam as Address)
+    : matchedMerchant.wallet;
+  const merchantMeId = rawMeIdParam || matchedMerchant.meId;
+  const shortMerchantWallet = `${merchantWallet.slice(0, 6)}…${merchantWallet.slice(-4)}`;
 
   const discountPct = applyPromo && !promoClaimedLocal ? 15 : 0;
   const netAmount = Number((rawAmount * (1 - discountPct / 100)).toFixed(2));
@@ -119,7 +135,6 @@ export default function HostedPayPage({
           txHash: hash,
         });
       } else {
-        // Deterministic preview receipt when testing in Sandbox Guest mode or before broadcast
         const simHash = keccak256(
           stringToHex(`TEKPAY-ESCROW-${orderId}-${netAmount}-${Date.now()}`)
         );
@@ -144,74 +159,86 @@ export default function HostedPayPage({
     }
   }
 
-  function copyHash() {
+  async function copyHash() {
     if (!paidTx) return;
-    void navigator.clipboard.writeText(paidTx);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    try {
+      await navigator.clipboard.writeText(paidTx);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
   }
 
   return (
-    <div className="min-h-screen bg-[#f7f9fc] flex flex-col">
+    <div className="min-h-screen bg-[#f8f9fb] flex flex-col">
       {!isEmbed && <SiteNav />}
 
-      <main className="mx-auto w-full max-w-md px-4 py-6 sm:py-10 flex-1">
-        <div className="rounded-2xl border border-[#e6e8ec] bg-white p-5 sm:p-6 shadow-2xs">
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-[460px] px-4 py-8 sm:py-12 flex-1"
+      >
+        <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
           {/* Header */}
-          <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#f1f3f5]">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#526071]">
-                Order #{orderId}
-              </p>
-              <h1 className="text-base font-semibold text-[#0f172a] mt-0.5">
+          <div className="px-6 py-5 flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-mono text-[#525d6d]">Order {orderId}</p>
+              <h1 className="mt-1 text-lg font-bold tracking-tight text-[#0f172a] leading-snug">
                 {itemName}
               </h1>
             </div>
             <span
-              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+              className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
                 paidTx
-                  ? 'bg-[#f1f5f9] text-[#0f4c81] border border-[#d5dee9]'
-                  : 'bg-[#f5f6f8] text-[#526071]'
+                  ? 'bg-[#eff6ff] text-[#0f4c81]'
+                  : 'bg-[#f3f5f8] text-[#525d6d]'
               }`}
             >
-              {paidTx ? 'Escrow Locked' : 'Awaiting Payment'}
+              {paidTx ? 'Escrow locked' : 'Awaiting payment'}
             </span>
           </div>
 
-          {/* ME ID Confirmation of Payee */}
-          <div className="mt-4 rounded-xl border border-[#d5dee9] bg-[#f1f5f9]/70 p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0f4c81]">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              <span>ME ID Confirmed Payee</span>
+          {/* ME ID Confirmation of Payee — Clean Tonal Band, No Duplicate Name */}
+          <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-6 py-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f4c81]">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span>ME ID confirmed payee</span>
+              </span>
+              <span className="font-mono text-[11px] text-[#525d6d]">
+                ME ID #{merchantMeId}
+              </span>
             </div>
-            <p className="mt-1 text-sm font-semibold text-[#0f172a]">
+            <p className="mt-1.5 text-sm font-semibold text-[#0f172a]">
               {matchedMerchant.name}
             </p>
-            <p className="font-mono text-[11px] text-[#334155] truncate">
-              {merchantMeId}
-            </p>
-            <p className="font-mono text-[11px] text-[#526071] truncate">
-              {merchantWallet}
+            <p className="mt-0.5 font-mono text-xs text-[#525d6d]">
+              {shortMerchantWallet} · ME Network (chainId 400)
             </p>
           </div>
 
-          {/* Token Selector & Promo */}
+          {/* Asset & Promo Controls */}
           {!paidTx && (
-            <>
-              <div className="mt-4">
-                <label className="text-xs font-medium text-[#526071]">
-                  Pay with asset on ME Network (chainId: 400)
-                </label>
-                <div className="mt-1.5 grid grid-cols-2 gap-2">
+            <div className="border-t border-[#f1f3f6] px-6 py-4 space-y-4">
+              <div>
+                <span className="block text-xs font-semibold text-[#525d6d]">
+                  Pay with asset
+                </span>
+                <div
+                  role="group"
+                  aria-label="Payment asset"
+                  className="mt-2 grid grid-cols-2 rounded-xl bg-[#f3f5f8] p-1"
+                >
                   {(['tUSDT', 'MEC'] as const).map((t) => (
                     <button
                       key={t}
                       type="button"
+                      aria-pressed={token === t}
                       onClick={() => setToken(t)}
-                      className={`rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer ${
+                      className={`rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
                         token === t
-                          ? 'border-[#0d1117] bg-[#f1f5f9] text-[#0f4c81]'
-                          : 'border-[#e6e8ec] bg-white text-[#526071]'
+                          ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                          : 'text-[#525d6d] hover:text-[#0f172a]'
                       }`}
                     >
                       {t}
@@ -221,15 +248,15 @@ export default function HostedPayPage({
               </div>
 
               {initialPromo && (
-                <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Tag className="h-3.5 w-3.5 text-[#0f4c81] shrink-0" />
+                <label className="flex items-center justify-between gap-3 pt-3 border-t border-[#f1f3f6] cursor-pointer">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Tag className="h-4 w-4 text-[#0f4c81] shrink-0" />
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-[#0f172a] truncate">
                         {initialPromo} (-15%)
                       </p>
-                      <p className="text-[11px] text-[#526071]">
-                        1-per-ME-ID Sybil-proof promo
+                      <p className="text-[11px] text-[#525d6d]">
+                        1-per-ME-ID Sybil-proof merchant discount
                       </p>
                     </div>
                   </div>
@@ -239,34 +266,36 @@ export default function HostedPayPage({
                     onChange={(e) => setApplyPromo(e.target.checked)}
                     className="h-4 w-4 accent-[#0d1117] cursor-pointer"
                   />
-                </div>
+                </label>
               )}
-            </>
+            </div>
           )}
 
-          {/* Breakdown */}
-          <div className="mt-4 rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] p-3.5 space-y-1.5 text-xs">
-            <div className="flex justify-between text-[#526071]">
+          {/* Price Breakdown */}
+          <div className="border-t border-[#f1f3f6] px-6 py-4 space-y-2 text-xs">
+            <div className="flex items-center justify-between text-[#525d6d]">
               <span>Subtotal</span>
-              <span className="font-mono">
+              <span className="font-mono tabular-nums">
                 {rawAmount.toFixed(2)} {token}
               </span>
             </div>
             {discountPct > 0 && (
-              <div className="flex justify-between text-[#0f4c81]">
-                <span>ME ID Promo ({initialPromo})</span>
-                <span className="font-mono">
+              <div className="flex items-center justify-between text-[#0f4c81]">
+                <span>ME ID promo ({initialPromo})</span>
+                <span className="font-mono tabular-nums">
                   -{(rawAmount - netAmount).toFixed(2)} {token}
                 </span>
               </div>
             )}
-            <div className="flex justify-between text-sm font-semibold text-[#0f172a] pt-1.5 border-t border-[#e6e8ec]">
-              <span>Total in Escrow</span>
+            <div className="flex items-baseline justify-between pt-2.5 border-t border-[#f1f3f6]">
+              <span className="text-sm font-semibold text-[#0f172a]">
+                Total in escrow
+              </span>
               <div className="text-right">
-                <p className="font-mono">
+                <p className="text-base font-bold font-mono text-[#0f172a] tabular-nums">
                   {netAmount.toFixed(2)} {token}
                 </p>
-                <p className="text-[11px] font-normal text-[#526071]">
+                <p className="text-xs text-[#525d6d] tabular-nums">
                   ≈ {formatFiat(netAmount, currency, fx.rates)}
                 </p>
               </div>
@@ -274,97 +303,125 @@ export default function HostedPayPage({
           </div>
 
           {errorMsg && (
-            <p className="mt-3 rounded-lg bg-[#fef2f2] border border-[#fecaca] p-2.5 text-xs text-[#991b1b]">
-              {errorMsg}
-            </p>
+            <div className="px-6 pb-2">
+              <p className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-3.5 py-2.5 text-xs text-[#991b1b]">
+                {errorMsg}
+              </p>
+            </div>
           )}
 
-          {/* Action / Receipt */}
-          {!paidTx ? (
-            <div className="mt-5 space-y-2">
-              {address ? (
+          {/* Action or Receipt */}
+          <div className="border-t border-[#f1f3f6] px-6 py-5">
+            {!paidTx ? (
+              address ? (
                 <button
                   type="button"
                   disabled={paying}
                   onClick={() => void handleLockEscrow()}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1f2937] disabled:opacity-60 cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1f2937] disabled:opacity-60 transition-colors cursor-pointer"
                 >
-                  <ShieldCheck className="h-4 w-4" />
-                  {paying
-                    ? 'Locking in TekPayEscrow…'
-                    : `Lock ${netAmount.toFixed(2)} ${token} in Escrow`}
+                  {paying ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <ShieldCheck className="h-4 w-4" />
+                  )}
+                  <span>
+                    {paying
+                      ? 'Locking in TekPayEscrow…'
+                      : `Lock ${netAmount.toFixed(2)} ${token} in Escrow`}
+                  </span>
                 </button>
               ) : (
-                <div className="grid grid-cols-1 gap-2">
+                <div className="space-y-2.5">
                   <button
                     type="button"
-                    onClick={() => void connectInjectedWallet()}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1f2937] cursor-pointer"
+                    onClick={() => {
+                      if (privyConfigured) {
+                        connectWithPrivy();
+                      } else {
+                        void connectInjectedWallet();
+                      }
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
                   >
-                    <Wallet className="h-4 w-4" />
-                    Connect Wallet to Pay
+                    <Sparkles className="h-4 w-4" />
+                    <span>Sign in to pay</span>
                   </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void connectInjectedWallet()}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-3 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
+                    >
+                      <Wallet className="h-3.5 w-3.5 text-[#525d6d]" />
+                      <span>MetaMask</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void enterGuestDemo()}
+                      className="inline-flex items-center justify-center rounded-xl border border-[#e5e9f0] bg-white px-3 py-2 text-xs font-semibold text-[#525d6d] hover:text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
+                    >
+                      Sandbox Demo
+                    </button>
+                  </div>
+                </div>
+              )
+            ) : (
+              <div className="space-y-3">
+                <div className="rounded-xl bg-[#f3f5f8] px-4 py-3 text-xs">
+                  <p className="font-semibold text-[#0f4c81]">
+                    Escrow receipt recorded
+                  </p>
+                  <p className="mt-1 font-mono text-[11px] text-[#334155] break-all">
+                    {paidTx}
+                  </p>
+                </div>
+                <div className="no-print flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => void enterGuestDemo()}
-                    className="w-full rounded-xl border border-[#e6e8ec] bg-white px-4 py-2.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f5f6f8] cursor-pointer"
+                    onClick={() => void copyHash()}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-3 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] cursor-pointer"
                   >
-                    Continue with Sandbox Demo Wallet
+                    {copied ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-700" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5 text-[#525d6d]" />
+                    )}
+                    <span>{copied ? 'Copied' : 'Copy Ref'}</span>
+                  </button>
+                  <a
+                    href={explorerTxUrl(paidTx)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-3 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb]"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5 text-[#525d6d]" />
+                    <span>Explorer</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] cursor-pointer"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    <span>PDF</span>
                   </button>
                 </div>
-              )}
-            </div>
-          ) : (
-            <div className="mt-5 space-y-3">
-              <div className="rounded-xl border border-[#d5dee9] bg-[#f1f5f9] p-3.5 text-xs">
-                <p className="font-semibold text-[#0f4c81]">
-                  Escrow Receipt Recorded
-                </p>
-                <p className="mt-1 font-mono text-[11px] text-[#334155] break-all">
-                  {paidTx}
-                </p>
               </div>
-              <div className="no-print flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={copyHash}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e6e8ec] bg-white px-3 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f5f6f8] cursor-pointer"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  {copied ? 'Copied' : 'Copy Ref'}
-                </button>
-                <a
-                  href={explorerTxUrl(paidTx)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e6e8ec] bg-white px-3 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f5f6f8]"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  ME Explorer
-                </a>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0f172a] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1e293b] cursor-pointer"
-                >
-                  <Printer className="h-3.5 w-3.5" />
-                  PDF
-                </button>
-              </div>
-            </div>
-          )}
+            )}
+          </div>
 
           {!isEmbed && (
-            <div className="no-print mt-4 pt-3 border-t border-[#f1f3f5] text-center">
+            <div className="no-print border-t border-[#f1f3f6] px-6 py-3.5 bg-[#fafbfc] text-center">
               <Link
                 href="/app"
-                className="text-xs font-medium text-[#526071] hover:text-[#0f172a]"
+                className="text-xs font-medium text-[#525d6d] hover:text-[#0f172a] transition-colors"
               >
                 ← Back to TekPay Workspace
               </Link>
             </div>
           )}
-        </div>
+        </section>
       </main>
     </div>
   );

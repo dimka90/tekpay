@@ -174,7 +174,7 @@ function WorkspaceInner() {
           {address ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2 text-[11.5px]">
-                <span className="text-[#8b95a5]">Wallet</span>
+                <span className="text-[#525d6d]">Wallet</span>
                 <button
                   type="button"
                   onClick={() => void copyAddress()}
@@ -441,7 +441,7 @@ function WorkspaceInner() {
                   },
                   {
                     title: 'Bank Bridge',
-                    sub: '299 Nigerian banks',
+                    sub: '300+ Nigerian banks',
                     icon: Building2,
                     onClick: () => setTab('bank'),
                   },
@@ -549,7 +549,7 @@ function WorkspaceInner() {
                           >
                             {item.amountLabel}
                           </p>
-                          <p className="mt-0.5 text-[11.5px] text-[#7c8798]">
+                          <p className="mt-0.5 text-[11.5px] text-[#525d6d]">
                             {item.status}
                           </p>
                         </div>

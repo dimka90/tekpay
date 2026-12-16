@@ -1,71 +1,68 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, Copy, ExternalLink, QrCode, RefreshCw } from 'lucide-react';
+import QRCode from 'qrcode';
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  QrCode,
+  RefreshCw,
+} from 'lucide-react';
 import { SiteNav } from '@/components/site-nav';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import { formatFiat } from '@/lib/fx';
 import { VERIFIED_MERCHANTS } from '@/lib/me-network';
 
+const CANONICAL_ORIGIN = 'https://tekpay.up.railway.app';
+const PRESET_AMOUNTS = ['5', '15', '25', '50'] as const;
+
 /**
- * Crisp deterministic visual QR-style matrix SVG for instant zero-dependency
- * POS preview alongside the exact shareable /pay/[orderId] checkout URL.
+ * Genuine ISO/IEC 18004 scannable QR code rendered as a crisp vector SVG
+ * directly from the live /pay/[orderId] checkout URL.
  */
-function VisualQrCode({ seed }: { seed: string }) {
-  const size = 21;
-  const cells = useMemo(() => {
-    let h = 2166136261;
-    for (let i = 0; i < seed.length; i++) {
-      h ^= seed.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    const grid: boolean[][] = [];
-    for (let r = 0; r < size; r++) {
-      const row: boolean[] = [];
-      for (let c = 0; c < size; c++) {
-        const inTopLeft = r < 7 && c < 7;
-        const inTopRight = r < 7 && c >= size - 7;
-        const inBotLeft = r >= size - 7 && c < 7;
-        if (inTopLeft || inTopRight || inBotLeft) {
-          const lr = inBotLeft ? r - (size - 7) : r;
-          const lc = inTopRight ? c - (size - 7) : c;
-          const border = lr === 0 || lr === 6 || lc === 0 || lc === 6;
-          const core = lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4;
-          row.push(border || core);
-        } else {
-          h ^= r * 31 + c * 17;
-          h = Math.imul(h, 16777619);
-          row.push((h & 1) === 1);
+function ScannableQrCode({ value }: { value: string }) {
+  const matrix = useMemo(() => {
+    const qr = QRCode.create(value, { errorCorrectionLevel: 'M' });
+    const size = qr.modules.size;
+    const cells: Array<{ x: number; y: number }> = [];
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        if (qr.modules.get(y, x)) {
+          cells.push({ x, y });
         }
       }
-      grid.push(row);
     }
-    return grid;
-  }, [seed]);
+    return { size, cells };
+  }, [value]);
+
+  const quietZone = 2;
+  const viewSize = matrix.size + quietZone * 2;
 
   return (
-    <svg
-      viewBox={`0 0 ${size} ${size}`}
-      className="h-48 w-48 rounded-xl border border-[#e6e8ec] bg-white p-3"
-      role="img"
-      aria-label="TekPay Merchant Checkout QR Code"
-    >
-      {cells.map((row, r) =>
-        row.map((on, c) =>
-          on ? (
-            <rect
-              key={`${r}-${c}`}
-              x={c}
-              y={r}
-              width={1}
-              height={1}
-              fill="#0f172a"
-            />
-          ) : null
-        )
-      )}
-    </svg>
+    <div className="rounded-2xl border border-[#e8ecf2] bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+      <svg
+        viewBox={`0 0 ${viewSize} ${viewSize}`}
+        className="h-52 w-52 block"
+        shapeRendering="crispEdges"
+        role="img"
+        aria-label={`Scannable TekPay checkout QR code for ${value}`}
+      >
+        <rect width={viewSize} height={viewSize} fill="#ffffff" />
+        {matrix.cells.map((cell) => (
+          <rect
+            key={`${cell.x}-${cell.y}`}
+            x={cell.x + quietZone}
+            y={cell.y + quietZone}
+            width={1}
+            height={1}
+            fill="#0d1117"
+          />
+        ))}
+      </svg>
+    </div>
   );
 }
 
@@ -73,11 +70,19 @@ export default function MerchantTillPage() {
   const { currency, fx } = useTekPayWallet();
   const merchant = VERIFIED_MERCHANTS[0];
 
+  const [origin, setOrigin] = useState(CANONICAL_ORIGIN);
   const [item, setItem] = useState('In-Store Counter Purchase');
   const [amountInput, setAmountInput] = useState('25');
   const [token, setToken] = useState<'tUSDT' | 'MEC'>('tUSDT');
+  const [includePromo, setIncludePromo] = useState(true);
   const [orderSeq, setOrderSeq] = useState(101);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.origin) {
+      setOrigin(window.location.origin);
+    }
+  }, []);
 
   const numericAmount = Math.max(0.5, Number(amountInput) || 0);
   const orderId = `TILL-${orderSeq}`;
@@ -86,141 +91,237 @@ export default function MerchantTillPage() {
     merchant.wallet
   )}&meid=${encodeURIComponent(merchant.meId)}&amount=${encodeURIComponent(
     numericAmount.toFixed(2)
-  )}&token=${token}&item=${encodeURIComponent(item)}&promo=HARBOR-WELCOME-15`;
+  )}&token=${token}&item=${encodeURIComponent(item)}${
+    includePromo ? '&promo=HARBOR-WELCOME-15' : ''
+  }`;
 
-  function copyShareLink() {
-    const full =
-      typeof window !== 'undefined'
-        ? `${window.location.origin}${payPath}`
-        : payPath;
-    void navigator.clipboard.writeText(full);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+  const fullPayUrl = `${origin}${payPath}`;
+
+  async function copyShareLink() {
+    try {
+      await navigator.clipboard.writeText(fullPayUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
   }
 
   return (
-    <div className="min-h-screen bg-[#f7f9fc] flex flex-col">
+    <div className="min-h-screen bg-[#f8f9fb] flex flex-col">
       <SiteNav />
 
-      <main className="mx-auto w-full max-w-4xl px-4 sm:px-6 py-8 sm:py-12 flex-1">
-        <div className="mb-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#0f4c81]">
-            Merchant Point-of-Sale · QR Till
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#0f172a]">
-            Generate instant ME ID–verified QR checkouts
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-4xl px-4 sm:px-6 py-8 sm:py-12 flex-1"
+      >
+        <div className="mb-7">
+          <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#0f172a]">
+            Merchant QR Till
           </h1>
-          <p className="mt-1 text-sm text-[#526071]">
-            Accept MEC or tUSDT at the counter with live fiat equivalents and verifiable escrow links.
+          <p className="mt-1.5 text-sm text-[#525d6d] max-w-xl">
+            Generate a scannable ME ID–verified checkout QR code for counter payments in MEC or tUSDT with live local currency conversion.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-          {/* Controls */}
-          <div className="md:col-span-7 rounded-2xl border border-[#e6e8ec] bg-white p-5 sm:p-6 space-y-4">
-            <div>
-              <label className="text-xs font-medium text-[#526071]">
-                Item or invoice note
-              </label>
-              <input
-                type="text"
-                value={item}
-                onChange={(e) => setItem(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-sm text-[#0f172a] focus:outline-none focus:border-[#0d1117]"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
+          {/* Counter Controls */}
+          <section className="md:col-span-7 rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col justify-between overflow-hidden">
+            <div className="p-5 sm:p-6 space-y-5">
               <div>
-                <label className="text-xs font-medium text-[#526071]">
-                  Amount ({token})
+                <label
+                  htmlFor="till-item-input"
+                  className="block text-xs font-semibold text-[#525d6d]"
+                >
+                  Item or invoice note
                 </label>
                 <input
-                  type="number"
-                  min="0.5"
-                  step="0.5"
-                  value={amountInput}
-                  onChange={(e) => setAmountInput(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-sm font-mono text-[#0f172a] focus:outline-none focus:border-[#0d1117]"
+                  id="till-item-input"
+                  type="text"
+                  value={item}
+                  onChange={(e) => setItem(e.target.value)}
+                  placeholder="e.g. Coffee & Pastry Counter Order"
+                  className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm text-[#0f172a] placeholder:text-[#64748b] focus:bg-white focus:outline-none focus:border-[#0d1117] transition-colors"
                 />
               </div>
-              <div>
-                <label className="text-xs font-medium text-[#526071]">
-                  Settlement Asset
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="till-amount-input"
+                    className="block text-xs font-semibold text-[#525d6d]"
+                  >
+                    Amount ({token})
+                  </label>
+                  <input
+                    id="till-amount-input"
+                    type="number"
+                    min="0.5"
+                    step="0.5"
+                    value={amountInput}
+                    onChange={(e) => setAmountInput(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117] transition-colors"
+                  />
+                  <div className="mt-2 flex items-center gap-1.5">
+                    {PRESET_AMOUNTS.map((preset) => {
+                      const active = amountInput === preset;
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setAmountInput(preset)}
+                          className={`rounded-lg px-2.5 py-1 text-xs font-semibold font-mono tabular-nums transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#0d1117] text-white'
+                              : 'bg-[#f3f5f8] text-[#525d6d] hover:text-[#0f172a]'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-xs font-semibold text-[#525d6d]">
+                    Settlement asset
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Settlement asset"
+                    className="mt-1.5 grid grid-cols-2 rounded-xl bg-[#f3f5f8] p-1"
+                  >
+                    {(['tUSDT', 'MEC'] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={token === t}
+                        onClick={() => setToken(t)}
+                        className={`rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                          token === t
+                            ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                            : 'text-[#525d6d] hover:text-[#0f172a]'
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-xs text-[#525d6d]">
+                    Settled via <code className="font-mono text-[11px]">TekPayEscrow</code>
+                  </p>
+                </div>
+              </div>
+
+              {/* Counter Promo & Settlement Rules */}
+              <div className="pt-4 border-t border-[#f1f3f6] space-y-3 text-xs">
+                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                  <div>
+                    <p className="font-semibold text-[#0f172a]">
+                      Allow 1-per-ME-ID welcome discount (-15%)
+                    </p>
+                    <p className="text-[#525d6d] mt-0.5">
+                      Code <code className="font-mono text-[#0f172a]">HARBOR-WELCOME-15</code> · Sybil-proof on ME Hub
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={includePromo}
+                    onChange={(e) => setIncludePromo(e.target.checked)}
+                    className="h-4 w-4 accent-[#0d1117] cursor-pointer shrink-0"
+                  />
                 </label>
-                <div className="mt-1.5 grid grid-cols-2 gap-2">
-                  {(['tUSDT', 'MEC'] as const).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setToken(t)}
-                      className={`rounded-xl border py-2.5 text-xs font-semibold cursor-pointer ${
-                        token === t
-                          ? 'border-[#0d1117] bg-[#f1f5f9] text-[#0f4c81]'
-                          : 'border-[#e6e8ec] bg-white text-[#526071]'
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  ))}
+
+                <div className="pt-3 border-t border-[#f1f3f6] grid grid-cols-2 gap-3">
+                  <div>
+                    <p className="text-[#525d6d]">Verified merchant wallet</p>
+                    <p className="mt-0.5 font-mono font-semibold text-[#0f172a]">
+                      {merchant.wallet.slice(0, 6)}…{merchant.wallet.slice(-4)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[#525d6d]">Escrow protection</p>
+                    <p className="mt-0.5 font-semibold text-[#0f172a]">
+                      60-min auto-refund
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] p-3.5 flex items-center justify-between text-xs">
-              <span className="text-[#526071]">Customer sees ({currency})</span>
-              <span className="text-base font-semibold text-[#0f172a]">
-                {formatFiat(numericAmount, currency, fx.rates)}
-              </span>
+            {/* Quiet Hairline Summary Footer */}
+            <div className="border-t border-[#f1f3f6] px-5 sm:px-6 py-4 bg-[#fafbfc] flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs text-[#525d6d]">
+                  Customer sees ({currency})
+                </p>
+                <p className="mt-0.5 text-lg font-bold text-[#0f172a] tabular-nums">
+                  {formatFiat(numericAmount, currency, fx.rates)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOrderSeq((n) => n + 1)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f3f5f8] transition-colors cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5 text-[#525d6d]" />
+                <span>New Order ({orderId})</span>
+              </button>
+            </div>
+          </section>
+
+          {/* Live Scannable QR Sheet */}
+          <section className="md:col-span-5 rounded-2xl border border-[#e8ecf2] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col items-center justify-between text-center">
+            <div className="w-full flex flex-col items-center">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f4c81]">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span>{merchant.name}</span>
+              </div>
+              <p className="mt-0.5 font-mono text-[11px] text-[#525d6d]">
+                ME ID #{merchant.meId}
+              </p>
+
+              <div className="mt-4">
+                <ScannableQrCode value={fullPayUrl} />
+              </div>
+
+              <p className="mt-4 text-xl font-bold text-[#0f172a] font-mono tabular-nums">
+                {numericAmount.toFixed(2)} {token}
+              </p>
+              <p className="mt-0.5 text-xs text-[#525d6d] tabular-nums">
+                ≈ {formatFiat(numericAmount, currency, fx.rates)} · {orderId}
+              </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setOrderSeq((n) => n + 1)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#e6e8ec] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f5f6f8] cursor-pointer"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              New Order ID ({orderId})
-            </button>
-          </div>
-
-          {/* QR Card */}
-          <div className="md:col-span-5 rounded-2xl border border-[#e6e8ec] bg-white p-5 sm:p-6 flex flex-col items-center text-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f1f5f9] border border-[#d5dee9] px-2.5 py-0.5 text-[11px] font-semibold text-[#0f4c81]">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              {merchant.name}
-            </span>
-
-            <div className="mt-4">
-              <VisualQrCode seed={payPath} />
-            </div>
-
-            <p className="mt-3 text-lg font-semibold text-[#0f172a] font-mono">
-              {numericAmount.toFixed(2)} {token}
-            </p>
-            <p className="text-xs text-[#526071]">
-              ≈ {formatFiat(numericAmount, currency, fx.rates)} · {orderId}
-            </p>
-
-            <div className="mt-4 w-full flex flex-col gap-2">
+            <div className="mt-5 w-full flex flex-col gap-2">
               <Link
                 href={payPath}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937]"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors"
               >
                 <QrCode className="h-3.5 w-3.5" />
-                Open Customer Checkout
+                <span>Open Customer Checkout</span>
                 <ExternalLink className="h-3.5 w-3.5" />
               </Link>
               <button
                 type="button"
-                onClick={copyShareLink}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e6e8ec] bg-white px-4 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f5f6f8] cursor-pointer"
+                onClick={() => void copyShareLink()}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-4 py-2.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
               >
-                <Copy className="h-3.5 w-3.5" />
-                {copied ? 'Payment Link Copied' : 'Copy Shareable Link'}
+                {copied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-700" />
+                    <span>Payment Link Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5 text-[#525d6d]" />
+                    <span>Copy Shareable Link</span>
+                  </>
+                )}
               </button>
             </div>
-          </div>
+          </section>
         </div>
       </main>
     </div>

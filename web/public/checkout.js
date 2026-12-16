@@ -3,16 +3,16 @@
  * Drop-in 2-line integration for any storefront accepting MEC & tUSDT on ME Network (chainId: 400).
  *
  * Usage:
- *   <script src="https://YOUR_TEKPAY_DOMAIN/checkout.js" async></script>
+ *   <script src="https://tekpay.up.railway.app/checkout.js" async></script>
  *   <button
  *     data-tekpay-checkout
  *     data-merchant="0x464Ea006F1D76a737Da56B576143aaEC97440089"
- *     data-merchant-meid="MEID:TEKFIR:MERCHANT:001"
+ *     data-merchant-meid="2612149475788"
  *     data-amount="25.00"
  *     data-currency="USD"
  *     data-token="tUSDT"
  *     data-promo="HARBOR-WELCOME-15"
- *     data-item="Kola Roast Coffee Bundle"
+ *     data-item="Jos Highland Coffee Bundle"
  *   >Pay with TekPay</button>
  */
 (function () {
@@ -89,21 +89,28 @@
     closeBtn.style.cssText =
       'border:1px solid #e2e8f0;background:#fff;color:#475569;width:28px;height:28px;' +
       'border-radius:8px;cursor:pointer;font-size:13px;line-height:1;';
-    closeBtn.onclick = function () {
+    function closeModal() {
+      document.removeEventListener('keydown', onKeyDown);
       backdrop.remove();
-    };
+    }
+    function onKeyDown(ev) {
+      if (ev.key === 'Escape') closeModal();
+    }
+    document.addEventListener('keydown', onKeyDown);
+
+    closeBtn.onclick = closeModal;
     bar.appendChild(closeBtn);
 
     var iframe = document.createElement('iframe');
     iframe.src = checkoutUrl;
     iframe.title = 'TekPay Escrow Checkout';
-    iframe.style.cssText = 'border:0;width:100%;flex:1;background:#f7f9fc;';
+    iframe.style.cssText = 'border:0;width:100%;flex:1;background:#f8f9fb;';
 
     shell.appendChild(bar);
     shell.appendChild(iframe);
     backdrop.appendChild(shell);
     backdrop.onclick = function (ev) {
-      if (ev.target === backdrop) backdrop.remove();
+      if (ev.target === backdrop) closeModal();
     };
 
     document.body.appendChild(backdrop);

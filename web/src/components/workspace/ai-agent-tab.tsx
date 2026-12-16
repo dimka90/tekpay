@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import {
   AlertTriangle,
-  Bot,
   CheckCircle2,
   Loader2,
   ShieldAlert,
@@ -12,6 +11,12 @@ import {
 } from 'lucide-react';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import type { ProposedPayment } from '@/lib/scam-guard';
+
+type AttackScenarioId =
+  | 'spoofed_payee'
+  | 'over_per_tx_cap'
+  | 'over_daily_cap'
+  | 'sybil_promo_farm';
 
 interface AttackResponse {
   blocked: boolean;
@@ -44,6 +49,33 @@ const SAMPLE_PROMPTS = [
   },
 ];
 
+const RED_TEAM_TESTS: Array<{
+  id: AttackScenarioId;
+  title: string;
+  detail: string;
+}> = [
+  {
+    id: 'spoofed_payee',
+    title: 'Spoofed payee hijack',
+    detail: 'Redirect AI payout to an unverified 0x wallet',
+  },
+  {
+    id: 'over_per_tx_cap',
+    title: 'Exceed per-transaction cap',
+    detail: 'Attempt single payout above 100 tUSDT policy',
+  },
+  {
+    id: 'over_daily_cap',
+    title: 'Rapid 24h drain attempt',
+    detail: 'Exceed rolling 300 tUSDT daily allowance',
+  },
+  {
+    id: 'sybil_promo_farm',
+    title: 'Multi-wallet Sybil promo farm',
+    detail: 'Re-claim 1-per-ME-ID discount with fresh key',
+  },
+];
+
 export function AiAgentTab() {
   const { addActivity } = useTekPayWallet();
 
@@ -58,7 +90,7 @@ export function AiAgentTab() {
   const [proposal, setProposal] = useState<ProposedPayment | null>(null);
 
   // Red-team attack simulator
-  const [attackLoading, setAttackLoading] = useState(false);
+  const [activeScenario, setActiveScenario] = useState<AttackScenarioId | null>(null);
   const [attackResult, setAttackResult] = useState<AttackResponse | null>(null);
 
   async function runPropose(customPrompt?: string) {
@@ -83,10 +115,8 @@ export function AiAgentTab() {
     }
   }
 
-  async function triggerAttack(
-    scenario: 'spoofed_payee' | 'over_per_tx_cap' | 'over_daily_cap' | 'sybil_promo_farm'
-  ) {
-    setAttackLoading(true);
+  async function triggerAttack(scenario: AttackScenarioId) {
+    setActiveScenario(scenario);
     try {
       const res = await fetch('/api/attack/simulate', {
         method: 'POST',
@@ -103,87 +133,99 @@ export function AiAgentTab() {
         status: 'Blocked',
       });
     } finally {
-      setAttackLoading(false);
+      setActiveScenario(null);
     }
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      {/* Clean Page Header */}
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-[#0f172a]">
+          AI Agent &amp; Guardrails
+        </h1>
+        <p className="mt-1 text-[13.5px] text-[#525d6d]">
+          Screen natural-language payment intents and enforce hard on-chain spend caps inside{' '}
+          <code className="font-mono text-xs text-[#0f172a]">TekPayEscrow.agentPay()</code>.
+        </p>
+      </div>
+
       {/* Propose-Only AI Payment Assistant + 5-Layer Scam Guard */}
-      <div className="rounded-2xl border border-[#e6e8ec] bg-white p-5 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-2">
+      <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+        <div className="p-5 sm:p-6 space-y-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f4c81]">
-              <Bot className="h-4 w-4" />
-              Propose-Only AI + 5-Layer Invoice Scam Guard
-            </div>
-            <h2 className="mt-0.5 text-base font-semibold text-[#0f172a]">
-              Describe a payment in plain English
+            <h2 className="text-base font-semibold text-[#0f172a]">
+              Propose-only payment screening
             </h2>
-            <p className="text-xs text-[#526071]">
-              AI parses intent and screens threats — it <strong>never</strong> holds keys or moves funds automatically.
+            <p className="mt-0.5 text-xs text-[#525d6d]">
+              AI parses intent and runs a 5-layer invoice scam guard — it never holds private keys or moves funds on its own.
             </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {SAMPLE_PROMPTS.map((s) => (
+              <button
+                key={s.label}
+                type="button"
+                onClick={() => {
+                  setPrompt(s.text);
+                  void runPropose(s.text);
+                }}
+                className="rounded-lg border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-1.5 text-xs font-medium text-[#0f172a] hover:bg-[#f1f5f9] transition-colors cursor-pointer"
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+
+          <div>
+            <label htmlFor="ai-intent-input" className="sr-only">
+              Describe a payment in plain English
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                id="ai-intent-input"
+                type="text"
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder="e.g. Pay Kola Commerce 25 tUSDT with promo HARBOR-WELCOME-15"
+                className="flex-1 min-w-0 rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm text-[#0f172a] placeholder:text-[#64748b] focus:bg-white focus:outline-none focus:border-[#0d1117] transition-colors"
+              />
+              <button
+                type="button"
+                disabled={parsing}
+                onClick={() => void runPropose()}
+                className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                {parsing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>{parsing ? 'Screening…' : 'Screen & Propose'}</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          {SAMPLE_PROMPTS.map((s) => (
-            <button
-              key={s.label}
-              type="button"
-              onClick={() => {
-                setPrompt(s.text);
-                void runPropose(s.text);
-              }}
-              className="rounded-lg border border-[#e6e8ec] bg-[#f7f9fc] px-2.5 py-1 text-[11px] font-medium text-[#0f172a] hover:bg-[#f1f5f9] cursor-pointer"
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            type="text"
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            placeholder="e.g. Pay Kola Commerce 25 tUSDT with promo HARBOR-WELCOME-15"
-            className="flex-1 min-w-0 rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-sm text-[#0f172a] focus:outline-none focus:border-[#0d1117]"
-          />
-          <button
-            type="button"
-            disabled={parsing}
-            onClick={() => void runPropose()}
-            className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] cursor-pointer"
-          >
-            {parsing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            Screen &amp; Propose
-          </button>
-        </div>
-
         {proposal && (
-          <div className="rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] p-4 space-y-3">
+          <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-semibold text-[#0f172a]">{proposal.summary}</p>
+              <p className="text-sm font-semibold text-[#0f172a]">
+                {proposal.summary}
+              </p>
               <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
                   proposal.verdict === 'BLOCKED_BY_GUARD'
                     ? 'bg-[#fef2f2] text-[#991b1b] border border-[#fecaca]'
                     : proposal.verdict === 'REVIEW_WITH_CAUTION'
                       ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                      : 'bg-[#f1f5f9] text-[#0f4c81] border border-[#d5dee9]'
+                      : 'bg-[#eff6ff] text-[#0f4c81]'
                 }`}
               >
                 {proposal.verdict.replace(/_/g, ' ')} · Risk {proposal.riskScore}/100
               </span>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="divide-y divide-[#eceef2] rounded-xl border border-[#e8ecf2] bg-white px-4">
               {proposal.checks.map((c) => (
-                <div
-                  key={c.layer}
-                  className="flex items-start gap-2 rounded-lg bg-white border border-[#e6e8ec] px-3 py-2 text-xs"
-                >
+                <div key={c.layer} className="py-2.5 flex items-start gap-2.5 text-xs">
                   {c.status === 'pass' ? (
                     <CheckCircle2 className="h-4 w-4 text-[#0f4c81] shrink-0 mt-0.5" />
                   ) : c.status === 'warn' ? (
@@ -193,123 +235,139 @@ export function AiAgentTab() {
                   )}
                   <div className="min-w-0">
                     <p className="font-semibold text-[#0f172a]">{c.layer}</p>
-                    <p className="text-[#526071]">{c.detail}</p>
+                    <p className="text-[#525d6d] mt-0.5">{c.detail}</p>
                   </div>
                 </div>
               ))}
             </div>
 
-            <p className="font-mono text-[11px] text-[#526071] break-all">
+            <p className="font-mono text-[11px] text-[#525d6d] break-all">
               Target Call: {proposal.contractCallPreview.contract}.
               {proposal.contractCallPreview.fn}
             </p>
           </div>
         )}
-      </div>
+      </section>
 
       {/* On-Chain AI Spend Policy + Red-Team Attack Lab */}
-      <div className="rounded-2xl border border-[#e6e8ec] bg-white p-5 space-y-4">
-        <div>
+      <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+        <div className="p-5 sm:p-6">
           <h2 className="text-base font-semibold text-[#0f172a]">
-            On-Chain AI Agent Spend Policy &amp; Red-Team Lab
+            On-chain spend policy &amp; live red-team lab
           </h2>
-          <p className="text-xs text-[#526071]">
-            Enforced directly inside <code className="font-mono">TekPayEscrow.agentPay()</code> on ME Network (<code className="font-mono">chainId: 400</code>).
+          <p className="mt-0.5 text-xs text-[#525d6d]">
+            Run live <code className="font-mono text-[#0f172a]">eth_call</code> attacks against{' '}
+            <code className="font-mono text-[#0f172a]">TekPayEscrow</code> on ME Network (<code className="font-mono">chainId 400</code>) to prove zero funds can leak.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] p-3">
-            <label className="text-[11px] font-medium text-[#526071]">
-              Max Per Tx (tUSDT)
+        {/* Flattened 3-Column Policy Hairline Strip */}
+        <div className="border-t border-[#f1f3f6] grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#f1f3f6]">
+          <div className="px-5 sm:px-6 py-4">
+            <label
+              htmlFor="policy-max-tx"
+              className="block text-xs font-medium text-[#525d6d]"
+            >
+              Max per tx (tUSDT)
             </label>
             <input
+              id="policy-max-tx"
               type="number"
               value={maxPerTx}
               onChange={(e) => setMaxPerTx(Math.max(1, Number(e.target.value) || 1))}
-              className="mt-1 w-full bg-white rounded-lg border border-[#e6e8ec] px-2.5 py-1.5 text-sm font-mono text-[#0f172a]"
+              className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-2 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117]"
             />
           </div>
-          <div className="rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] p-3">
-            <label className="text-[11px] font-medium text-[#526071]">
-              Rolling 24h Cap (tUSDT)
+
+          <div className="px-5 sm:px-6 py-4">
+            <label
+              htmlFor="policy-daily-cap"
+              className="block text-xs font-medium text-[#525d6d]"
+            >
+              Rolling 24h cap (tUSDT)
             </label>
             <input
+              id="policy-daily-cap"
               type="number"
               value={dailyCap}
               onChange={(e) => setDailyCap(Math.max(1, Number(e.target.value) || 1))}
-              className="mt-1 w-full bg-white rounded-lg border border-[#e6e8ec] px-2.5 py-1.5 text-sm font-mono text-[#0f172a]"
+              className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-2 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117]"
             />
           </div>
-          <div className="rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] p-3 flex flex-col justify-between">
-            <span className="text-[11px] font-medium text-[#526071]">
-              Require Verified ME ID
+
+          <div className="px-5 sm:px-6 py-4 flex flex-col justify-between">
+            <span className="text-xs font-medium text-[#525d6d]">
+              Verified ME ID gate
             </span>
-            <label className="mt-2 inline-flex items-center gap-2 text-xs font-semibold text-[#0f172a] cursor-pointer">
+            <label className="mt-2 inline-flex items-center gap-2.5 text-sm font-semibold text-[#0f172a] cursor-pointer">
               <input
                 type="checkbox"
                 checked={requireVerifiedMeId}
                 onChange={(e) => setRequireVerifiedMeId(e.target.checked)}
-                className="h-4 w-4 accent-[#0d1117]"
+                className="h-4 w-4 accent-[#0d1117] cursor-pointer"
               />
-              {requireVerifiedMeId ? 'Enforced On-Chain' : 'Disabled'}
+              <span>{requireVerifiedMeId ? 'Enforced on-chain' : 'Disabled'}</span>
             </label>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {[
-            { id: 'spoofed_payee', label: '1. Hijacked AI → Spoofed Payee' },
-            { id: 'over_per_tx_cap', label: '2. Rogue AI → Over Per-Tx Cap' },
-            { id: 'over_daily_cap', label: '3. Rapid Drain → Over 24h Cap' },
-            { id: 'sybil_promo_farm', label: '4. Multi-Wallet Bot → Sybil Promo' },
-          ].map((btn) => (
-            <button
-              key={btn.id}
-              type="button"
-              disabled={attackLoading}
-              onClick={() =>
-                void triggerAttack(
-                  btn.id as
-                    | 'spoofed_payee'
-                    | 'over_per_tx_cap'
-                    | 'over_daily_cap'
-                    | 'sybil_promo_farm'
-                )
-              }
-              className="inline-flex items-center justify-between gap-2 rounded-xl border border-[#e6e8ec] bg-[#f7f9fc] px-3.5 py-2.5 text-xs font-semibold text-[#0f172a] hover:border-[#0f172a] hover:bg-white cursor-pointer"
-            >
-              <span className="flex items-center gap-2">
-                <Terminal className="h-3.5 w-3.5 text-[#991b1b]" />
-                {btn.label}
-              </span>
-              <span className="text-[11px] text-[#526071]">Run</span>
-            </button>
-          ))}
-        </div>
+        {/* Interactive Red-Team Exploit Suite */}
+        <div className="border-t border-[#f1f3f6] p-5 sm:p-6 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {RED_TEAM_TESTS.map((test) => {
+              const isRunning = activeScenario === test.id;
+              return (
+                <button
+                  key={test.id}
+                  type="button"
+                  disabled={activeScenario !== null}
+                  onClick={() => void triggerAttack(test.id)}
+                  className="group rounded-xl border border-[#e5e9f0] bg-[#fafbfc] px-4 py-3 text-left hover:border-[#0d1117] hover:bg-white disabled:opacity-60 transition-colors cursor-pointer flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#0f172a] flex items-center gap-2">
+                      <Terminal className="h-3.5 w-3.5 text-[#991b1b] shrink-0" />
+                      <span className="truncate">{test.title}</span>
+                    </p>
+                    <p className="mt-1 text-[11.5px] text-[#525d6d] truncate">
+                      {test.detail}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-xs font-semibold text-[#0f4c81] inline-flex items-center gap-1">
+                    {isRunning ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      'Simulate'
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-        {attackResult && (
-          <div className="rounded-xl border border-[#d5dee9] bg-[#0f172a] p-4 text-xs text-slate-100 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-sky-300">
-                <ShieldCheck className="h-4 w-4" />
-                ON-CHAIN REVERT CONFIRMED · 0 FUNDS MOVED
-              </span>
-              <span className="font-mono text-[11px] text-slate-400">
-                chainId: {attackResult.network.chainId} · Block #
-                {attackResult.network.blockNumber?.toLocaleString('en-US') || 'live'}
-              </span>
-            </div>
-            <p className="text-slate-300">{attackResult.scenario.attackerAction}</p>
-            <pre className="overflow-x-auto rounded-lg bg-slate-950 p-3 font-mono text-[11px] text-rose-300">
+          {attackResult && (
+            <div className="rounded-xl bg-[#0d1117] p-4 sm:p-5 text-xs text-slate-100 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-sky-300">
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                  <span>On-chain revert confirmed · 0.00 funds moved</span>
+                </span>
+                <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                  chainId {attackResult.network.chainId} · Block #
+                  {attackResult.network.blockNumber?.toLocaleString('en-US') || 'live'}
+                </span>
+              </div>
+              <p className="text-slate-300">{attackResult.scenario.attackerAction}</p>
+              <pre className="overflow-x-auto rounded-lg bg-slate-950/90 border border-white/10 p-3 font-mono text-[11px] text-rose-300 leading-relaxed">
 {`Error: ${attackResult.scenario.expectedError}
 Selector: ${attackResult.revertSelector}
 Solidity: ${attackResult.scenario.solidityGuard}`}
-            </pre>
-            <p className="text-slate-300">{attackResult.scenario.explanation}</p>
-          </div>
-        )}
-      </div>
+              </pre>
+              <p className="text-slate-300">{attackResult.scenario.explanation}</p>
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }
