@@ -1,18 +1,17 @@
 import type { Metadata, Viewport } from 'next';
-import { Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
+import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import { TekPayWalletProvider } from '@/components/wallet-provider';
 
-const jakarta = Plus_Jakarta_Sans({
+const geistSans = Geist({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-jakarta',
+  variable: '--font-geist-sans',
   display: 'swap',
 });
 
-const mono = JetBrains_Mono({
+const geistMono = Geist_Mono({
   subsets: ['latin'],
-  variable: '--font-mono',
+  variable: '--font-geist-mono',
   display: 'swap',
 });
 
@@ -23,7 +22,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'TekPay. — Crypto & Bank Payments, Verified by ME ID',
     description:
-      'Pay verified merchants in MEC or stablecoins, drop a 2-line checkout onto any storefront, settle to 299 Nigerian banks, and enforce on-chain AI spend caps on Meta Earth.',
+      'Pay verified merchants in MEC or stablecoins, drop a 2-line checkout onto any storefront, settle to 300+ Nigerian banks, and enforce on-chain AI spend caps on Meta Earth.',
     type: 'website',
     siteName: 'TekPay',
   },
@@ -31,7 +30,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'TekPay. — Crypto & Bank Payments, Verified by ME ID',
     description:
-      'ME ID-verified payments, 299-bank Nigerian NUBAN bridge, 2-line checkout SDK & on-chain AI spend caps on Meta Earth Testnet.',
+      'ME ID-verified payments, 300+ Nigerian bank NUBAN bridge, 2-line checkout SDK & on-chain AI spend caps on Meta Earth Testnet.',
   },
 };
 
@@ -47,11 +46,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${jakarta.variable} ${mono.variable}`}>
-      <body
-        style={{ fontFamily: 'var(--font-jakarta), system-ui, sans-serif' }}
-        className="bg-white text-[#0d1117] antialiased min-h-screen"
-      >
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
+      <body className="font-sans bg-white text-[#0d1117] antialiased min-h-screen">
         <TekPayWalletProvider>{children}</TekPayWalletProvider>
       </body>
     </html>

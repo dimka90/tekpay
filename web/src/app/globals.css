@@ -1,11 +1,16 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 :root {
   --bg: #ffffff;
   --surface: #ffffff;
   --border: #eaedf2;
   --ink: #0d1117;
-  --muted: #59636e;
+  --muted: #525d6d;
   --accent: #0f4c81;
 }
 
@@ -23,9 +28,24 @@ body {
   padding: 0;
   background-color: var(--bg);
   color: var(--ink);
+  caret-color: var(--ink);
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+a {
+  text-underline-offset: 0.18em;
 }
 
 .tnum {

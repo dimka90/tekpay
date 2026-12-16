@@ -21,7 +21,7 @@ export default function HomePage() {
                   Built for Meta Earth · ME ID Verified
                 </p>
 
-                <h1 className="mt-5 text-[46px] sm:text-[58px] lg:text-[62px] font-extrabold tracking-[-0.038em] text-[#0d1117] leading-[1.03]">
+                <h1 className="mt-5 text-[46px] sm:text-[58px] lg:text-[62px] font-bold tracking-[-0.036em] text-[#0d1117] leading-[1.04]">
                   Crypto &amp; bank
                   <br />
                   payments, verified
