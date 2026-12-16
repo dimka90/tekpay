@@ -12,9 +12,12 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { SiteNav } from '@/components/site-nav';
+import { WorkspaceShell } from '@/components/workspace-shell';
 import { useTekPayWallet } from '@/components/wallet-provider';
-import { formatFiat } from '@/lib/fx';
+import { formatFiat, type DisplayCurrency } from '@/lib/fx';
 import { VERIFIED_MERCHANTS } from '@/lib/me-network';
+
+const CURRENCIES: DisplayCurrency[] = ['USD', 'EUR', 'NGN'];
 
 const CANONICAL_ORIGIN = 'https://tekpay.up.railway.app';
 const PRESET_AMOUNTS = ['5', '15', '25', '50'] as const;
@@ -67,7 +70,7 @@ function ScannableQrCode({ value }: { value: string }) {
 }
 
 export default function MerchantTillPage() {
-  const { currency, fx } = useTekPayWallet();
+  const { address, currency, setCurrency, fx } = useTekPayWallet();
   const merchant = VERIFIED_MERCHANTS[0];
 
   const [origin, setOrigin] = useState(CANONICAL_ORIGIN);
@@ -107,15 +110,10 @@ export default function MerchantTillPage() {
     }
   }
 
-  return (
-    <div className="min-h-screen bg-[#f8f9fb] flex flex-col">
-      <SiteNav />
-
-      <main
-        id="main-content"
-        className="mx-auto w-full max-w-4xl px-4 sm:px-6 py-8 sm:py-12 flex-1"
-      >
-        <div className="mb-7">
+  const content = (
+    <>
+      <div className="mb-7 flex flex-wrap items-end justify-between gap-3">
+        <div>
           <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#0f172a]">
             QR Till
           </h1>
@@ -123,6 +121,31 @@ export default function MerchantTillPage() {
             Accept ME ID–verified counter payments with a live scannable QR code.
           </p>
         </div>
+
+        {address && (
+          <div
+            className="hidden sm:flex items-center rounded-lg bg-[#f3f5f8] p-0.5"
+            role="group"
+            aria-label="Display currency"
+          >
+            {CURRENCIES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={currency === c}
+                onClick={() => setCurrency(c)}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  currency === c
+                    ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                    : 'text-[#64748b] hover:text-[#0f172a]'
+                }`}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
           {/* Counter Controls */}
@@ -323,6 +346,25 @@ export default function MerchantTillPage() {
             </div>
           </section>
         </div>
+    </>
+  );
+
+  if (address) {
+    return (
+      <WorkspaceShell activeNav="till" maxWidthClass="max-w-4xl">
+        {content}
+      </WorkspaceShell>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#f8f9fb] flex flex-col">
+      <SiteNav />
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-4xl px-4 sm:px-6 py-8 sm:py-12 flex-1"
+      >
+        {content}
       </main>
     </div>
   );

@@ -4,9 +4,12 @@ import { useMemo, useRef, useState } from 'react';
 import Script from 'next/script';
 import { ArrowDown, ArrowRight, Check, Copy, Minus, Plus } from 'lucide-react';
 import { SiteNav } from '@/components/site-nav';
+import { WorkspaceShell } from '@/components/workspace-shell';
 import { useTekPayWallet } from '@/components/wallet-provider';
-import { formatFiat } from '@/lib/fx';
+import { formatFiat, type DisplayCurrency } from '@/lib/fx';
 import { VERIFIED_MERCHANTS } from '@/lib/me-network';
+
+const CURRENCIES: DisplayCurrency[] = ['USD', 'EUR', 'NGN'];
 
 type Category = 'All products' | 'Tech' | 'Bags' | 'Coffee';
 
@@ -79,7 +82,7 @@ if (verified) {
 };
 
 export default function DemoShopPage() {
-  const { currency, fx } = useTekPayWallet();
+  const { address, currency, setCurrency, fx } = useTekPayWallet();
   const merchant = VERIFIED_MERCHANTS[0];
 
   const [activeCategory, setActiveCategory] = useState<Category>('All products');
@@ -152,18 +155,35 @@ export default function DemoShopPage() {
     }
   }
 
-  return (
-    <div className="min-h-screen bg-[#f8f9fb] flex flex-col">
-      <Script src="/checkout.js" strategy="afterInteractive" />
-      <SiteNav />
-
-      <main
-        id="main-content"
-        className="mx-auto w-full max-w-[1140px] px-4 sm:px-6 py-8 sm:py-12 flex-1"
-      >
-        {/* Minimal Quiet Intro Row */}
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 text-sm text-[#525d6d]">
-          <p>Build a basket and try the ME ID checkout your customers would use.</p>
+  const content = (
+    <>
+      {/* Minimal Quiet Intro Row */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 text-sm text-[#525d6d]">
+        <p>Build a basket and try the ME ID checkout your customers would use.</p>
+        <div className="flex items-center gap-3">
+          {address && (
+            <div
+              className="hidden sm:flex items-center rounded-lg bg-[#f3f5f8] p-0.5"
+              role="group"
+              aria-label="Display currency"
+            >
+              {CURRENCIES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={currency === c}
+                  onClick={() => setCurrency(c)}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    currency === c
+                      ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                      : 'text-[#64748b] hover:text-[#0f172a]'
+                  }`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          )}
           <a
             href="#add-checkout"
             className="inline-flex items-center gap-1.5 font-semibold text-[#0d1117] hover:text-[#0f4c81] transition-colors"
@@ -172,6 +192,7 @@ export default function DemoShopPage() {
             <ArrowDown className="h-3.5 w-3.5" />
           </a>
         </div>
+      </div>
 
         {/* Unified Editorial Storefront Card (Real Studio Photography + Live Basket) */}
         <section className="rounded-3xl border border-[#e6e9ef] bg-white shadow-[0_2px_12px_rgba(15,23,42,0.03)] overflow-hidden">
@@ -444,7 +465,27 @@ export default function DemoShopPage() {
             </div>
           </div>
         </section>
-      </main>
-    </div>
+    </>
+  );
+
+  return (
+    <>
+      <Script src="/checkout.js" strategy="afterInteractive" />
+      {address ? (
+        <WorkspaceShell activeNav="demo-shop" maxWidthClass="max-w-[1060px]">
+          {content}
+        </WorkspaceShell>
+      ) : (
+        <div className="min-h-screen bg-[#f8f9fb] flex flex-col">
+          <SiteNav />
+          <main
+            id="main-content"
+            className="mx-auto w-full max-w-[1140px] px-4 sm:px-6 py-8 sm:py-12 flex-1"
+          >
+            {content}
+          </main>
+        </div>
+      )}
+    </>
   );
 }
