@@ -39,7 +39,7 @@ const STEPS = [
   {
     num: '03',
     title: 'Settled on Meta Earth',
-    body: 'Instant Naira payout or on-chain finality on Chain 400 with a verifiable receipt.',
+    body: 'Instant Naira payout or on-chain finality on ME Network with a verifiable receipt.',
   },
 ];
 
@@ -192,7 +192,7 @@ export function BentoShowcase() {
                 <span className="text-sky-300 tabular-nums">
                   {simResult
                     ? `Block #${simResult.network.blockNumber?.toLocaleString('en-US')}`
-                    : 'Chain 400 Ready'}
+                    : 'ME Network Ready'}
                 </span>
               </div>
 

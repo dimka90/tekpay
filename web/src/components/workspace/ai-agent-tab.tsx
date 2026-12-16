@@ -629,7 +629,7 @@ export function AiAgentTab({
         appendAssistant({
           id: `a_${Date.now().toString(36)}`,
           role: 'assistant',
-          text: `Send ${initialAsset === 'MEC' ? 'MEC' : 'tUSDT (USDC)'} on ME Network Testnet (Chain 400) to your deposit address below, or claim 1,000 test tUSDT from the faucet.`,
+          text: `Send ${initialAsset === 'MEC' ? 'MEC' : 'tUSDT (USDC)'} on ME Network Testnet to your deposit address below, or claim 1,000 test tUSDT from the faucet.`,
           card: {
             type: 'crypto_deposit',
             initialAsset,
@@ -708,7 +708,7 @@ export function AiAgentTab({
           id: `a_${Date.now().toString(36)}`,
           role: 'assistant',
           text: session
-            ? `Your ₦${amountNgn.toLocaleString('en-US')} Paystack deposit is ready. Tap Pay below to complete it right inside TekPay and mint ~${session.tokenAmount} ${token} on Chain 400.`
+            ? `Your ₦${amountNgn.toLocaleString('en-US')} Paystack deposit is ready. Tap Pay below to complete it right inside TekPay and mint ~${session.tokenAmount} ${token} on ME Network.`
             : `I've prepared a ₦${amountNgn.toLocaleString('en-US')} Paystack deposit (~${estimatedUsdt.toFixed(2)} ${token}). Sign in below so TekPay can mint directly to your ME Network wallet.`,
           card: {
             type: 'deposit',
@@ -1176,7 +1176,7 @@ export function AiAgentTab({
 
                         <div className="pt-3 border-t border-[#f1f3f6] flex flex-wrap items-center justify-between gap-3">
                           <span className="text-xs text-[#64748b]">
-                            Writes to TekPayEscrow on Chain 400
+                            Writes to TekPayEscrow on ME Network
                           </span>
                           <button
                             type="button"
@@ -1506,7 +1506,7 @@ export function AiAgentTab({
                 {onChainSynced ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eff6ff] px-2.5 py-1 text-[11px] font-semibold text-[#0f4c81]">
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    <span>Synced on Chain 400</span>
+                    <span>Synced on ME Network</span>
                   </span>
                 ) : (
                   <span className="text-xs text-[#64748b]">

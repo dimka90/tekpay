@@ -155,7 +155,7 @@ export function InlineCryptoDepositCard({
     try {
       await refreshBalances();
       setCheckNote(
-        `Synced on Chain 400 · ${tUsdtBalance} tUSDT · ${mecBalance} MEC${
+        `Synced on ME Network · ${tUsdtBalance} tUSDT · ${mecBalance} MEC${
           Number(tUsdtBalance || 0) > prevUsdt || Number(mecBalance || 0) > prevMec
             ? ' (new deposit detected!)'
             : ''
@@ -248,7 +248,7 @@ export function InlineCryptoDepositCard({
               Deposit {asset === 'tUSDT' ? 'tUSDT (USDC)' : 'MEC'} directly
             </p>
             <p className="text-xs text-[#64748b] mt-0.5">
-              ME Network Testnet · Chain ID 400
+              ME Network Testnet
             </p>
           </div>
           <div
@@ -306,8 +306,8 @@ export function InlineCryptoDepositCard({
 
             <p className="text-[11.5px] text-[#525d6d] leading-relaxed">
               Send <span className="font-mono font-medium">{asset}</span> from
-              ME Pass, MetaMask, or any EVM wallet on Chain 400. Funds reflect
-              automatically on-chain.
+              ME Pass, MetaMask, or any wallet on ME Network Testnet. Funds
+              reflect automatically on-chain.
             </p>
           </div>
         </div>
@@ -329,7 +329,7 @@ export function InlineCryptoDepositCard({
             <RefreshCw
               className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`}
             />
-            <span>{checking ? 'Checking Chain 400…' : 'Check balance'}</span>
+            <span>{checking ? 'Checking ME Network…' : 'Check balance'}</span>
           </button>
 
           <button
@@ -344,7 +344,7 @@ export function InlineCryptoDepositCard({
               <Sparkles className="h-3.5 w-3.5 text-sky-300" />
             )}
             <span>
-              {claimingFaucet ? 'Minting on Chain 400…' : 'Claim 1,000 test tUSDT'}
+              {claimingFaucet ? 'Minting on ME Network…' : 'Claim 1,000 test tUSDT'}
             </span>
           </button>
         </div>
@@ -601,7 +601,7 @@ export function InlineBankDepositCard({
                 <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                 <span>
                   {isMinted
-                    ? `Naira received, minting your ${receipt.token} on Chain 400`
+                    ? `Naira received, minting your ${receipt.token} on ME Network`
                     : 'Naira received and verified via Paystack'}
                 </span>
               </div>
@@ -618,7 +618,7 @@ export function InlineBankDepositCard({
                           ? ` (+${receipt.gasDripAmountMec} MEC gas)`
                           : ''
                       }`
-                    : 'Awaiting server minter key on Chain 400'}
+                    : 'Awaiting server minter key on ME Network'}
                 </span>
               </div>
             </div>
@@ -701,7 +701,7 @@ export function InlineBankDepositCard({
             ) : (
               <span className="h-3.5 w-3.5 rounded-full border border-[#cbd5e1] shrink-0" />
             )}
-            <span>Minting {token} to your wallet on Chain 400…</span>
+            <span>Minting {token} to your wallet on ME Network…</span>
           </div>
         </div>
       </div>
@@ -758,7 +758,7 @@ export function InlineBankDepositCard({
         </div>
         <div className="pt-3 border-t border-[#f1f3f6] flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs text-[#64748b]">
-            Sign in so TekPay can mint {token} straight to your Chain 400 wallet.
+            Sign in so TekPay can mint {token} straight to your ME Network wallet.
           </span>
           <button
             type="button"
@@ -804,7 +804,7 @@ export function InlineBankDepositCard({
               </p>
             </div>
             <div>
-              <p className="text-[11.5px] text-[#64748b]">Minted on Chain 400</p>
+              <p className="text-[11.5px] text-[#64748b]">Minted on ME Network</p>
               <p className="mt-0.5 text-lg font-bold font-mono text-[#0f172a] tabular-nums">
                 ~{estimatedDisplay} {token}
               </p>
@@ -1264,7 +1264,7 @@ export function InlineBankCashoutCard({
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div className="flex items-baseline gap-6">
           <div>
-            <p className="text-[11.5px] text-[#64748b]">Locked on Chain 400</p>
+            <p className="text-[11.5px] text-[#64748b]">Locked on ME Network</p>
             <p className="mt-0.5 text-lg font-bold font-mono text-[#0f172a] tabular-nums">
               {tokenAmount} {token}
             </p>

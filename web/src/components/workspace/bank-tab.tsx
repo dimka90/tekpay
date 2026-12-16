@@ -865,7 +865,7 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
                 </div>
                 <div>
                   <span className="block text-xs font-semibold text-[#525d6d]">
-                    Minted on ME Network (Chain 400)
+                    Minted on ME Network
                   </span>
                   <div
                     role="group"

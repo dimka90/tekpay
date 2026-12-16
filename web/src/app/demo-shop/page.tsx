@@ -237,7 +237,7 @@ const INTEGRATION_STEPS = [
   {
     num: '03',
     title: 'Confirm and settle',
-    body: 'Funds settle on Chain 400 or cash out directly to 300+ Nigerian banks.',
+    body: 'Funds settle on ME Network or cash out directly to 300+ Nigerian banks.',
   },
 ];
 

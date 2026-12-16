@@ -37,7 +37,7 @@ const PHASES: ConstellationPhase[] = [
   {
     id: 'ngn-converting',
     converting: true,
-    walletBadge: 'ME · 400',
+    walletBadge: 'ME Network',
     walletAsset: '100 tUSDT',
     walletStatus: 'Sending as Naira…',
     walletFooter: 'ME ID #2612149475788 · KYC L2',
@@ -55,7 +55,7 @@ const PHASES: ConstellationPhase[] = [
   {
     id: 'ngn-settled',
     converting: false,
-    walletBadge: 'ME · 400',
+    walletBadge: 'ME Network',
     walletAsset: '100 tUSDT',
     walletStatus: 'Delivered as Naira.',
     walletFooter: 'ME ID #2612149475788 · KYC L2',
@@ -98,7 +98,7 @@ const PHASES: ConstellationPhase[] = [
     coinSymbol: '₦',
     invoiceCode: 'CHECKOUT #208',
     invoiceUsd: 25,
-    invoiceLabel: 'Confirmed on Chain 400',
+    invoiceLabel: 'Confirmed on ME Network',
     invoiceLinkLabel: 'View proof',
     receiverEyebrow: 'MERCHANT GETS',
     receiverTitle: 'Verified ME ID Treasury',
@@ -283,7 +283,7 @@ export function HeroConstellation() {
             <p className="text-[9.5px] text-[#64748b]">Meta Earth</p>
             <p className="font-mono text-[10.5px] font-semibold text-[#0f4c81] flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              {liveBlock ? `#${liveBlock.toLocaleString('en-US')}` : 'Chain 400'}
+              {liveBlock ? `#${liveBlock.toLocaleString('en-US')}` : 'ME Network'}
             </p>
           </div>
         </div>
@@ -452,7 +452,7 @@ export function HeroConstellation() {
             <TekPayLogo size="xs" />
             <span className="h-4 w-px bg-[#e6ecf2]" />
             <span className="font-mono text-[11px] font-medium text-[#0f4c81]">
-              {liveBlock ? `Block #${liveBlock.toLocaleString('en-US')}` : 'ME · 400'}
+              {liveBlock ? `Block #${liveBlock.toLocaleString('en-US')}` : 'ME Network'}
             </span>
           </div>
         </div>

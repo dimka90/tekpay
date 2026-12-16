@@ -93,7 +93,7 @@ export async function lockBankCashoutEscrowOnChain(params: {
     }
   }
 
-  onStatus?.('Locking escrow on Chain 400…');
+  onStatus?.('Locking escrow on ME Network…');
   const orderId = keccak256(
     stringToHex(
       `TEKPAY-CASHOUT-${account}-${bankCode}-${accountNumber}-${Date.now()}`

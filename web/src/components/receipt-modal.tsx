@@ -196,7 +196,7 @@ export function ReceiptModal({
 
           {receipt.walletAddress && (
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[#64748b]">Wallet (Chain 400)</span>
+              <span className="text-[#64748b]">Wallet (ME Network)</span>
               <span className="font-mono text-[#0f172a]">
                 {receipt.walletAddress.slice(0, 8)}…{receipt.walletAddress.slice(-6)}
               </span>
@@ -233,7 +233,7 @@ export function ReceiptModal({
             {checkingChain ? (
               <span className="inline-flex items-center gap-1 text-[11px] text-[#64748b]">
                 <Loader2 className="h-3 w-3 animate-spin" />
-                <span>Checking Chain 400…</span>
+                <span>Checking ME Network…</span>
               </span>
             ) : chainProof ? (
               <span className="text-[11px] font-semibold text-emerald-700 tabular-nums">
@@ -241,7 +241,7 @@ export function ReceiptModal({
               </span>
             ) : receipt.txHash ? (
               <span className="text-[11px] text-[#525d6d]">
-                ME Network Testnet (Chain 400)
+                ME Network Testnet
               </span>
             ) : (
               <span className="text-[11px] text-amber-700 font-medium">
