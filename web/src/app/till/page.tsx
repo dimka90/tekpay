@@ -117,10 +117,10 @@ export default function MerchantTillPage() {
       >
         <div className="mb-7">
           <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#0f172a]">
-            Merchant QR Till
+            QR Till
           </h1>
-          <p className="mt-1.5 text-sm text-[#525d6d] max-w-xl">
-            Generate a scannable ME ID–verified checkout QR code for counter payments in MEC or tUSDT with live local currency conversion.
+          <p className="mt-1 text-sm text-[#525d6d]">
+            Accept ME ID–verified counter payments with a live scannable QR code.
           </p>
         </div>
 

@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  Building2,
   CheckCircle2,
   Clock,
   Loader2,
@@ -257,65 +256,51 @@ export function BankTab() {
 
   return (
     <div className="space-y-5">
-      {/* Clean Page Header & Live Corridor Status */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      {/* Clean Single-Row Header + Inline Direction Switcher */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#0f172a]">
             Bank Bridge
           </h1>
-          <p className="mt-1 text-[13.5px] text-[#525d6d]">
-            Cash out ME Network funds to Nigerian bank accounts or fund your wallet in Naira.
+          <p className="mt-0.5 text-xs text-[#525d6d] tabular-nums">
+            {bankTotal} Nigerian banks · ₦{Math.round(fx.rates.NGN).toLocaleString('en-US')} / USD
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-2 rounded-full border border-[#e5e9f0] bg-white px-3.5 py-1.5 text-xs text-[#525d6d] self-start sm:self-auto">
-          <Building2 className="h-3.5 w-3.5 text-[#0f4c81] shrink-0" />
-          <span className="font-semibold text-[#0f172a] tabular-nums">
-            {bankTotal} banks
-          </span>
-          <span aria-hidden="true" className="text-[#cbd5e1]">
-            ·
-          </span>
-          <span className="tabular-nums">
-            ₦{Math.round(fx.rates.NGN).toLocaleString('en-US')} / USD
-          </span>
+        <div
+          role="tablist"
+          aria-label="Bank bridge direction"
+          className="inline-grid grid-cols-2 w-full sm:w-auto rounded-xl bg-[#f3f5f8] p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={direction === 'withdraw'}
+            onClick={() => setDirection('withdraw')}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              direction === 'withdraw'
+                ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                : 'text-[#525d6d] hover:text-[#0f172a]'
+            }`}
+          >
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+            <span className="whitespace-nowrap">Withdraw to Bank</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={direction === 'deposit'}
+            onClick={() => setDirection('deposit')}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              direction === 'deposit'
+                ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                : 'text-[#525d6d] hover:text-[#0f172a]'
+            }`}
+          >
+            <ArrowDownLeft className="h-3.5 w-3.5 shrink-0" />
+            <span className="whitespace-nowrap">Deposit Naira</span>
+          </button>
         </div>
-      </div>
-
-      {/* Unified Segmented Direction Switcher */}
-      <div
-        role="tablist"
-        aria-label="Bank bridge direction"
-        className="inline-grid grid-cols-2 w-full sm:w-auto rounded-xl bg-[#f3f5f8] p-1"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={direction === 'withdraw'}
-          onClick={() => setDirection('withdraw')}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-            direction === 'withdraw'
-              ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
-              : 'text-[#525d6d] hover:text-[#0f172a]'
-          }`}
-        >
-          <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-          <span className="whitespace-nowrap">Withdraw to Bank</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={direction === 'deposit'}
-          onClick={() => setDirection('deposit')}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-            direction === 'deposit'
-              ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
-              : 'text-[#525d6d] hover:text-[#0f172a]'
-          }`}
-        >
-          <ArrowDownLeft className="h-3.5 w-3.5 shrink-0" />
-          <span className="whitespace-nowrap">Deposit Naira</span>
-        </button>
       </div>
 
       {/* WITHDRAW FLOW */}

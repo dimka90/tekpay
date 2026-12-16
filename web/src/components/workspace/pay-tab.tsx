@@ -38,7 +38,6 @@ export function PayTab() {
   const {
     address,
     authMode,
-    tUsdtBalance,
     currency,
     fx,
     connectWithPrivy,
@@ -113,7 +112,7 @@ export function PayTab() {
     }
     if (authMode === 'guest') {
       setFaucetMsg(
-        'Sandbox demo wallet already includes simulated balances. Sign in with Email, Google, or MetaMask to mint live on-chain tUSDT.'
+        'Sandbox demo already has simulated balances. Sign in with Email, Google, or MetaMask to mint live testnet tUSDT.'
       );
       return;
     }
@@ -171,16 +170,16 @@ export function PayTab() {
   function lockEscrowOrder() {
     if (!didResult?.verified) {
       setEscrowNotice(
-        'Blocked: Payee has no verified ME ID binding. Confirm identity or switch to a verified merchant.'
+        'Blocked: Recipient has no verified ME ID binding. Switch to a verified merchant.'
       );
       return;
     }
     const txHash = keccak256(stringToHex(`PAY-${payeeQuery}-${netAmt}-${Date.now()}`));
     if (discount > 0) setPromoClaimed(true);
     setEscrowNotice(
-      `Locked ${netAmt} ${token} in TekPayEscrow for ${
+      `Locked ${netAmt} ${token} in escrow for ${
         didResult.profile?.displayName || 'Verified Merchant'
-      } (Ref ${txHash.slice(0, 14)}…).`
+      } (${txHash.slice(0, 12)}…).`
     );
     addActivity({
       title: didResult.profile?.displayName || 'Verified Merchant',
@@ -206,7 +205,7 @@ export function PayTab() {
       if (nextPaid >= totalSplitSum) {
         addActivity({
           title: 'Group Split Bill Settled',
-          subtitle: `All ${next.length} shares funded · Atomic release to merchant`,
+          subtitle: `All ${next.length} shares funded · Released to merchant`,
           amountLabel: `-${totalSplitSum} tUSDT`,
           direction: 'out',
           status: 'Settled',
@@ -225,34 +224,56 @@ export function PayTab() {
 
   return (
     <div className="space-y-5">
-      {/* Clean Page Header + Inline Testnet Faucet Action */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
+      {/* Single Calm Header Bar with Inline Mode Switcher */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-baseline gap-3">
           <h1 className="text-2xl font-bold tracking-tight text-[#0f172a]">
-            Pay &amp; Shop
+            Pay
           </h1>
-          <p className="mt-1 text-[13.5px] text-[#525d6d]">
-            ME ID–verified escrow payments, group bill splits, and capped subscriptions.
-          </p>
+          <button
+            type="button"
+            disabled={faucetBusy}
+            onClick={() => void claimTestFaucet()}
+            className="inline-flex items-center gap-1 text-xs font-medium text-[#0f4c81] hover:underline disabled:opacity-50 cursor-pointer"
+          >
+            {faucetBusy ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <Coins className="h-3 w-3" />
+            )}
+            <span>{faucetBusy ? 'Minting…' : 'Claim 1,000 test tUSDT'}</span>
+          </button>
         </div>
 
-        <button
-          type="button"
-          disabled={faucetBusy}
-          onClick={() => void claimTestFaucet()}
-          className="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f3f5f8] disabled:opacity-50 transition-colors cursor-pointer"
+        <div
+          role="tablist"
+          aria-label="Payment modes"
+          className="inline-grid grid-cols-3 w-full sm:w-auto rounded-xl bg-[#f3f5f8] p-1"
         >
-          {faucetBusy ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0f4c81]" />
-          ) : (
-            <Coins className="h-3.5 w-3.5 text-[#0f4c81]" />
-          )}
-          <span>
-            {faucetBusy
-              ? 'Minting 1,000 tUSDT…'
-              : `Claim 1,000 test tUSDT (${tUsdtBalance} bal)`}
-          </span>
-        </button>
+          {[
+            { id: 'escrow', label: 'Escrow' },
+            { id: 'split', label: 'Split Bill' },
+            { id: 'subs', label: 'Subscriptions' },
+          ].map((item) => {
+            const active = subTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSubTab(item.id as typeof subTab)}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                    : 'text-[#525d6d] hover:text-[#0f172a]'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {faucetMsg && (
@@ -261,89 +282,49 @@ export function PayTab() {
         </div>
       )}
 
-      {/* High-Contrast Accessible Segmented Sub-Tab Bar */}
-      <div
-        role="tablist"
-        aria-label="Payment modes"
-        className="inline-grid grid-cols-3 w-full sm:w-auto rounded-xl bg-[#f3f5f8] p-1"
-      >
-        {[
-          { id: 'escrow', label: 'Escrow' },
-          { id: 'split', label: 'Split Bill' },
-          { id: 'subs', label: 'Subscriptions' },
-        ].map((item) => {
-          const active = subTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setSubTab(item.id as typeof subTab)}
-              className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                active
-                  ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
-                  : 'text-[#525d6d] hover:text-[#0f172a]'
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
-
       {/* 1. ME ID ESCROW PAY */}
       {subTab === 'escrow' && (
         <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
           <div className="p-5 sm:p-6 space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold text-[#0f172a]">
-                  ME ID Confirmation-of-Payee Checkout
-                </h2>
-                <p className="mt-0.5 text-xs text-[#525d6d]">
-                  Verify recipient identity on ME Hub before locking funds in{' '}
-                  <code className="font-mono text-[#0f172a]">TekPayEscrow</code>.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPayeeQuery(VERIFIED_MERCHANTS[0].wallet);
-                    void verifyPayee(VERIFIED_MERCHANTS[0].wallet);
-                  }}
-                  className="rounded-lg border border-[#e5e9f0] bg-[#f8f9fb] px-2.5 py-1.5 text-xs font-semibold text-[#0f4c81] hover:bg-[#f1f5f9] transition-colors cursor-pointer"
-                >
-                  Verified Merchant
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPayeeQuery(KNOWN_SPOOFED_WALLET);
-                    void verifyPayee(KNOWN_SPOOFED_WALLET);
-                  }}
-                  className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-2.5 py-1.5 text-xs font-semibold text-[#991b1b] hover:bg-red-100/70 transition-colors cursor-pointer"
-                >
-                  Test Spoofed Payee
-                </button>
-              </div>
-            </div>
-
             <div>
-              <label
-                htmlFor="payee-lookup-input"
-                className="block text-xs font-semibold text-[#525d6d]"
-              >
-                Recipient wallet, ME ID, or merchant name
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="payee-lookup-input"
+                  className="text-xs font-semibold text-[#525d6d]"
+                >
+                  Recipient (wallet, ME ID, or merchant)
+                </label>
+                <div className="flex items-center gap-3 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPayeeQuery(VERIFIED_MERCHANTS[0].wallet);
+                      void verifyPayee(VERIFIED_MERCHANTS[0].wallet);
+                    }}
+                    className="font-medium text-[#0f4c81] hover:underline cursor-pointer"
+                  >
+                    Verified merchant
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPayeeQuery(KNOWN_SPOOFED_WALLET);
+                      void verifyPayee(KNOWN_SPOOFED_WALLET);
+                    }}
+                    className="font-medium text-[#991b1b] hover:underline cursor-pointer"
+                  >
+                    Test spoofed payee
+                  </button>
+                </div>
+              </div>
+
               <div className="mt-1.5 flex gap-2">
                 <input
                   id="payee-lookup-input"
                   type="text"
                   value={payeeQuery}
                   onChange={(e) => setPayeeQuery(e.target.value)}
-                  placeholder="Enter 0x wallet, me1... address, ME ID, or merchant name"
+                  placeholder="0x wallet, me1... address, or ME ID"
                   className="flex-1 min-w-0 rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3.5 py-2.5 text-xs font-mono text-[#0f172a] placeholder:text-[#64748b] focus:bg-white focus:outline-none focus:border-[#0d1117] transition-colors"
                 />
                 <button
@@ -357,51 +338,45 @@ export function PayTab() {
                   ) : (
                     <Search className="h-3.5 w-3.5" />
                   )}
-                  <span>{lookingUp ? 'Verifying…' : 'Verify'}</span>
+                  <span>{lookingUp ? 'Checking…' : 'Verify'}</span>
                 </button>
               </div>
             </div>
 
             {didResult && (
               <div
-                className={`rounded-xl px-4 py-3.5 text-xs ${
+                className={`rounded-xl px-4 py-3 text-xs flex items-center justify-between gap-3 ${
                   didResult.verified
                     ? 'bg-[#f3f5f8]'
                     : 'bg-[#fef2f2] border border-[#fecaca]'
                 }`}
               >
                 {didResult.verified ? (
-                  <div className="flex items-start justify-between gap-3">
+                  <>
                     <div className="min-w-0">
-                      <p className="font-semibold text-[#0f4c81] flex items-center gap-1.5">
-                        <CheckCircle2 className="h-4 w-4 shrink-0" />
-                        <span>{didResult.profile?.displayName}</span>
+                      <p className="font-semibold text-[#0f172a] flex items-center gap-1.5">
+                        <CheckCircle2 className="h-4 w-4 text-[#0f4c81] shrink-0" />
+                        <span className="truncate">{didResult.profile?.displayName}</span>
                       </p>
-                      <p className="mt-1 font-mono text-[11px] text-[#334155] truncate">
+                      <p className="mt-0.5 font-mono text-[11px] text-[#525d6d]">
                         ME ID #{didResult.profile?.meId}
                         {didResult.profile?.kycLevel
                           ? ` · ${didResult.profile.kycLevel}`
                           : ''}
-                        {didResult.profile?.didStatus
-                          ? ` · ${didResult.profile.didStatus}`
-                          : ''}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-[#525d6d]">
-                        {didResult.source}
                       </p>
                     </div>
-                    <span className="shrink-0 rounded-lg bg-white border border-[#e5e9f0] px-2.5 py-1 text-[11px] font-semibold text-[#0f172a] tabular-nums">
+                    <span className="shrink-0 text-[11px] font-semibold text-[#525d6d] tabular-nums">
                       {didResult.profile?.settledCount || 0} settled
                     </span>
-                  </div>
+                  </>
                 ) : (
                   <div>
                     <p className="font-semibold text-[#991b1b] flex items-center gap-1.5">
                       <ShieldAlert className="h-4 w-4 shrink-0" />
-                      <span>Unverified Payee — No ME ID Found</span>
+                      <span>Unverified payee — blocked</span>
                     </p>
-                    <p className="mt-1 text-[#7f1d1d]">
-                      This address is not linked to a verified ME ID on ME Hub. TekPay blocks blind escrow payments to spoofed wallets.
+                    <p className="mt-0.5 text-[#7f1d1d]">
+                      No verified ME ID is bound to this address on ME Hub.
                     </p>
                   </div>
                 )}
@@ -458,8 +433,8 @@ export function PayTab() {
                 <Tag className="h-3.5 w-3.5 text-[#0f4c81] shrink-0" />
                 <span className="truncate font-medium text-[#0f172a]">
                   {promoClaimed
-                    ? 'HARBOR-WELCOME-15 already claimed by your ME ID'
-                    : 'Apply 1-per-ME-ID promo: HARBOR-WELCOME-15 (-15%)'}
+                    ? 'HARBOR-WELCOME-15 claimed'
+                    : 'HARBOR-WELCOME-15 (-15% · 1 per ME ID)'}
                 </span>
               </span>
               <input
@@ -487,7 +462,7 @@ export function PayTab() {
               onClick={lockEscrowOrder}
               className="rounded-xl bg-[#0d1117] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
             >
-              Lock Escrow Order
+              Lock Escrow
             </button>
           </div>
 
@@ -503,49 +478,33 @@ export function PayTab() {
       {subTab === 'split' && (
         <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
           <div className="p-5 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <h2 className="text-base font-semibold text-[#0f172a]">
-                  All-or-Nothing Group Split-Bill Escrow
-                </h2>
-                <p className="mt-0.5 text-xs text-[#525d6d]">
-                  Settles atomically to the merchant at 100% funded — or refunds every participant automatically on timeout.
-                </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <label
+                  htmlFor="split-total-input"
+                  className="text-xs font-semibold text-[#525d6d] shrink-0"
+                >
+                  Group total (tUSDT)
+                </label>
+                <input
+                  id="split-total-input"
+                  type="number"
+                  min="3"
+                  value={splitTotal}
+                  onChange={(e) => updateSplitTotal(e.target.value)}
+                  className="w-24 rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-1.5 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117]"
+                />
+                <span className="text-xs text-[#525d6d] tabular-nums">
+                  ≈ {formatFiat(totalSplitSum, currency, fx.rates)}
+                </span>
               </div>
-              <span
-                className={`rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${
-                  splitSettled
-                    ? 'bg-[#eff6ff] text-[#0f4c81]'
-                    : 'bg-[#f3f5f8] text-[#525d6d]'
-                }`}
-              >
+              <span className="text-xs font-semibold text-[#0f4c81] tabular-nums">
                 {splitSettled
-                  ? '100% Settled Atomically'
-                  : `${paidSum} / ${totalSplitSum} tUSDT Funded`}
+                  ? '100% Settled'
+                  : `${paidSum} / ${totalSplitSum} tUSDT funded`}
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <label
-                htmlFor="split-total-input"
-                className="text-xs font-semibold text-[#525d6d] shrink-0"
-              >
-                Total group bill (tUSDT)
-              </label>
-              <input
-                id="split-total-input"
-                type="number"
-                min="3"
-                value={splitTotal}
-                onChange={(e) => updateSplitTotal(e.target.value)}
-                className="w-28 rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-2 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117]"
-              />
-              <span className="text-xs text-[#525d6d] tabular-nums">
-                ≈ {formatFiat(totalSplitSum, currency, fx.rates)}
-              </span>
-            </div>
-
-            {/* Progress Bar */}
             <div className="h-1.5 w-full rounded-full bg-[#eef0f4] overflow-hidden">
               <div
                 className="h-full bg-[#0d1117] transition-all duration-300"
@@ -567,11 +526,11 @@ export function PayTab() {
                     <Users className="h-4 w-4" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-[13.5px] font-semibold text-[#0f172a] truncate">
+                    <p className="text-sm font-semibold text-[#0f172a] truncate">
                       {m.name}
                     </p>
                     <p className="text-xs font-mono text-[#525d6d] tabular-nums">
-                      Share: {m.share} tUSDT
+                      {m.share} tUSDT
                     </p>
                   </div>
                 </div>
@@ -586,7 +545,7 @@ export function PayTab() {
                     onClick={() => markMemberPaid(idx)}
                     className="rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer tabular-nums"
                   >
-                    Contribute {m.share} tUSDT
+                    Pay {m.share} tUSDT
                   </button>
                 )}
               </div>
@@ -598,17 +557,7 @@ export function PayTab() {
       {/* 3. CAPPED RECURRING SUBSCRIPTIONS */}
       {subTab === 'subs' && (
         <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
-          <div className="p-5 sm:p-6">
-            <h2 className="text-base font-semibold text-[#0f172a]">
-              On-Chain Capped Recurring Subscriptions
-            </h2>
-            <p className="mt-0.5 text-xs text-[#525d6d]">
-              Each merchant can pull at most once per billing cycle up to your hard{' '}
-              <code className="font-mono text-[#0f172a]">maxPerPeriod</code> cap. Revoke anytime in one click.
-            </p>
-          </div>
-
-          <div className="border-t border-[#f1f3f6] divide-y divide-[#f1f3f6]">
+          <div className="divide-y divide-[#f1f3f6]">
             {subs.map((s) => (
               <div
                 key={s.id}
@@ -619,11 +568,10 @@ export function PayTab() {
                     {s.merchant} · {s.plan}
                   </p>
                   <p className="text-xs text-[#525d6d] mt-1 tabular-nums">
-                    Charge:{' '}
                     <strong className="font-mono text-[#0f172a]">
                       {s.amount} {s.token}
                     </strong>{' '}
-                    / {s.period} · Hard cap:{' '}
+                    / {s.period} · Max cap{' '}
                     <strong className="font-mono text-[#0f4c81]">
                       {s.cap} {s.token}
                     </strong>
@@ -653,7 +601,7 @@ export function PayTab() {
                       : 'bg-[#0d1117] text-white hover:bg-[#1f2937]'
                   }`}
                 >
-                  {s.active ? 'Cancel & Refund Prepaid' : 'Re-Authorize Cap'}
+                  {s.active ? 'Revoke cap' : 'Re-authorize'}
                 </button>
               </div>
             ))}
