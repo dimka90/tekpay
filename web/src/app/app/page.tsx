@@ -227,27 +227,29 @@ function WorkspaceInner() {
         </Link>
 
         <div className="flex items-center gap-2">
-          <div
-            className="flex items-center rounded-full border border-[#e5e9f0] bg-[#f8f9fb] p-0.5"
-            role="group"
-            aria-label="Display currency"
-          >
-            {CURRENCIES.map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-pressed={currency === c}
-                onClick={() => setCurrency(c)}
-                className={`rounded-full px-2.5 py-1 text-[10.5px] font-bold transition-colors cursor-pointer ${
-                  currency === c
-                    ? 'bg-[#0d1117] text-white'
-                    : 'text-[#64748b]'
-                }`}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
+          {address && (
+            <div
+              className="flex items-center rounded-full border border-[#e5e9f0] bg-[#f8f9fb] p-0.5"
+              role="group"
+              aria-label="Display currency"
+            >
+              {CURRENCIES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={currency === c}
+                  onClick={() => setCurrency(c)}
+                  className={`rounded-full px-2.5 py-1 text-[10.5px] font-bold transition-colors cursor-pointer ${
+                    currency === c
+                      ? 'bg-[#0d1117] text-white'
+                      : 'text-[#64748b]'
+                  }`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          )}
 
           {address ? (
             <button

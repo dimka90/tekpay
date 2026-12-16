@@ -125,29 +125,31 @@ export function SiteNav() {
             })}
           </nav>
 
-          {/* Right Controls: Currency Switcher + Unified CTA + Mobile Menu */}
+          {/* Right Controls: Unified Auth CTA (+ Display Currency once signed in) + Mobile Menu */}
           <div className="flex items-center gap-2.5 shrink-0">
-            <div
-              className="hidden sm:flex items-center rounded-full bg-[#f3f5f8] p-0.5"
-              role="group"
-              aria-label="Display currency"
-            >
-              {CURRENCIES.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-pressed={currency === c}
-                  onClick={() => setCurrency(c)}
-                  className={`rounded-full px-3 py-1 text-[11.5px] font-semibold tracking-wide transition-colors cursor-pointer ${
-                    currency === c
-                      ? 'bg-white text-[#0d1117] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
-                      : 'text-[#64748b] hover:text-[#0d1117]'
-                  }`}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
+            {address && (
+              <div
+                className="hidden sm:flex items-center rounded-full bg-[#f3f5f8] p-0.5"
+                role="group"
+                aria-label="Display currency"
+              >
+                {CURRENCIES.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-pressed={currency === c}
+                    onClick={() => setCurrency(c)}
+                    className={`rounded-full px-3 py-1 text-[11.5px] font-semibold tracking-wide transition-colors cursor-pointer ${
+                      currency === c
+                        ? 'bg-white text-[#0d1117] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                        : 'text-[#64748b] hover:text-[#0d1117]'
+                    }`}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {address ? (
               <div className="flex items-center gap-1.5">
@@ -227,35 +229,34 @@ export function SiteNav() {
               ))}
             </nav>
 
-            <div className="mt-3 pt-3 border-t border-[#f1f5f9] flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#59636e]">
-                Display Currency
-              </span>
-              <div
-                className="flex items-center rounded-full border border-[#dde4f0] bg-[#f7f9fc] p-0.5"
-                role="group"
-                aria-label="Mobile display currency"
-              >
-                {CURRENCIES.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    aria-pressed={currency === c}
-                    onClick={() => setCurrency(c)}
-                    className={`rounded-full px-3 py-1 text-xs font-bold cursor-pointer ${
-                      currency === c
-                        ? 'bg-[#0d1117] text-white'
-                        : 'text-[#59636e]'
-                    }`}
-                  >
-                    {c}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {address && (
-              <div className="mt-3 pt-3 border-t border-[#f1f5f9]">
+              <div className="mt-3 pt-3 border-t border-[#f1f5f9] space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#59636e]">
+                    Display Currency
+                  </span>
+                  <div
+                    className="flex items-center rounded-full border border-[#dde4f0] bg-[#f7f9fc] p-0.5"
+                    role="group"
+                    aria-label="Mobile display currency"
+                  >
+                    {CURRENCIES.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        aria-pressed={currency === c}
+                        onClick={() => setCurrency(c)}
+                        className={`rounded-full px-3 py-1 text-xs font-bold cursor-pointer ${
+                          currency === c
+                            ? 'bg-[#0d1117] text-white'
+                            : 'text-[#59636e]'
+                        }`}
+                      >
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
