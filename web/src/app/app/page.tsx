@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { useTekPayWallet } from '@/components/wallet-provider';
+import { TekPayLogo } from '@/components/tekpay-logo';
 import { PayTab } from '@/components/workspace/pay-tab';
 import { BankTab } from '@/components/workspace/bank-tab';
 import { AiAgentTab } from '@/components/workspace/ai-agent-tab';
@@ -113,13 +114,8 @@ function WorkspaceInner() {
       {/* Desktop Clean Minimal Docked Left Sidebar */}
       <aside className="no-print hidden lg:flex lg:flex-col lg:w-[224px] lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-r border-[#eceef2] bg-white">
         <div className="px-5 pt-6 pb-5 shrink-0">
-          <Link href="/" className="inline-flex items-center gap-2.5 text-[#0d1117]">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0d1117] text-white font-bold text-xs tracking-tight">
-              T
-            </span>
-            <span className="text-[19px] font-extrabold tracking-tight">
-              TekPay<span className="text-[#0f4c81]">.</span>
-            </span>
+          <Link href="/" className="inline-flex items-center hover:opacity-90 transition-opacity" aria-label="TekPay Home">
+            <TekPayLogo size="md" />
           </Link>
         </div>
 
@@ -226,13 +222,8 @@ function WorkspaceInner() {
 
       {/* Mobile Slim Top Header */}
       <header className="no-print lg:hidden sticky top-0 z-40 h-14 border-b border-[#eceef2] bg-white/95 backdrop-blur-md px-4 flex items-center justify-between gap-2">
-        <Link href="/" className="flex items-center gap-2 text-[#0d1117] shrink-0">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#0d1117] text-white font-bold text-xs">
-            T
-          </span>
-          <span className="text-[17px] font-extrabold tracking-tight">
-            TekPay<span className="text-[#0f4c81]">.</span>
-          </span>
+        <Link href="/" className="inline-flex items-center shrink-0" aria-label="TekPay Home">
+          <TekPayLogo size="sm" />
         </Link>
 
         <div className="flex items-center gap-2">

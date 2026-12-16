@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowDown, ArrowRight } from 'lucide-react';
 import { SiteNav } from '@/components/site-nav';
+import { TekPayMark } from '@/components/tekpay-logo';
 import { HeroConstellation } from '@/components/hero-constellation';
 import { CapabilityMarquee } from '@/components/capability-marquee';
 import { BentoShowcase } from '@/components/bento-showcase';
@@ -75,11 +76,9 @@ export default function HomePage() {
       <footer className="border-t border-[#f1f3f6] bg-white py-9">
         <div className="mx-auto max-w-[1220px] px-4 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#525d6d]">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#0d1117] text-white font-bold text-[11px]">
-              T
-            </span>
+            <TekPayMark className="h-6 w-6 shrink-0" />
             <span>
-              <strong className="font-bold text-[#0d1117]">TekPay.</strong> · Team{' '}
+              <strong className="font-bold text-[#0d1117]">TekPay</strong> · Team{' '}
               <strong className="font-semibold text-[#0d1117]">Tekfir</strong> (
               <code className="font-mono">HARBOR-S-TEKFIR</code>) · Meta Earth Hackathon 2026
             </span>

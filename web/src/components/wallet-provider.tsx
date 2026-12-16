@@ -727,6 +727,7 @@ export function TekPayWalletProvider({ children }: { children: ReactNode }) {
           appearance: {
             theme: 'light',
             accentColor: '#0d1117',
+            logo: '/icon.svg',
           },
         }}
       >

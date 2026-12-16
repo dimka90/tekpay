@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { ArrowRight, Loader2, LogOut, Mail, Menu, ShieldCheck, Sparkles, Wallet, X } from 'lucide-react';
 import { useTekPayWallet } from './wallet-provider';
+import { TekPayLogo } from './tekpay-logo';
 import type { DisplayCurrency } from '@/lib/fx';
 
 const CURRENCIES: DisplayCurrency[] = ['USD', 'EUR', 'NGN'];
@@ -87,17 +88,13 @@ export function SiteNav() {
 
       <header className="no-print sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-[#f1f3f6]">
         <div className="mx-auto flex h-[74px] max-w-[1220px] items-center justify-between gap-3 px-4 sm:px-6">
-          {/* Brand Wordmark */}
+          {/* Brand Lockup */}
           <Link
             href="/"
-            className="flex items-center gap-2.5 text-[#0d1117] shrink-0 group"
+            className="inline-flex items-center shrink-0 group transition-opacity hover:opacity-90"
+            aria-label="TekPay Home"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0d1117] text-white font-bold text-xs tracking-tight transition-transform group-hover:scale-105">
-              T
-            </span>
-            <span className="text-[19px] font-extrabold tracking-tight">
-              TekPay<span className="text-[#0f4c81]">.</span>
-            </span>
+            <TekPayLogo size="md" />
           </Link>
 
           {/* Clean Flat Minimal Center Navigation (Desktop) */}

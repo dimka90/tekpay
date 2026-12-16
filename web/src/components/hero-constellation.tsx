@@ -11,6 +11,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useTekPayWallet } from './wallet-provider';
+import { TekPayLogo } from './tekpay-logo';
 import { formatFiat } from '@/lib/fx';
 
 interface ConstellationPhase {
@@ -274,14 +275,7 @@ export function HeroConstellation() {
               : 'border-[#e2e8f0] shadow-[0_10px_28px_rgba(15,23,42,0.05)]'
           }`}
         >
-          <div className="flex items-center gap-2">
-            <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-[#0d1117] text-xs font-bold text-white shadow-2xs">
-              T
-            </span>
-            <span className="text-[16px] font-extrabold tracking-[-0.03em] text-[#0d1117]">
-              TekPay
-            </span>
-          </div>
+          <TekPayLogo size="sm" />
 
           <span className="h-7 w-px bg-[#e6ecf2]" aria-hidden="true" />
 
@@ -455,10 +449,7 @@ export function HeroConstellation() {
 
         <div className="flex justify-center">
           <div className="inline-flex items-center gap-2.5 rounded-2xl border border-[#e2e8f0] bg-white px-4 py-2 shadow-2xs">
-            <span className="grid h-6 w-6 place-items-center rounded-lg bg-[#0d1117] text-[11px] font-bold text-white">
-              T
-            </span>
-            <span className="text-sm font-bold text-[#0d1117]">TekPay</span>
+            <TekPayLogo size="xs" />
             <span className="h-4 w-px bg-[#e6ecf2]" />
             <span className="font-mono text-[11px] font-medium text-[#0f4c81]">
               {liveBlock ? `Block #${liveBlock.toLocaleString('en-US')}` : 'ME · 400'}
