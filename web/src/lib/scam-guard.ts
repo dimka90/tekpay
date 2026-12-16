@@ -96,7 +96,15 @@ export function parseAndScreenPaymentPrompt(
 
   // Extract token & amount
   const isMec = /\bmec\b/i.test(prompt);
-  const isNgn = /₦|\bngn\b|\bnaira\b/i.test(prompt);
+  const hasExplicitUsdOrCrypto = /\$|\busd\b|\btusdt\b|\busdt\b|\busdc\b|\bmec\b/i.test(prompt);
+  const looksLikeNigerianBank =
+    Boolean(nubanMatch) ||
+    /\b(opay|gtbank|kuda|moniepoint|palmpay|access|zenith|uba|first\s*bank|wema|fidelity|fcmb|sterling|stanbic|naira|ngn)\b/i.test(
+      lower
+    );
+  const isNgn =
+    /₦|\bngn\b|\bnaira\b/i.test(prompt) ||
+    (looksLikeNigerianBank && !hasExplicitUsdOrCrypto);
   const token: 'MEC' | 'tUSDT' = isMec ? 'MEC' : 'tUSDT';
 
   // Match number that is NOT a 10-digit NUBAN

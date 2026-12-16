@@ -1,20 +1,35 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   ArrowRight,
+  ArrowUp,
   Building2,
+  Check,
   CheckCircle2,
-  ExternalLink,
+  Copy,
+  Landmark,
   Loader2,
+  RefreshCw,
   Search,
   ShieldCheck,
+  Sparkles,
   Wallet,
 } from 'lucide-react';
 import { useTekPayWallet } from '@/components/wallet-provider';
+import {
+  formatReceiptDate,
+  ReceiptModal,
+  type ReceiptModalData,
+} from '@/components/receipt-modal';
 import type { NigerianBank, NubanResolutionResult } from '@/lib/banks';
-import { explorerTxUrl } from '@/lib/me-network';
+import {
+  TEKPAY_USD_ABI,
+  TEKPAY_USD_ADDRESS,
+} from '@/lib/me-network';
 import { lockBankCashoutEscrowOnChain } from '@/lib/onchain-escrow';
+import { openPaystackInApp } from '@/lib/paystack-inline';
 
 export interface InlinePaystackDepositSession {
   reference: string;
@@ -32,7 +47,7 @@ export interface InlinePaystackDepositSession {
 export interface InlineBankReceipt {
   reference: string;
   bankReceiptId: string;
-  amountNgn: number;
+  amountNgn?: number;
   tokenAmount: string;
   token: 'tUSDT' | 'MEC';
   bankName?: string;
@@ -43,6 +58,8 @@ export interface InlineBankReceipt {
   gasDripAmountMec?: string;
   paystackChannel?: string;
   paystackRecipientMode?: 'live-paystack' | 'paystack-test-fallback';
+  onChainMinted?: boolean;
+  settledAtIso?: string;
 }
 
 // Module-level banks cache so multiple chat cards don't re-fetch 301 banks
@@ -65,6 +82,281 @@ export async function fetchBanksCached(): Promise<NigerianBank[]> {
       });
   }
   return cachedBanksPromise;
+}
+
+/**
+ * Direct Crypto Deposit Card (MEC & tUSDT/USDC on ME Network Testnet · Chain 400).
+ * Generates a real scannable QR code of the user's wallet, supports live balance polling,
+ * and includes a 1-click on-chain TekPayUSD.faucet() mint with full receipt modal.
+ */
+export function InlineCryptoDepositCard({
+  initialAsset = 'tUSDT',
+}: {
+  initialAsset?: 'tUSDT' | 'MEC';
+}) {
+  const {
+    address,
+    authMode,
+    mecBalance,
+    tUsdtBalance,
+    connectWithPrivy,
+    ensureMeNetwork,
+    getWalletClient,
+    addActivity,
+    refreshBalances,
+  } = useTekPayWallet();
+
+  const [asset, setAsset] = useState<'tUSDT' | 'MEC'>(initialAsset);
+  const [qrSvg, setQrSvg] = useState<string>('');
+  const [copied, setCopied] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [checkNote, setCheckNote] = useState<string | null>(null);
+  const [claimingFaucet, setClaimingFaucet] = useState(false);
+  const [faucetError, setFaucetError] = useState<string | null>(null);
+  const [receiptModal, setReceiptModal] = useState<ReceiptModalData | null>(null);
+
+  const hasRealWallet = Boolean(address && authMode !== 'guest');
+
+  useEffect(() => {
+    if (!address) return;
+    let alive = true;
+    QRCode.toString(address, {
+      type: 'svg',
+      margin: 1,
+      width: 148,
+      color: { dark: '#0d1117', light: '#ffffff' },
+    })
+      .then((svg) => {
+        if (alive) setQrSvg(svg);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [address]);
+
+  async function copyAddress() {
+    if (!address) return;
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
+  }
+
+  async function checkIncomingDeposit() {
+    setChecking(true);
+    setCheckNote(null);
+    const prevUsdt = Number(tUsdtBalance || 0);
+    const prevMec = Number(mecBalance || 0);
+    try {
+      await refreshBalances();
+      setCheckNote(
+        `Synced on Chain 400 · ${tUsdtBalance} tUSDT · ${mecBalance} MEC${
+          Number(tUsdtBalance || 0) > prevUsdt || Number(mecBalance || 0) > prevMec
+            ? ' (new deposit detected!)'
+            : ''
+        }`
+      );
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function claimTestFaucet() {
+    if (!hasRealWallet || !address) {
+      connectWithPrivy();
+      return;
+    }
+    setClaimingFaucet(true);
+    setFaucetError(null);
+    try {
+      await ensureMeNetwork();
+      const wc = await getWalletClient();
+      if (!wc) throw new Error('Wallet client unavailable.');
+      const hash = await wc.writeContract({
+        address: TEKPAY_USD_ADDRESS,
+        abi: TEKPAY_USD_ABI,
+        functionName: 'faucet',
+        args: [],
+        account: address,
+        chain: wc.chain,
+      });
+      addActivity({
+        title: 'Claimed Testnet tUSDT Faucet',
+        subtitle: 'TekPayUSD.faucet() on ME Network Testnet',
+        amountLabel: '+1,000.00 tUSDT',
+        direction: 'in',
+        status: 'Settled',
+        txHash: hash,
+      });
+      await refreshBalances();
+      setReceiptModal({
+        kind: 'crypto_deposit',
+        title: 'tUSDT Faucet Deposit',
+        statusLabel: 'Confirmed on-chain',
+        tokenAmount: '1,000.00',
+        token: 'tUSDT',
+        reference: `FAUCET-${hash.slice(2, 10).toUpperCase()}`,
+        timestampIso: new Date().toISOString(),
+        channel: 'TekPayUSD Smart Contract',
+        walletAddress: address,
+        txHash: hash,
+      });
+    } catch (err) {
+      setFaucetError(
+        err instanceof Error
+          ? err.message
+          : 'Faucet cooldown active (1/hr) or wallet needs a tiny amount of testnet MEC for gas.'
+      );
+    } finally {
+      setClaimingFaucet(false);
+    }
+  }
+
+  if (!hasRealWallet) {
+    return (
+      <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-3.5">
+        <p className="text-sm font-semibold text-[#0f172a]">
+          Deposit MEC or tUSDT (USDC)
+        </p>
+        <p className="text-xs text-[#525d6d] leading-relaxed">
+          Sign in with Email, Google, or MetaMask to reveal your personal ME
+          Network Testnet deposit address and scannable QR code.
+        </p>
+        <button
+          type="button"
+          onClick={connectWithPrivy}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+        >
+          <Wallet className="h-3.5 w-3.5" />
+          <span>Sign in to get deposit address</span>
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold text-[#0f172a]">
+              Deposit {asset === 'tUSDT' ? 'tUSDT (USDC)' : 'MEC'} directly
+            </p>
+            <p className="text-xs text-[#64748b] mt-0.5">
+              ME Network Testnet · Chain ID 400
+            </p>
+          </div>
+          <div
+            className="inline-flex items-center rounded-lg bg-[#f3f5f8] p-0.5"
+            role="group"
+            aria-label="Crypto deposit asset"
+          >
+            {(['tUSDT', 'MEC'] as const).map((tk) => (
+              <button
+                key={tk}
+                type="button"
+                onClick={() => setAsset(tk)}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  asset === tk
+                    ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                    : 'text-[#64748b] hover:text-[#0f172a]'
+                }`}
+              >
+                {tk === 'tUSDT' ? 'tUSDT / USDC' : 'MEC'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-[#e8ecf2] bg-[#f8f9fb] p-4 flex flex-col sm:flex-row items-center gap-4">
+          <div className="shrink-0 rounded-xl border border-[#e5e9f0] bg-white p-2">
+            {qrSvg ? (
+              <div
+                className="h-[116px] w-[116px] [&>svg]:h-full [&>svg]:w-full"
+                dangerouslySetInnerHTML={{ __html: qrSvg }}
+              />
+            ) : (
+              <div className="h-[116px] w-[116px] bg-[#f3f5f8] animate-pulse rounded-lg" />
+            )}
+          </div>
+
+          <div className="min-w-0 flex-1 space-y-2.5 w-full">
+            <div>
+              <p className="text-[11px] font-medium text-[#64748b]">
+                Your ME Network deposit address
+              </p>
+              <button
+                type="button"
+                onClick={() => void copyAddress()}
+                className="mt-1 w-full flex items-center justify-between gap-2 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-left font-mono text-xs font-semibold text-[#0f172a] hover:border-[#cfd7e3] transition-colors cursor-pointer"
+              >
+                <span className="truncate">{address}</span>
+                {copied ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 text-[#64748b] shrink-0" />
+                )}
+              </button>
+            </div>
+
+            <p className="text-[11.5px] text-[#525d6d] leading-relaxed">
+              Send <span className="font-mono font-medium">{asset}</span> from
+              ME Pass, MetaMask, or any EVM wallet on Chain 400. Funds reflect
+              automatically on-chain.
+            </p>
+          </div>
+        </div>
+
+        {checkNote && (
+          <p className="text-xs font-medium text-[#0f4c81]">{checkNote}</p>
+        )}
+        {faucetError && (
+          <p className="text-xs font-medium text-[#991b1b]">{faucetError}</p>
+        )}
+
+        <div className="pt-2 border-t border-[#f1f3f6] flex flex-wrap items-center justify-between gap-2.5">
+          <button
+            type="button"
+            disabled={checking}
+            onClick={() => void checkIncomingDeposit()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`}
+            />
+            <span>{checking ? 'Checking Chain 400…' : 'Check balance'}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={claimingFaucet}
+            onClick={() => void claimTestFaucet()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            {claimingFaucet ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5 text-sky-300" />
+            )}
+            <span>
+              {claimingFaucet ? 'Minting on Chain 400…' : 'Claim 1,000 test tUSDT'}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {receiptModal && (
+        <ReceiptModal
+          receipt={receiptModal}
+          onClose={() => setReceiptModal(null)}
+        />
+      )}
+    </>
+  );
 }
 
 export function InlineBankDepositCard({
@@ -91,6 +383,7 @@ export function InlineBankDepositCard({
     refreshBalances,
   } = useTekPayWallet();
 
+  const [depositMethod, setDepositMethod] = useState<'naira' | 'crypto'>('naira');
   const [session, setSession] = useState<InlinePaystackDepositSession | null>(
     initialSession ?? null
   );
@@ -101,9 +394,11 @@ export function InlineBankDepositCard({
     initialReceipt ?? null
   );
   const [initializing, setInitializing] = useState(false);
-  const [openedCheckout, setOpenedCheckout] = useState(false);
-  const [verifying, setVerifying] = useState(false);
+  const [progressStage, setProgressStage] = useState<
+    'idle' | 'paying' | 'verifying' | 'minting'
+  >('idle');
   const [error, setError] = useState<string | null>(null);
+  const [receiptModal, setReceiptModal] = useState<ReceiptModalData | null>(null);
 
   const hasRealWallet = Boolean(address && authMode !== 'guest');
 
@@ -153,47 +448,39 @@ export function InlineBankDepositCard({
     }
   }
 
-  // If user signs in after opening the deposit card, auto-initialize Paystack cleanly
   useEffect(() => {
-    if (hasRealWallet && !session && !receipt && !initializing) {
+    if (
+      depositMethod === 'naira' &&
+      hasRealWallet &&
+      !session &&
+      !receipt &&
+      !initializing
+    ) {
       void initPaystackSession(token);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasRealWallet, address]);
+  }, [hasRealWallet, address, depositMethod]);
 
-  async function openPaystackCheckout() {
-    let active = session;
-    if (!active) {
-      active = await initPaystackSession(token);
-    }
-    if (!active) return;
-    setError(null);
-    setOpenedCheckout(true);
-    window.open(active.authorizationUrl, '_blank', 'noopener,noreferrer');
-  }
-
-  async function verifyAndMint() {
-    if (!session || verifying || receipt) return;
-    setVerifying(true);
+  async function verifyAndMint(referenceToVerify: string, activeSession?: InlinePaystackDepositSession | null) {
+    const sess = activeSession ?? session;
+    setProgressStage('verifying');
     setError(null);
     try {
       const res = await fetch('/api/paystack/deposit/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          reference: session.reference,
-          walletAddress: address || session.walletAddress,
-          token: session.token,
+          reference: referenceToVerify,
+          walletAddress: address || sess?.walletAddress,
+          token: sess?.token || token,
         }),
       });
+      setProgressStage('minting');
       const data = await res.json();
       if (!res.ok || !data.ok) {
         throw new Error(
-          data.error || 'Complete checkout on Paystack first, then tap verify.'
+          data.error || 'Could not confirm payment with Paystack yet.'
         );
-      }
-      if (data.warning) {
-        setError(data.warning);
       }
 
       const nextReceipt: InlineBankReceipt = {
@@ -205,6 +492,8 @@ export function InlineBankDepositCard({
         txHash: data.mintTxHash,
         gasDripAmountMec: data.gasDripAmountMec,
         paystackChannel: data.channel,
+        onChainMinted: Boolean(data.onChainMinted),
+        settledAtIso: data.settledAtIso || new Date().toISOString(),
       };
 
       setReceipt(nextReceipt);
@@ -218,67 +507,227 @@ export function InlineBankDepositCard({
         txHash: data.mintTxHash,
       });
 
-      // Refresh live on-chain balance in sidebar & Overview immediately!
       await refreshBalances();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Unable to verify Paystack deposit.'
       );
     } finally {
-      setVerifying(false);
+      setProgressStage('idle');
     }
   }
 
+  async function openInAppPaystack() {
+    let active = session;
+    if (!active) {
+      active = await initPaystackSession(token);
+    }
+    if (!active) return;
+
+    setError(null);
+    setProgressStage('paying');
+    try {
+      const mode = await openPaystackInApp({
+        accessCode: active.accessCode,
+        fallbackUrl: active.authorizationUrl,
+        onSuccess: (ref) => {
+          void verifyAndMint(ref || active!.reference, active);
+        },
+        onCancel: () => {
+          setProgressStage('idle');
+        },
+        onError: (msg) => {
+          setError(msg);
+          setProgressStage('idle');
+        },
+      });
+      if (mode === 'fallback') {
+        setProgressStage('idle');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not open Paystack.');
+      setProgressStage('idle');
+    }
+  }
+
+  function openDepositReceiptModal(rcpt: InlineBankReceipt) {
+    setReceiptModal({
+      kind: 'deposit',
+      title: `Deposit ₦${(rcpt.amountNgn || amountNgn).toLocaleString('en-US')}`,
+      statusLabel: rcpt.txHash ? 'Confirmed on-chain' : 'Paystack verified',
+      amountNgn: rcpt.amountNgn || amountNgn,
+      tokenAmount: rcpt.tokenAmount,
+      token: rcpt.token,
+      reference: rcpt.reference,
+      timestampIso: rcpt.settledAtIso || new Date().toISOString(),
+      channel: rcpt.paystackChannel
+        ? `Paystack (${rcpt.paystackChannel})`
+        : 'Paystack Checkout',
+      walletAddress: address || session?.walletAddress,
+      txHash: rcpt.txHash,
+      gasDripAmountMec: rcpt.gasDripAmountMec,
+    });
+  }
+
+  // Settled 10kobo-style Progress & Receipt Card + Centered Status Pills
   if (receipt) {
+    const isMinted = Boolean(receipt.txHash);
+    const ngnTotal = receipt.amountNgn || amountNgn;
     return (
-      <div className="rounded-2xl border border-emerald-200/80 bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>
-              Minted on ME Network · +{receipt.tokenAmount} {receipt.token}
-            </span>
-          </span>
-          <span className="text-[11.5px] font-mono text-[#64748b]">
-            {receipt.reference}
-          </span>
+      <>
+        <div className="space-y-3">
+          <div className="rounded-2xl border border-[#e8ecf2] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4 max-w-[430px]">
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f3f5f8] text-[#0f172a]">
+                <Landmark className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[14.5px] font-semibold text-[#0f172a]">
+                  Deposit ₦{ngnTotal.toLocaleString('en-US')}
+                </p>
+                <p className="text-xs text-[#64748b] mt-0.5">
+                  Naira via Paystack, into your wallet as {receipt.token}
+                </p>
+              </div>
+            </div>
+
+            <div className="border-t border-[#f1f3f6] pt-3.5 space-y-2 text-[13px] text-[#334155]">
+              <div className="flex items-center gap-2">
+                <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                <span>Confirming your Paystack payment</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                <span>
+                  {isMinted
+                    ? `Naira received, minting your ${receipt.token} on Chain 400`
+                    : 'Naira received and verified via Paystack'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {isMinted ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                ) : (
+                  <span className="h-2 w-2 rounded-full bg-amber-500 ml-0.5 mr-1 shrink-0" />
+                )}
+                <span>
+                  {isMinted
+                    ? `${receipt.token} in your wallet${
+                        receipt.gasDripAmountMec
+                          ? ` (+${receipt.gasDripAmountMec} MEC gas)`
+                          : ''
+                      }`
+                    : 'Awaiting server minter key on Chain 400'}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <p className="text-[13.5px] font-semibold text-[#0f172a]">
+                {isMinted
+                  ? `${receipt.tokenAmount} ${receipt.token} added to your wallet.`
+                  : `Paystack Ref ${receipt.reference} verified.`}
+              </p>
+              <button
+                type="button"
+                onClick={() => openDepositReceiptModal(receipt)}
+                className="text-xs font-semibold text-[#0f172a] underline underline-offset-2 hover:text-[#0f4c81] cursor-pointer shrink-0"
+              >
+                Get receipt
+              </button>
+            </div>
+          </div>
+
+          {/* 10kobo-Style Centered Delivery Status Pills */}
+          <div className="flex flex-col items-center gap-2 pt-1">
+            <div className="rounded-full bg-[#eef1f5] px-4 py-1.5 text-[12px] text-[#525d6d]">
+              We received your ₦{ngnTotal.toLocaleString('en-US')} via Paystack.
+            </div>
+            <div className="rounded-full bg-[#eef1f5] px-4 py-1.5 text-[12px] text-[#525d6d]">
+              {isMinted
+                ? `You received ${receipt.tokenAmount} ${receipt.token} in your wallet.`
+                : `Paystack receipt ${receipt.reference} ready.`}{' '}
+              <button
+                type="button"
+                onClick={() => openDepositReceiptModal(receipt)}
+                className="font-semibold text-[#0f172a] hover:underline cursor-pointer ml-0.5"
+              >
+                View
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 pt-1 text-xs">
-          <div>
-            <p className="text-[#64748b]">Paid via Paystack</p>
-            <p className="mt-0.5 font-semibold text-[#0f172a] tabular-nums">
-              ₦{receipt.amountNgn.toLocaleString('en-US')}
-              {receipt.paystackChannel ? ` (${receipt.paystackChannel})` : ''}
-            </p>
-          </div>
-          <div>
-            <p className="text-[#64748b]">Credited on-chain</p>
-            <p className="mt-0.5 font-mono font-semibold text-[#0f172a] tabular-nums">
-              +{receipt.tokenAmount} {receipt.token}
-              {receipt.gasDripAmountMec
-                ? ` (+${receipt.gasDripAmountMec} MEC gas)`
-                : ''}
-            </p>
-          </div>
-        </div>
-
-        {receipt.txHash && (
-          <div className="pt-2.5 border-t border-emerald-100 flex items-center justify-between gap-2 text-xs">
-            <span className="font-mono text-[#64748b] truncate">
-              Tx: {receipt.txHash.slice(0, 12)}…{receipt.txHash.slice(-8)}
-            </span>
-            <a
-              href={explorerTxUrl(receipt.txHash)}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline shrink-0"
-            >
-              <span>View on ME Explorer</span>
-              <ExternalLink className="h-3 w-3" />
-            </a>
-          </div>
+        {receiptModal && (
+          <ReceiptModal
+            receipt={receiptModal}
+            onClose={() => setReceiptModal(null)}
+          />
         )}
+      </>
+    );
+  }
+
+  // Live 3-Step Verification/Minting Progress Card while Paystack finishes
+  if (progressStage === 'verifying' || progressStage === 'minting') {
+    return (
+      <div className="rounded-2xl border border-[#e8ecf2] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4 max-w-[430px]">
+        <div className="flex items-start gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f3f5f8] text-[#0f172a]">
+            <Landmark className="h-4 w-4" />
+          </span>
+          <div>
+            <p className="text-[14.5px] font-semibold text-[#0f172a]">
+              Deposit ₦{amountNgn.toLocaleString('en-US')}
+            </p>
+            <p className="text-xs text-[#64748b] mt-0.5">
+              Naira via Paystack, into your wallet as {token}
+            </p>
+          </div>
+        </div>
+        <div className="border-t border-[#f1f3f6] pt-3.5 space-y-2.5 text-[13px] text-[#334155]">
+          <div className="flex items-center gap-2">
+            {progressStage === 'verifying' ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0f4c81] shrink-0" />
+            ) : (
+              <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+            )}
+            <span>Confirming your Paystack payment…</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {progressStage === 'minting' ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0f4c81] shrink-0" />
+            ) : (
+              <span className="h-3.5 w-3.5 rounded-full border border-[#cbd5e1] shrink-0" />
+            )}
+            <span>Minting {token} to your wallet on Chain 400…</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Switch cleanly to Direct Crypto Deposit if user toggles to Crypto (MEC / tUSDT)
+  if (depositMethod === 'crypto') {
+    return (
+      <div className="space-y-2.5">
+        <div className="inline-flex items-center rounded-xl bg-[#eef1f5] p-0.5 text-[11.5px]">
+          <button
+            type="button"
+            onClick={() => setDepositMethod('naira')}
+            className="rounded-lg px-3 py-1 font-medium text-[#525d6d] hover:text-[#0f172a] cursor-pointer"
+          >
+            Naira (Paystack)
+          </button>
+          <button
+            type="button"
+            onClick={() => setDepositMethod('crypto')}
+            className="rounded-lg bg-white px-3 py-1 font-semibold text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)] cursor-pointer"
+          >
+            Crypto (MEC / tUSDT)
+          </button>
+        </div>
+        <InlineCryptoDepositCard initialAsset={token} />
       </div>
     );
   }
@@ -308,7 +757,7 @@ export function InlineBankDepositCard({
         </div>
         <div className="pt-3 border-t border-[#f1f3f6] flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs text-[#64748b]">
-            Connect a real wallet so TekPay can mint {token} on Chain 400.
+            Sign in so TekPay can mint {token} straight to your Chain 400 wallet.
           </span>
           <button
             type="button"
@@ -324,124 +773,121 @@ export function InlineBankDepositCard({
   }
 
   return (
-    <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4">
-      {/* Top Amount + Token Switcher */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-baseline gap-6">
-          <div>
-            <p className="text-[11.5px] text-[#64748b]">Pay via Paystack</p>
-            <p className="mt-0.5 text-lg font-bold text-[#0f172a] tabular-nums">
-              ₦{amountNgn.toLocaleString('en-US')}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11.5px] text-[#64748b]">Minted on Chain 400</p>
-            <p className="mt-0.5 text-lg font-bold font-mono text-[#0f172a] tabular-nums">
-              ~{estimatedDisplay} {token}
-            </p>
-          </div>
-        </div>
-
-        <div
-          className="inline-flex items-center rounded-lg bg-[#f3f5f8] p-0.5"
-          role="group"
-          aria-label="Receive token"
-        >
-          {(['tUSDT', 'MEC'] as const).map((tk) => (
-            <button
-              key={tk}
-              type="button"
-              disabled={initializing || verifying}
-              onClick={() => void initPaystackSession(tk)}
-              className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                token === tk
-                  ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
-                  : 'text-[#64748b] hover:text-[#0f172a]'
-              }`}
-            >
-              {tk}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Live Paystack Session Summary */}
-      <div className="rounded-xl border border-[#e8ecf2] bg-[#f8f9fb] p-3.5 space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#eceef2]">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#dce4ef] bg-white px-2.5 py-0.5 text-[10.5px] font-semibold text-[#0f4c81]">
-            <ShieldCheck className="h-3 w-3" />
-            <span>
-              Paystack Checkout ·{' '}
-              {session?.paystackMode === 'live' ? 'Live' : 'Test Mode'}
-            </span>
-          </span>
-          <span className="text-[11px] text-[#64748b] tabular-nums">
-            Live rate: ₦{ngnPerUsd.toLocaleString('en-US')} / USD
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="text-[#64748b]">Destination wallet</span>
-          <span className="font-mono font-medium text-[#0f172a]">
-            {address!.slice(0, 6)}…{address!.slice(-4)} (ME Network)
-          </span>
-        </div>
-
-        {session && (
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-[#64748b]">Paystack reference</span>
-            <span className="font-mono text-[#0f172a]">{session.reference}</span>
-          </div>
-        )}
-
-        <p className="pt-1 text-[11.5px] text-[#525d6d] leading-relaxed">
-          Complete Paystack&apos;s hosted test card or bank step, then verify to
-          mint real <span className="font-mono font-medium">{token}</span> to
-          your wallet on Chain 400.
-        </p>
-      </div>
-
-      {error && <p className="text-xs text-[#991b1b] font-medium">{error}</p>}
-
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-0.5">
+    <div className="space-y-2.5">
+      {/* Method Toggle: Naira (Paystack) vs Crypto (MEC / tUSDT) */}
+      <div className="inline-flex items-center rounded-xl bg-[#eef1f5] p-0.5 text-[11.5px]">
         <button
           type="button"
-          disabled={initializing || verifying}
-          onClick={() => void openPaystackCheckout()}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
-            openedCheckout
-              ? 'border border-[#e2e8f0] bg-white text-[#0f172a] hover:bg-[#f8f9fb]'
-              : 'bg-[#0d1117] text-white hover:bg-[#1f2937]'
-          }`}
+          onClick={() => setDepositMethod('naira')}
+          className="rounded-lg bg-white px-3 py-1 font-semibold text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)] cursor-pointer"
         >
-          {initializing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          <span>
-            {initializing
-              ? 'Preparing Paystack…'
-              : `Pay ₦${amountNgn.toLocaleString('en-US')} with Paystack`}
-          </span>
-          {!initializing && <ExternalLink className="h-3.5 w-3.5" />}
+          Naira (Paystack)
         </button>
+        <button
+          type="button"
+          onClick={() => setDepositMethod('crypto')}
+          className="rounded-lg px-3 py-1 font-medium text-[#525d6d] hover:text-[#0f172a] cursor-pointer"
+        >
+          Crypto (MEC / tUSDT)
+        </button>
+      </div>
 
-        {session && (
+      <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4">
+        {/* Top Amount + Receive Token Switcher */}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-baseline gap-6">
+            <div>
+              <p className="text-[11.5px] text-[#64748b]">Pay in-app</p>
+              <p className="mt-0.5 text-lg font-bold text-[#0f172a] tabular-nums">
+                ₦{amountNgn.toLocaleString('en-US')}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11.5px] text-[#64748b]">Minted on Chain 400</p>
+              <p className="mt-0.5 text-lg font-bold font-mono text-[#0f172a] tabular-nums">
+                ~{estimatedDisplay} {token}
+              </p>
+            </div>
+          </div>
+
+          <div
+            className="inline-flex items-center rounded-lg bg-[#f3f5f8] p-0.5"
+            role="group"
+            aria-label="Receive token"
+          >
+            {(['tUSDT', 'MEC'] as const).map((tk) => (
+              <button
+                key={tk}
+                type="button"
+                disabled={initializing || progressStage !== 'idle'}
+                onClick={() => void initPaystackSession(tk)}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  token === tk
+                    ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                    : 'text-[#64748b] hover:text-[#0f172a]'
+                }`}
+              >
+                {tk}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Clean Paystack In-App Checkout Summary */}
+        <div className="rounded-xl border border-[#e8ecf2] bg-[#f8f9fb] p-3.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#eceef2]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#dce4ef] bg-white px-2.5 py-0.5 text-[10.5px] font-semibold text-[#0f4c81]">
+              <ShieldCheck className="h-3 w-3" />
+              <span>
+                In-App Paystack ·{' '}
+                {session?.paystackMode === 'live' ? 'Live' : 'Test Mode'}
+              </span>
+            </span>
+            <span className="text-[11px] text-[#64748b] tabular-nums">
+              Live rate: ₦{ngnPerUsd.toLocaleString('en-US')} / USD
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-[#64748b]">Destination wallet</span>
+            <span className="font-mono font-medium text-[#0f172a]">
+              {address!.slice(0, 6)}…{address!.slice(-4)} (ME Network)
+            </span>
+          </div>
+
+          {session && (
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-[#64748b]">Paystack reference</span>
+              <span className="font-mono text-[#0f172a]">{session.reference}</span>
+            </div>
+          )}
+        </div>
+
+        {error && <p className="text-xs text-[#991b1b] font-medium">{error}</p>}
+
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-0.5">
+          <span className="text-xs text-[#64748b]">
+            Opens right inside TekPay · auto-mints on completion
+          </span>
+
           <button
             type="button"
-            disabled={verifying || initializing}
-            onClick={() => void verifyAndMint()}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
-              openedCheckout
-                ? 'bg-[#0d1117] text-white hover:bg-[#1f2937]'
-                : 'border border-[#e2e8f0] bg-white text-[#0f172a] hover:bg-[#f8f9fb]'
-            }`}
+            disabled={initializing || progressStage === 'paying'}
+            onClick={() => void openInAppPaystack()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
           >
-            {verifying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {(initializing || progressStage === 'paying') && (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            )}
             <span>
-              {verifying
-                ? 'Verifying & minting on Chain 400…'
-                : `Verify Paystack & Mint ${token}`}
+              {initializing
+                ? 'Preparing Paystack…'
+                : progressStage === 'paying'
+                  ? 'Paystack checkout open…'
+                  : `Pay ₦${amountNgn.toLocaleString('en-US')} now`}
             </span>
           </button>
-        )}
+        </div>
       </div>
     </div>
   );
@@ -491,6 +937,7 @@ export function InlineBankCashoutCard({
   const [receipt, setReceipt] = useState<InlineBankReceipt | null>(
     initialReceipt ?? null
   );
+  const [receiptModal, setReceiptModal] = useState<ReceiptModalData | null>(null);
   const bankBoxRef = useRef<HTMLDivElement | null>(null);
   const autoResolvedRef = useRef(false);
 
@@ -616,7 +1063,6 @@ export function InlineBankCashoutCard({
         throw new Error('Wallet client unavailable. Please reconnect and retry.');
       }
 
-      // 1. Real on-chain ERC-20 approve + TekPayEscrow.lockEscrow() on Chain 400
       const { orderId, lockTxHash } = await lockBankCashoutEscrowOnChain({
         walletClient,
         account: address,
@@ -627,7 +1073,6 @@ export function InlineBankCashoutCard({
         onStatus: setSendStep,
       });
 
-      // 2. Verify on-chain lock, register Paystack Transfer Recipient, and release escrow
       setSendStep('Registering Paystack payout…');
       const res = await fetch('/api/paystack/cashout', {
         method: 'POST',
@@ -661,6 +1106,7 @@ export function InlineBankCashoutCard({
         txHash: data.lockTxHash,
         releaseTxHash: data.releaseTxHash,
         paystackRecipientMode: data.paystackRecipientMode,
+        settledAtIso: data.settledAtIso || new Date().toISOString(),
       };
       setReceipt(nextReceipt);
       onSettled?.(nextReceipt);
@@ -673,7 +1119,6 @@ export function InlineBankCashoutCard({
         txHash: data.lockTxHash,
       });
 
-      // Refresh live on-chain balance immediately!
       await refreshBalances();
     } catch (err) {
       setNubanError(
@@ -687,54 +1132,128 @@ export function InlineBankCashoutCard({
     }
   }
 
+  function openCashoutReceiptModal(rcpt: InlineBankReceipt) {
+    setReceiptModal({
+      kind: 'cashout',
+      title: 'Bank Transfer Payment',
+      statusLabel: 'Confirmed on-chain',
+      amountNgn: rcpt.amountNgn || amountNgn,
+      tokenAmount: rcpt.tokenAmount,
+      token: rcpt.token,
+      reference: rcpt.bankReceiptId || rcpt.reference,
+      timestampIso: rcpt.settledAtIso || new Date().toISOString(),
+      counterparty: rcpt.accountName,
+      bankDetails: `${rcpt.bankName || 'Nigerian Bank'} · ****${(
+        rcpt.accountNumber || '0000'
+      ).slice(-4)}`,
+      channel: 'Bank transfer (TekPayEscrow + Paystack)',
+      walletAddress: address || undefined,
+      txHash: rcpt.txHash,
+      releaseTxHash: rcpt.releaseTxHash,
+    });
+  }
+
+  // Settled 10kobo-Style Payment Receipt Card (exact calm visual grammar!)
   if (receipt) {
+    const ngnTotal = receipt.amountNgn || amountNgn;
+    const maskedAcct = receipt.accountNumber
+      ? `****${receipt.accountNumber.slice(-4)}`
+      : '';
     return (
-      <div className="rounded-2xl border border-emerald-200/80 bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>
-              ₦{receipt.amountNgn.toLocaleString('en-US')} settled to{' '}
-              {receipt.accountName || 'Verified Account'}
-            </span>
-          </span>
-          <span className="text-[11.5px] font-mono text-[#64748b]">
-            {receipt.bankReceiptId}
-          </span>
+      <>
+        <div className="space-y-3">
+          <div className="rounded-2xl border border-[#e8ecf2] bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4 max-w-[430px]">
+            {/* Top Status Row */}
+            <div className="flex items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f3f5f8] text-[#0f172a]">
+                <ArrowUp className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-[14.5px] font-semibold text-[#0f172a] leading-tight">
+                  Payment
+                </p>
+                <p className="text-xs text-[#64748b] mt-0.5">Approved</p>
+              </div>
+            </div>
+
+            {/* Recipient + Amount */}
+            <div className="flex items-start justify-between gap-4 pt-1">
+              <div className="min-w-0 space-y-1">
+                <p className="text-[14px] font-semibold text-[#0f172a] truncate">
+                  {receipt.accountName || 'Verified Account'}
+                </p>
+                <p className="text-xs text-[#64748b] truncate">
+                  {receipt.accountName ? `${receipt.accountName}, ` : ''}
+                  {receipt.bankName} {maskedAcct}
+                </p>
+                <p className="text-xs text-[#64748b] pt-0.5">Bank transfer</p>
+                <p className="text-xs font-semibold text-[#0f172a]">Paid</p>
+                <button
+                  type="button"
+                  onClick={() => openCashoutReceiptModal(receipt)}
+                  className="pt-0.5 text-xs font-semibold text-[#0f172a] underline underline-offset-2 hover:text-[#0f4c81] cursor-pointer"
+                >
+                  Get receipt
+                </button>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="text-[14.5px] font-bold text-[#0f172a] tabular-nums">
+                  ₦{ngnTotal.toLocaleString('en-US')}
+                </p>
+                <p className="text-xs font-mono text-[#64748b] tabular-nums mt-0.5">
+                  {receipt.tokenAmount} {receipt.token}
+                </p>
+              </div>
+            </div>
+
+            {/* Total Divider */}
+            <div className="border-t border-[#f1f3f6] pt-3 flex items-center justify-between gap-2 text-[13.5px]">
+              <span className="font-semibold text-[#0f172a]">Total</span>
+              <span className="font-bold text-[#0f172a] tabular-nums">
+                ₦{ngnTotal.toLocaleString('en-US')} ({receipt.tokenAmount}{' '}
+                {receipt.token})
+              </span>
+            </div>
+
+            {/* Receipt & On-Chain Transaction Hash Footer */}
+            <div className="border-t border-[#f1f3f6] pt-3 space-y-1 text-xs">
+              <p className="font-semibold text-[#0f172a]">Receipt</p>
+              <p className="text-[#64748b] tabular-nums">
+                {formatReceiptDate(
+                  receipt.settledAtIso || new Date().toISOString()
+                )}
+              </p>
+              {receipt.txHash && (
+                <p className="text-[#525d6d] font-mono text-[11.5px]">
+                  Transaction {receipt.txHash.slice(0, 10)}…
+                  {receipt.txHash.slice(-6)}{' '}
+                  <button
+                    type="button"
+                    onClick={() => openCashoutReceiptModal(receipt)}
+                    className="font-sans font-semibold text-[#0f172a] hover:underline cursor-pointer ml-1"
+                  >
+                    View
+                  </button>
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex justify-center pt-0.5">
+            <div className="rounded-full bg-[#eef1f5] px-4 py-1.5 text-[12px] text-[#525d6d]">
+              Your payment to {receipt.accountName || 'recipient'} has been
+              delivered.
+            </div>
+          </div>
         </div>
 
-        <p className="text-xs text-[#525d6d]">
-          {receipt.bankName} · {receipt.accountNumber} · Escrowed {receipt.tokenAmount}{' '}
-          {receipt.token} on Chain 400
-        </p>
-
-        {(receipt.txHash || receipt.releaseTxHash) && (
-          <div className="pt-2.5 border-t border-emerald-100 flex flex-wrap items-center gap-4 text-xs">
-            {receipt.txHash && (
-              <a
-                href={explorerTxUrl(receipt.txHash)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
-              >
-                <span>Escrow lock tx</span>
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            )}
-            {receipt.releaseTxHash && (
-              <a
-                href={explorerTxUrl(receipt.releaseTxHash)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
-              >
-                <span>Escrow release tx</span>
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            )}
-          </div>
+        {receiptModal && (
+          <ReceiptModal
+            receipt={receiptModal}
+            onClose={() => setReceiptModal(null)}
+          />
         )}
-      </div>
+      </>
     );
   }
 

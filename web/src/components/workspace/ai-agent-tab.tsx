@@ -25,6 +25,7 @@ import {
   fetchBanksCached,
   InlineBankCashoutCard,
   InlineBankDepositCard,
+  InlineCryptoDepositCard,
   type InlineBankReceipt,
   type InlinePaystackDepositSession,
 } from '@/components/workspace/ask-bank-cards';
@@ -85,6 +86,10 @@ type ChatMessageCard =
       receipt?: InlineBankReceipt | null;
     }
   | {
+      type: 'crypto_deposit';
+      initialAsset: 'tUSDT' | 'MEC';
+    }
+  | {
       type: 'cashout';
       amountNgn: number;
       tokenAmount: string;
@@ -123,9 +128,9 @@ const STORAGE_KEY = 'tekpay.ask.threads.v1';
 
 const SUGGESTION_PILLS: string[] = [
   'Deposit ₦5,000',
+  'Deposit MEC / tUSDT',
   'Pay $25 to Kola Commerce',
   'Cash out ₦70,000 to a bank',
-  'Set a $100 spend limit',
   'What is my balance?',
 ];
 
@@ -283,6 +288,8 @@ export function AiAgentTab({
           txHash: data.mintTxHash,
           gasDripAmountMec: data.gasDripAmountMec,
           paystackChannel: data.channel,
+          onChainMinted: Boolean(data.onChainMinted),
+          settledAtIso: data.settledAtIso || new Date().toISOString(),
         };
         const tid = `chat_${Date.now().toString(36)}`;
         const thread: StoredChatThread = {
@@ -604,16 +611,62 @@ export function AiAgentTab({
         return;
       }
 
-      // 2. Naira bank deposit intent — initialize REAL Paystack Checkout + Chain 400 mint session
+      // 2a. Direct Crypto Deposit intent (MEC / tUSDT / USDC / wallet address)
+      const isCryptoDepositAsk =
+        (/\b(deposit|receive|fund|add)\b.*\b(mec|usdc|usdt|tusdt|crypto|token)\b/i.test(
+          lower
+        ) &&
+          !/₦|\bngn\b|\bnaira\b|\bpaystack\b|\bbank\b/i.test(lower)) ||
+        /\b(my\s+(deposit|wallet)\s+address|receive\s+(mec|usdc|tusdt|crypto))\b/i.test(
+          lower
+        );
+
+      if (isCryptoDepositAsk) {
+        const initialAsset: 'tUSDT' | 'MEC' =
+          /\bmec\b/i.test(lower) && !/\b(tusdt|usdc|usdt)\b/i.test(lower)
+            ? 'MEC'
+            : 'tUSDT';
+        appendAssistant({
+          id: `a_${Date.now().toString(36)}`,
+          role: 'assistant',
+          text: `Send ${initialAsset === 'MEC' ? 'MEC' : 'tUSDT (USDC)'} on ME Network Testnet (Chain 400) to your deposit address below, or claim 1,000 test tUSDT from the faucet.`,
+          card: {
+            type: 'crypto_deposit',
+            initialAsset,
+          },
+        });
+        return;
+      }
+
+      // 2b. Naira bank deposit intent (supports multi-turn "i want to deposit" -> "1500"!)
+      const lastAssistantMsg = [...messages]
+        .reverse()
+        .find((m) => m.role === 'assistant');
+      const awaitingDepositAmount = Boolean(
+        lastAssistantMsg &&
+          /how much naira would you like to deposit/i.test(lastAssistantMsg.text) &&
+          /^\s*₦?\s*\d[\d,]*(?:\.\d+)?\s*(?:ngn|naira)?\s*$/i.test(prompt)
+      );
+
       const isDepositAsk =
-        /\b(deposit|fund|top\s*up|add\s+(money|naira|ngn|funds))\b/i.test(lower) &&
-        !/\b(withdraw|cash\s*out|send to)\b/i.test(lower);
+        awaitingDepositAmount ||
+        (/\b(deposit|fund|top\s*up|add\s+(money|naira|ngn|funds))\b/i.test(lower) &&
+          !/\b(withdraw|cash\s*out|send to)\b/i.test(lower));
 
       if (isDepositAsk) {
         const numMatch = prompt.match(/(\d[\d,]*(?:\.\d+)?)/);
-        const amountNgn = numMatch
-          ? Math.max(100, Math.round(Number(numMatch[1].replace(/,/g, ''))))
-          : 5000;
+        if (!numMatch) {
+          appendAssistant({
+            id: `a_${Date.now().toString(36)}`,
+            role: 'assistant',
+            text: 'How much naira would you like to deposit? (Or type "Deposit MEC / tUSDT" for a direct crypto deposit.)',
+          });
+          return;
+        }
+        const amountNgn = Math.max(
+          100,
+          Math.round(Number(numMatch[1].replace(/,/g, '')))
+        );
         const estimatedUsdt = Number((amountNgn / ngnPerUsd).toFixed(2));
         const token: 'tUSDT' | 'MEC' = /\bmec\b/i.test(prompt) ? 'MEC' : 'tUSDT';
 
@@ -655,7 +708,7 @@ export function AiAgentTab({
           id: `a_${Date.now().toString(36)}`,
           role: 'assistant',
           text: session
-            ? `Paystack Checkout is ready for ₦${amountNgn.toLocaleString('en-US')}. Complete Paystack's hosted payment step, then tap Verify to mint ~${session.tokenAmount} ${token} directly to your ME Network Testnet wallet.`
+            ? `Your ₦${amountNgn.toLocaleString('en-US')} Paystack deposit is ready. Tap Pay below to complete it right inside TekPay and mint ~${session.tokenAmount} ${token} on Chain 400.`
             : `I've prepared a ₦${amountNgn.toLocaleString('en-US')} Paystack deposit (~${estimatedUsdt.toFixed(2)} ${token}). Sign in below so TekPay can mint directly to your ME Network wallet.`,
           card: {
             type: 'deposit',
@@ -1031,6 +1084,12 @@ export function AiAgentTab({
                         receipt={msg.card.receipt}
                         onSessionChange={(sess) => saveDepositSession(msg.id, sess)}
                         onSettled={(rcpt) => saveCardReceipt(msg.id, rcpt)}
+                      />
+                    )}
+
+                    {msg.card?.type === 'crypto_deposit' && (
+                      <InlineCryptoDepositCard
+                        initialAsset={msg.card.initialAsset}
                       />
                     )}
 
