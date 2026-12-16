@@ -21,6 +21,13 @@ import {
 import { createPublicClient, formatUnits, http, parseUnits } from 'viem';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import { TekPayMark } from '@/components/tekpay-logo';
+import {
+  fetchBanksCached,
+  InlineBankCashoutCard,
+  InlineBankDepositCard,
+  type InlineBankReceipt,
+  type InlineDepositQuote,
+} from '@/components/workspace/ask-bank-cards';
 import type { BankTabPrefill } from '@/components/workspace/bank-tab';
 import { formatFiat } from '@/lib/fx';
 import {
@@ -74,6 +81,18 @@ type ChatMessageCard =
       amountNgn: number;
       estimatedUsdt: number;
       ngnPerUsd: number;
+      quote?: InlineDepositQuote;
+      receipt?: InlineBankReceipt | null;
+    }
+  | {
+      type: 'cashout';
+      amountNgn: number;
+      tokenAmount: string;
+      token: 'tUSDT' | 'MEC';
+      ngnPerUsd: number;
+      accountNumber?: string;
+      bankHint?: string;
+      receipt?: InlineBankReceipt | null;
     }
   | {
       type: 'policy';
@@ -229,11 +248,12 @@ export function AiAgentTab({
   const [activeRule, setActiveRule] = useState<GuardRuleId | null>(null);
   const [ruleResult, setRuleResult] = useState<GuardCheckResponse | null>(null);
 
-  // Load saved threads on mount
+  // Load saved threads & prefetch 301 Nigerian banks directory on mount
   useEffect(() => {
     const loaded = loadStoredThreads();
     setThreads(loaded);
     onThreadsUpdated?.(summarizeThreads(loaded));
+    void fetchBanksCached();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -514,7 +534,7 @@ export function AiAgentTab({
         return;
       }
 
-      // 2. Naira bank deposit intent
+      // 2. Naira bank deposit intent — create live virtual account directly inside chat
       const isDepositAsk =
         /\b(deposit|fund|top\s*up|add\s+(money|naira|ngn|funds))\b/i.test(lower) &&
         !/\b(withdraw|cash\s*out|send to)\b/i.test(lower);
@@ -525,15 +545,47 @@ export function AiAgentTab({
           ? Math.max(500, Math.round(Number(numMatch[1].replace(/,/g, ''))))
           : 5000;
         const estimatedUsdt = Number((amountNgn / ngnPerUsd).toFixed(2));
+        const token: 'tUSDT' | 'MEC' = /\bmec\b/i.test(prompt) ? 'MEC' : 'tUSDT';
+
+        let quote: InlineDepositQuote | undefined;
+        try {
+          const depRes = await fetch('/api/sandbox/bank-webhook', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'create_deposit',
+              amountNgn,
+              token,
+              tokenAmount: estimatedUsdt.toFixed(2),
+            }),
+          });
+          const depData = await depRes.json();
+          if (depData.ok && depData.virtualAccount) {
+            quote = {
+              reference: depData.reference,
+              virtualAccount: depData.virtualAccount,
+              amountNgn: depData.amountNgn,
+              token,
+              tokenAmount: depData.tokenAmount,
+              expiresAtIso: depData.expiresAtIso,
+            };
+          }
+        } catch {
+          quote = undefined;
+        }
+
         appendAssistant({
           id: `a_${Date.now().toString(36)}`,
           role: 'assistant',
-          text: `I've prepared a ₦${amountNgn.toLocaleString('en-US')} Naira deposit. At today's rate (₦${ngnPerUsd.toLocaleString('en-US')} per $1), you'll receive approximately ${estimatedUsdt.toFixed(2)} tUSDT in your ME Network wallet.`,
+          text: quote
+            ? `Transfer ₦${amountNgn.toLocaleString('en-US')} to the account below and tap "I've made the transfer" to credit ~${estimatedUsdt.toFixed(2)} ${token} straight to your wallet.`
+            : `I've prepared a ₦${amountNgn.toLocaleString('en-US')} Naira deposit (~${estimatedUsdt.toFixed(2)} ${token}).`,
           card: {
             type: 'deposit',
             amountNgn,
             estimatedUsdt,
             ngnPerUsd,
+            quote,
           },
         });
         return;
@@ -603,6 +655,33 @@ export function AiAgentTab({
         }
       }
 
+      // If it's a safe Naira bank payout/cashout, render the live inline Bank Bridge payout card right here in chat
+      if (
+        proposal.kind === 'naira_cashout' &&
+        proposal.verdict !== 'BLOCKED_BY_GUARD'
+      ) {
+        const amountNgn = proposal.fiatAmount
+          ? Math.round(proposal.fiatAmount)
+          : Math.round(proposal.amount * ngnPerUsd);
+        appendAssistant({
+          id: `a_${Date.now().toString(36)}`,
+          role: 'assistant',
+          text: proposal.nuban?.accountNumber
+            ? `Verifying account ${proposal.nuban.accountNumber} for your ₦${amountNgn.toLocaleString('en-US')} payout. Confirm below once verified.`
+            : `Choose the recipient bank and enter their 10-digit NUBAN below to send ₦${amountNgn.toLocaleString('en-US')} (${proposal.amount.toFixed(2)} ${proposal.token}) right here.`,
+          card: {
+            type: 'cashout',
+            amountNgn,
+            tokenAmount: proposal.amount.toFixed(2),
+            token: proposal.token,
+            ngnPerUsd,
+            accountNumber: proposal.nuban?.accountNumber,
+            bankHint: proposal.nuban?.bankHint,
+          },
+        });
+        return;
+      }
+
       const assistantReply =
         proposal.verdict === 'BLOCKED_BY_GUARD'
           ? `I stopped this payment for your safety. ${
@@ -610,13 +689,7 @@ export function AiAgentTab({
                 ? 'The destination address does not have a verified ME ID.'
                 : `It exceeds your on-chain spend cap (${maxPerTx} tUSDT/tx · ${dailyCap} tUSDT/day).`
             } Nothing left your wallet.`
-          : proposal.kind === 'naira_cashout'
-            ? `I've prepared your Naira bank withdrawal for ${proposal.amount.toFixed(2)} ${proposal.token}${
-                proposal.fiatAmount
-                  ? ` (≈ ₦${Math.round(proposal.fiatAmount).toLocaleString('en-US')})`
-                  : ''
-              }. Review the details below to continue to Bank Bridge.`
-            : `Ready for your review. ${proposal.recipientName} is ME ID verified, and this payment passes your safety checks. Nothing moves until you approve.`;
+          : `Ready for your review. ${proposal.recipientName} is ME ID verified, and this payment passes your safety checks. Nothing moves until you approve.`;
 
       appendAssistant({
         id: `a_${Date.now().toString(36)}`,
@@ -640,6 +713,28 @@ export function AiAgentTab({
     } finally {
       setBusy(false);
     }
+  }
+
+  function saveCardReceipt(messageId: string, receipt: InlineBankReceipt) {
+    if (!currentThreadId) return;
+    const tid = currentThreadId;
+    updateThreads((prev) =>
+      prev.map((t) =>
+        t.id === tid
+          ? {
+              ...t,
+              updatedAt: Date.now(),
+              messages: t.messages.map((m) => {
+                if (m.id !== messageId || !m.card) return m;
+                if (m.card.type === 'deposit' || m.card.type === 'cashout') {
+                  return { ...m, card: { ...m.card, receipt } };
+                }
+                return m;
+              }),
+            }
+          : t
+      )
+    );
   }
 
   function startNewChat() {
@@ -809,68 +904,69 @@ export function AiAgentTab({
                         <div className="pt-3 border-t border-[#f1f3f6] flex flex-wrap items-center gap-2">
                           <button
                             type="button"
-                            onClick={() =>
-                              onOpenBank
-                                ? onOpenBank({ direction: 'deposit' })
-                                : router.push('/app?tab=bank')
-                            }
+                            onClick={() => void handleSend('Deposit ₦5,000')}
                             className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
                           >
-                            <span>Deposit Naira</span>
+                            <span>Deposit ₦5,000</span>
                             <ArrowRight className="h-3.5 w-3.5" />
                           </button>
                           <button
                             type="button"
                             onClick={() =>
-                              onOpenPay ? onOpenPay() : router.push('/app?tab=pay')
+                              void handleSend('Cash out ₦70,000 to a bank')
                             }
                             className="inline-flex items-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
                           >
-                            <span>Pay &amp; Shop</span>
+                            <span>Send to Nigerian bank</span>
                           </button>
                         </div>
                       </div>
                     )}
 
-                    {msg.card?.type === 'deposit' && (
-                      <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-3.5">
-                        <div className="grid grid-cols-2 gap-3 text-xs">
-                          <div>
-                            <p className="text-[#64748b]">You deposit</p>
-                            <p className="mt-0.5 text-base font-bold text-[#0f172a] tabular-nums">
-                              ₦{msg.card.amountNgn.toLocaleString('en-US')}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-[#64748b]">Estimated credit</p>
-                            <p className="mt-0.5 text-base font-bold text-[#0f172a] font-mono tabular-nums">
-                              ~{msg.card.estimatedUsdt.toFixed(2)} tUSDT
-                            </p>
-                          </div>
-                        </div>
-                        <div className="pt-3 border-t border-[#f1f3f6] flex flex-wrap items-center justify-between gap-3">
-                          <span className="text-xs text-[#64748b] tabular-nums">
-                            Rate: ₦{msg.card.ngnPerUsd.toLocaleString('en-US')} / USD
+                    {msg.card?.type === 'deposit' &&
+                      (msg.card.quote ? (
+                        <InlineBankDepositCard
+                          quote={msg.card.quote}
+                          ngnPerUsd={msg.card.ngnPerUsd}
+                          receipt={msg.card.receipt}
+                          onSettled={(rcpt) => saveCardReceipt(msg.id, rcpt)}
+                        />
+                      ) : (
+                        <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-3">
+                          <span className="text-xs text-[#525d6d] tabular-nums">
+                            ₦{msg.card.amountNgn.toLocaleString('en-US')} → ~
+                            {msg.card.estimatedUsdt.toFixed(2)} tUSDT
                           </span>
                           <button
                             type="button"
                             onClick={() => {
-                              const ngn = String(
-                                msg.card?.type === 'deposit' ? msg.card.amountNgn : 5000
+                              const ngn =
+                                msg.card?.type === 'deposit'
+                                  ? msg.card.amountNgn
+                                  : 5000;
+                              void handleSend(
+                                `Deposit ₦${ngn.toLocaleString('en-US')}`
                               );
-                              if (onOpenBank) {
-                                onOpenBank({ direction: 'deposit', depositNgn: ngn });
-                              } else {
-                                router.push('/app?tab=bank');
-                              }
                             }}
                             className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
                           >
-                            <span>Continue to Bank Bridge</span>
+                            <span>Get virtual bank account</span>
                             <ArrowRight className="h-3.5 w-3.5" />
                           </button>
                         </div>
-                      </div>
+                      ))}
+
+                    {msg.card?.type === 'cashout' && (
+                      <InlineBankCashoutCard
+                        amountNgn={msg.card.amountNgn}
+                        tokenAmount={msg.card.tokenAmount}
+                        token={msg.card.token}
+                        ngnPerUsd={msg.card.ngnPerUsd}
+                        initialAccountNumber={msg.card.accountNumber}
+                        initialBankHint={msg.card.bankHint}
+                        receipt={msg.card.receipt}
+                        onSettled={(rcpt) => saveCardReceipt(msg.id, rcpt)}
+                      />
                     )}
 
                     {msg.card?.type === 'policy' && (
