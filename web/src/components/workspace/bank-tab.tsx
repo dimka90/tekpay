@@ -27,9 +27,18 @@ interface DepositQuote {
   banner: string;
 }
 
-export function BankTab() {
+export interface BankTabPrefill {
+  direction?: 'withdraw' | 'deposit';
+  depositNgn?: string;
+  withdrawAmount?: string;
+  accountNumber?: string;
+}
+
+export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
   const { fx, addActivity } = useTekPayWallet();
-  const [direction, setDirection] = useState<'withdraw' | 'deposit'>('withdraw');
+  const [direction, setDirection] = useState<'withdraw' | 'deposit'>(
+    prefill?.direction ?? 'withdraw'
+  );
 
   // Banks directory
   const [banks, setBanks] = useState<NigerianBank[]>([]);
@@ -58,21 +67,29 @@ export function BankTab() {
   }, [dropdownOpen]);
 
   // Withdraw (MEC/tUSDT -> Naira Bank)
-  const [accountNumber, setAccountNumber] = useState('');
+  const [accountNumber, setAccountNumber] = useState(prefill?.accountNumber ?? '');
   const [resolving, setResolving] = useState(false);
   const [nubanResult, setNubanResult] = useState<NubanResolutionResult | null>(null);
   const [nubanError, setNubanError] = useState<string | null>(null);
   const [withdrawToken, setWithdrawToken] = useState<'tUSDT' | 'MEC'>('tUSDT');
-  const [withdrawAmount, setWithdrawAmount] = useState('50');
+  const [withdrawAmount, setWithdrawAmount] = useState(prefill?.withdrawAmount ?? '50');
   const [cashoutRef, setCashoutRef] = useState<string | null>(null);
   const [cashoutSettled, setCashoutSettled] = useState(false);
 
   // Deposit (Naira Bank -> MEC/tUSDT)
-  const [depositNgn, setDepositNgn] = useState('50000');
+  const [depositNgn, setDepositNgn] = useState(prefill?.depositNgn ?? '50000');
   const [depositToken, setDepositToken] = useState<'tUSDT' | 'MEC'>('tUSDT');
   const [depositQuote, setDepositQuote] = useState<DepositQuote | null>(null);
   const [depositSettled, setDepositSettled] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!prefill) return;
+    if (prefill.direction) setDirection(prefill.direction);
+    if (prefill.depositNgn) setDepositNgn(prefill.depositNgn);
+    if (prefill.withdrawAmount) setWithdrawAmount(prefill.withdrawAmount);
+    if (prefill.accountNumber) setAccountNumber(prefill.accountNumber);
+  }, [prefill]);
 
   useEffect(() => {
     fetch('/api/banks')

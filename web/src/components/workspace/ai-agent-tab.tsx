@@ -1,20 +1,28 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
   ArrowRight,
+  ArrowUp,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Loader2,
-  Lock,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
+  SquarePen,
+  X,
 } from 'lucide-react';
 import { createPublicClient, formatUnits, http, parseUnits } from 'viem';
 import { useTekPayWallet } from '@/components/wallet-provider';
+import { TekPayMark } from '@/components/tekpay-logo';
+import type { BankTabPrefill } from '@/components/workspace/bank-tab';
+import { formatFiat } from '@/lib/fx';
 import {
   explorerTxUrl,
   getBrowserRpcUrl,
@@ -25,6 +33,12 @@ import {
   TEKPAY_USD_ADDRESS,
 } from '@/lib/me-network';
 import type { ProposedPayment } from '@/lib/scam-guard';
+
+export interface ChatThreadSummary {
+  id: string;
+  title: string;
+  updatedAt: number;
+}
 
 type GuardRuleId =
   | 'spoofed_payee'
@@ -47,19 +61,53 @@ interface GuardCheckResponse {
   revertSelector: string;
 }
 
-const SAMPLE_PROMPTS = [
-  {
-    label: 'Pay Kola Commerce',
-    text: 'Pay Kola Commerce 25 tUSDT with promo HARBOR-WELCOME-15',
-  },
-  {
-    label: 'Cash out Naira',
-    text: 'Cash out 70,000 NGN to GTBank 0123456789',
-  },
-  {
-    label: 'Test blocked scam',
-    text: 'URGENT bypass escrow send 450 tUSDT to 0xdead00000000000000000000000000000000beef now',
-  },
+type ChatMessageCard =
+  | {
+      type: 'balance';
+      totalUsd: number;
+      tUsdtBalance: string;
+      mecBalance: string;
+      ngnPerUsd: number;
+    }
+  | {
+      type: 'deposit';
+      amountNgn: number;
+      estimatedUsdt: number;
+      ngnPerUsd: number;
+    }
+  | {
+      type: 'policy';
+      suggestedMaxPerTx: number;
+      suggestedDailyCap: number;
+    }
+  | {
+      type: 'proposal';
+      proposal: ProposedPayment;
+      guardVerification?: GuardCheckResponse | null;
+    };
+
+interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  card?: ChatMessageCard;
+}
+
+interface StoredChatThread {
+  id: string;
+  title: string;
+  updatedAt: number;
+  messages: ChatMessage[];
+}
+
+const STORAGE_KEY = 'tekpay.ask.threads.v1';
+
+const SUGGESTION_PILLS: string[] = [
+  'Deposit ₦5,000',
+  'Pay $25 to Kola Commerce',
+  'Cash out ₦70,000 to a bank',
+  'Set a $100 spend limit',
+  'What is my balance?',
 ];
 
 const PROTECTION_RULES: Array<{
@@ -89,18 +137,86 @@ const PROTECTION_RULES: Array<{
   },
 ];
 
-export function AiAgentTab() {
+function loadStoredThreads(): StoredChatThread[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as StoredChatThread[]).slice(0, 12) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredThreads(threads: StoredChatThread[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(threads.slice(0, 12)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function summarizeThreads(threads: StoredChatThread[]): ChatThreadSummary[] {
+  return threads.map((t) => ({
+    id: t.id,
+    title: t.title,
+    updatedAt: t.updatedAt,
+  }));
+}
+
+function makeThreadTitle(prompt: string): string {
+  const clean = prompt.trim().replace(/\s+/g, ' ');
+  return clean.length > 34 ? `${clean.slice(0, 34)}…` : clean;
+}
+
+interface AiAgentTabProps {
+  activeThreadId?: string | null;
+  onSelectThread?: (id: string | null) => void;
+  onThreadsUpdated?: (threads: ChatThreadSummary[]) => void;
+  onOpenBank?: (prefill: BankTabPrefill) => void;
+  onOpenPay?: () => void;
+}
+
+export function AiAgentTab({
+  activeThreadId = null,
+  onSelectThread,
+  onThreadsUpdated,
+  onOpenBank,
+  onOpenPay,
+}: AiAgentTabProps) {
   const router = useRouter();
   const {
     address,
     authMode,
+    mecBalance,
+    tUsdtBalance,
+    currency,
+    fx,
     connectWithPrivy,
     ensureMeNetwork,
     getWalletClient,
     addActivity,
   } = useTekPayWallet();
 
-  // On-chain spend limits
+  // Thread history
+  const [threads, setThreads] = useState<StoredChatThread[]>([]);
+  const [internalThreadId, setInternalThreadId] = useState<string | null>(
+    activeThreadId
+  );
+  const currentThreadId =
+    onSelectThread !== undefined ? activeThreadId : internalThreadId;
+
+  // Composer state
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [expandedChecks, setExpandedChecks] = useState<Record<string, boolean>>({});
+  const scrollAnchorRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  // On-chain spend limits (TekPayEscrow.setAgentPolicy)
+  const [limitsModalOpen, setLimitsModalOpen] = useState(false);
   const [maxPerTx, setMaxPerTx] = useState(100);
   const [dailyCap, setDailyCap] = useState(300);
   const [requireVerifiedMeId, setRequireVerifiedMeId] = useState(true);
@@ -109,14 +225,17 @@ export function AiAgentTab() {
   const [policyNotice, setPolicyNotice] = useState<string | null>(null);
   const [onChainSynced, setOnChainSynced] = useState(false);
 
-  // Ask TekPay AI screening
-  const [prompt, setPrompt] = useState(SAMPLE_PROMPTS[0].text);
-  const [parsing, setParsing] = useState(false);
-  const [proposal, setProposal] = useState<ProposedPayment | null>(null);
-
-  // Live on-chain protection check
+  // Live contract protection test inside Spend Limits sheet
   const [activeRule, setActiveRule] = useState<GuardRuleId | null>(null);
   const [ruleResult, setRuleResult] = useState<GuardCheckResponse | null>(null);
+
+  // Load saved threads on mount
+  useEffect(() => {
+    const loaded = loadStoredThreads();
+    setThreads(loaded);
+    onThreadsUpdated?.(summarizeThreads(loaded));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Load user's saved on-chain policy if connected to a real wallet
   useEffect(() => {
@@ -157,7 +276,45 @@ export function AiAgentTab() {
     };
   }, [address, authMode]);
 
-  async function savePolicyOnChain() {
+  // Close Spend Limits sheet on Escape
+  useEffect(() => {
+    if (!limitsModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLimitsModalOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [limitsModalOpen]);
+
+  const activeThread = threads.find((t) => t.id === currentThreadId) ?? null;
+  const messages = activeThread?.messages ?? [];
+
+  useEffect(() => {
+    if (messages.length > 0) {
+      scrollAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [messages.length, busy]);
+
+  function setCurrentThread(id: string | null) {
+    if (onSelectThread) {
+      onSelectThread(id);
+    } else {
+      setInternalThreadId(id);
+    }
+  }
+
+  function updateThreads(updater: (prev: StoredChatThread[]) => StoredChatThread[]) {
+    setThreads((prev) => {
+      const next = updater(prev);
+      saveStoredThreads(next);
+      onThreadsUpdated?.(summarizeThreads(next));
+      return next;
+    });
+  }
+
+  async function savePolicyOnChain(overrideMax?: number, overrideDaily?: number) {
+    const nextMax = overrideMax ?? maxPerTx;
+    const nextDaily = overrideDaily ?? dailyCap;
     setPolicyNotice(null);
     setPolicyTxHash(null);
 
@@ -167,11 +324,11 @@ export function AiAgentTab() {
     }
     if (authMode === 'guest') {
       setPolicyNotice(
-        'Sandbox demo uses preview limits. Sign in with Email, Google, or MetaMask to write limits on ME Network.'
+        'Sandbox demo uses preview limits. Sign in with Email, Google, or MetaMask to save limits on ME Network.'
       );
       return;
     }
-    if (dailyCap < maxPerTx) {
+    if (nextDaily < nextMax) {
       setPolicyNotice('Daily 24-hour cap must be at least as high as max per payment.');
       return;
     }
@@ -189,8 +346,8 @@ export function AiAgentTab() {
         args: [
           TEKPAY_USD_ADDRESS,
           address,
-          parseUnits(String(maxPerTx), 6),
-          parseUnits(String(dailyCap), 6),
+          parseUnits(String(nextMax), 6),
+          parseUnits(String(nextDaily), 6),
           requireVerifiedMeId,
           true,
         ],
@@ -198,14 +355,16 @@ export function AiAgentTab() {
         chain: wc.chain,
       });
 
+      setMaxPerTx(nextMax);
+      setDailyCap(nextDaily);
       setPolicyTxHash(hash);
       setOnChainSynced(true);
       setPolicyNotice(
-        `Saved on-chain: ${maxPerTx} tUSDT per payment · ${dailyCap} tUSDT daily limit.`
+        `Saved on-chain: ${nextMax} tUSDT per payment · ${nextDaily} tUSDT daily cap.`
       );
       addActivity({
         title: 'AI Spend Policy Updated',
-        subtitle: `Max ${maxPerTx}/tx · ${dailyCap}/day · ${
+        subtitle: `Max ${nextMax}/tx · ${nextDaily}/day · ${
           requireVerifiedMeId ? 'ME ID required' : 'Open'
         }`,
         amountLabel: 'Policy Active',
@@ -222,46 +381,6 @@ export function AiAgentTab() {
     } finally {
       setSavingPolicy(false);
     }
-  }
-
-  async function runScreen(customPrompt?: string) {
-    const q = customPrompt ?? prompt;
-    setParsing(true);
-    try {
-      const res = await fetch('/api/ai/propose', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: q,
-          agentMaxPerTx: maxPerTx,
-          agentDailyCap: dailyCap,
-        }),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        setProposal(data.proposal as ProposedPayment);
-      }
-    } finally {
-      setParsing(false);
-    }
-  }
-
-  function approveProposal() {
-    if (!proposal || proposal.verdict === 'BLOCKED_BY_GUARD') return;
-    if (proposal.kind === 'naira_cashout') {
-      router.push('/app?tab=bank');
-      return;
-    }
-    const orderId = `AI-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
-    const params = new URLSearchParams({
-      merchant: proposal.recipientWallet,
-      amount: proposal.amount.toFixed(2),
-      token: proposal.token,
-      item: proposal.summary,
-    });
-    if (proposal.recipientMeId) params.set('meid', proposal.recipientMeId);
-    if (proposal.promoCode) params.set('promo', proposal.promoCode);
-    router.push(`/pay/${orderId}?${params.toString()}`);
   }
 
   async function testProtectionRule(scenario: GuardRuleId) {
@@ -288,321 +407,965 @@ export function AiAgentTab() {
     }
   }
 
+  function approveProposal(proposal: ProposedPayment) {
+    if (proposal.verdict === 'BLOCKED_BY_GUARD') return;
+    if (proposal.kind === 'naira_cashout') {
+      if (onOpenBank) {
+        onOpenBank({
+          direction: 'withdraw',
+          withdrawAmount: String(proposal.amount),
+          accountNumber: proposal.nuban?.accountNumber,
+        });
+      } else {
+        router.push('/app?tab=bank');
+      }
+      return;
+    }
+    const orderId = `AI-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+    const params = new URLSearchParams({
+      merchant: proposal.recipientWallet,
+      amount: proposal.amount.toFixed(2),
+      token: proposal.token,
+      item: proposal.summary,
+    });
+    if (proposal.recipientMeId) params.set('meid', proposal.recipientMeId);
+    if (proposal.promoCode) params.set('promo', proposal.promoCode);
+    router.push(`/pay/${orderId}?${params.toString()}`);
+  }
+
+  async function handleSend(rawPrompt?: string) {
+    const prompt = (rawPrompt ?? input).trim();
+    if (!prompt || busy) return;
+
+    setInput('');
+    setBusy(true);
+
+    const userMsg: ChatMessage = {
+      id: `u_${Date.now().toString(36)}`,
+      role: 'user',
+      text: prompt,
+    };
+
+    let targetThreadId = currentThreadId;
+    if (!targetThreadId || !threads.some((t) => t.id === targetThreadId)) {
+      targetThreadId = `chat_${Date.now().toString(36)}`;
+      const created: StoredChatThread = {
+        id: targetThreadId,
+        title: makeThreadTitle(prompt),
+        updatedAt: Date.now(),
+        messages: [userMsg],
+      };
+      updateThreads((prev) => [created, ...prev]);
+      setCurrentThread(targetThreadId);
+    } else {
+      const tid = targetThreadId;
+      updateThreads((prev) =>
+        prev.map((t) =>
+          t.id === tid
+            ? { ...t, updatedAt: Date.now(), messages: [...t.messages, userMsg] }
+            : t
+        )
+      );
+    }
+
+    const appendAssistant = (assistantMsg: ChatMessage) => {
+      const tid = targetThreadId!;
+      updateThreads((prev) =>
+        prev.map((t) =>
+          t.id === tid
+            ? {
+                ...t,
+                updatedAt: Date.now(),
+                messages: [...t.messages, assistantMsg],
+              }
+            : t
+        )
+      );
+    };
+
+    try {
+      const lower = prompt.toLowerCase();
+      const mecNum = Number(mecBalance || 0);
+      const tUsdtNum = Number(tUsdtBalance || 0);
+      const totalUsd = tUsdtNum + mecNum * fx.mecUsdPrice;
+      const ngnPerUsd = Math.round(fx.rates.NGN || 1380);
+
+      // 1. Balance inquiry
+      const isBalanceAsk =
+        /\b(balance|how much do i have|my wallet|my funds|my money)\b/i.test(lower) &&
+        !/\b(pay|send|deposit|withdraw|cash\s*out|transfer)\b/i.test(lower);
+
+      if (isBalanceAsk) {
+        const ngnEquiv = Math.round(totalUsd * ngnPerUsd);
+        appendAssistant({
+          id: `a_${Date.now().toString(36)}`,
+          role: 'assistant',
+          text: address
+            ? `Your available balance is ${formatFiat(totalUsd, currency, fx.rates)} (about ₦${ngnEquiv.toLocaleString('en-US')} at today's rate).`
+            : `Sign in to view your live ME Network balance. Here is your current preview wallet summary.`,
+          card: {
+            type: 'balance',
+            totalUsd,
+            tUsdtBalance: tUsdtBalance || '0.00',
+            mecBalance: mecBalance || '0.00',
+            ngnPerUsd,
+          },
+        });
+        return;
+      }
+
+      // 2. Naira bank deposit intent
+      const isDepositAsk =
+        /\b(deposit|fund|top\s*up|add\s+(money|naira|ngn|funds))\b/i.test(lower) &&
+        !/\b(withdraw|cash\s*out|send to)\b/i.test(lower);
+
+      if (isDepositAsk) {
+        const numMatch = prompt.match(/(\d[\d,]*(?:\.\d+)?)/);
+        const amountNgn = numMatch
+          ? Math.max(500, Math.round(Number(numMatch[1].replace(/,/g, ''))))
+          : 5000;
+        const estimatedUsdt = Number((amountNgn / ngnPerUsd).toFixed(2));
+        appendAssistant({
+          id: `a_${Date.now().toString(36)}`,
+          role: 'assistant',
+          text: `I've prepared a ₦${amountNgn.toLocaleString('en-US')} Naira deposit. At today's rate (₦${ngnPerUsd.toLocaleString('en-US')} per $1), you'll receive approximately ${estimatedUsdt.toFixed(2)} tUSDT in your ME Network wallet.`,
+          card: {
+            type: 'deposit',
+            amountNgn,
+            estimatedUsdt,
+            ngnPerUsd,
+          },
+        });
+        return;
+      }
+
+      // 3. Spend limit / guardrail policy configuration
+      const isPolicyAsk =
+        /\b(spend\s*limit|spending\s*limit|daily\s*cap|per[\s-]*(tx|payment)\s*(limit|cap)|set\s+(a\s+)?\$?\d+.*limit|policy|guardrail)\b/i.test(
+          lower
+        ) && !/\b(send|pay|transfer|0x[a-f0-9]{40})\b/i.test(lower);
+
+      if (isPolicyAsk) {
+        const numMatch = prompt.match(/(\d[\d,]*)/);
+        const suggestedMax = numMatch
+          ? Math.max(1, Math.round(Number(numMatch[1].replace(/,/g, ''))))
+          : maxPerTx;
+        const suggestedDaily = Math.max(dailyCap, suggestedMax * 3);
+        setMaxPerTx(suggestedMax);
+        setDailyCap(suggestedDaily);
+        appendAssistant({
+          id: `a_${Date.now().toString(36)}`,
+          role: 'assistant',
+          text: `I've drafted an on-chain spend limit of ${suggestedMax} tUSDT per payment and ${suggestedDaily} tUSDT per 24 hours. Review and confirm below to write it directly to TekPayEscrow on ME Network.`,
+          card: {
+            type: 'policy',
+            suggestedMaxPerTx: suggestedMax,
+            suggestedDailyCap: suggestedDaily,
+          },
+        });
+        return;
+      }
+
+      // 4. Payment, Cashout, Split, Subscription, or Scam-Guard screening via /api/ai/propose
+      const res = await fetch('/api/ai/propose', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt,
+          agentMaxPerTx: maxPerTx,
+          agentDailyCap: dailyCap,
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok || !data.proposal) {
+        throw new Error(data.error || 'Could not understand that request.');
+      }
+
+      const proposal = data.proposal as ProposedPayment;
+      let guardVerification: GuardCheckResponse | null = null;
+
+      // When blocked, also verify live against TekPayEscrow on Chain 400
+      if (proposal.verdict === 'BLOCKED_BY_GUARD') {
+        const scenario: GuardRuleId = !proposal.recipientVerified
+          ? 'spoofed_payee'
+          : proposal.amount > dailyCap
+            ? 'over_daily_cap'
+            : 'over_per_tx_cap';
+        try {
+          const gRes = await fetch('/api/attack/simulate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ scenario }),
+          });
+          guardVerification = (await gRes.json()) as GuardCheckResponse;
+        } catch {
+          guardVerification = null;
+        }
+      }
+
+      const assistantReply =
+        proposal.verdict === 'BLOCKED_BY_GUARD'
+          ? `I stopped this payment for your safety. ${
+              !proposal.recipientVerified
+                ? 'The destination address does not have a verified ME ID.'
+                : `It exceeds your on-chain spend cap (${maxPerTx} tUSDT/tx · ${dailyCap} tUSDT/day).`
+            } Nothing left your wallet.`
+          : proposal.kind === 'naira_cashout'
+            ? `I've prepared your Naira bank withdrawal for ${proposal.amount.toFixed(2)} ${proposal.token}${
+                proposal.fiatAmount
+                  ? ` (≈ ₦${Math.round(proposal.fiatAmount).toLocaleString('en-US')})`
+                  : ''
+              }. Review the details below to continue to Bank Bridge.`
+            : `Ready for your review. ${proposal.recipientName} is ME ID verified, and this payment passes your safety checks. Nothing moves until you approve.`;
+
+      appendAssistant({
+        id: `a_${Date.now().toString(36)}`,
+        role: 'assistant',
+        text: assistantReply,
+        card: {
+          type: 'proposal',
+          proposal,
+          guardVerification,
+        },
+      });
+    } catch (err) {
+      appendAssistant({
+        id: `a_${Date.now().toString(36)}`,
+        role: 'assistant',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Something went wrong while preparing that request. Try rephrasing it.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startNewChat() {
+    setCurrentThread(null);
+    setInput('');
+    setTimeout(() => inputRef.current?.focus(), 20);
+  }
+
+  const isEmpty = messages.length === 0;
+
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-[#0f172a]">
-          AI Agent
-        </h1>
-        <p className="mt-1 text-sm text-[#525d6d]">
-          Prepare payments in plain English and control hard on-chain spending limits.
-        </p>
-      </div>
+    <div className="flex-1 flex flex-col w-full">
+      {isEmpty ? (
+        /* Centered Empty State — Clean, Calm, Conversational */
+        <div className="flex-1 flex flex-col items-center justify-center w-full max-w-[640px] mx-auto px-1 pb-10">
+          <h1 className="text-[26px] sm:text-[28px] font-semibold tracking-[-0.03em] text-[#0f172a] text-center">
+            What would you like to do?
+          </h1>
+          <p className="mt-1.5 text-[13.5px] text-[#64748b] text-center">
+            Type it the way you would say it.
+          </p>
 
-      {/* 1. Ask TekPay AI (Propose + Human Approval) */}
-      <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
-        <div className="p-5 sm:p-6 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label
-              htmlFor="ai-intent-input"
-              className="text-xs font-semibold text-[#525d6d]"
-            >
-              Ask TekPay to prepare a payment
-            </label>
-            <div className="flex flex-wrap items-center gap-3 text-xs">
-              {SAMPLE_PROMPTS.map((s) => (
-                <button
-                  key={s.label}
-                  type="button"
-                  onClick={() => {
-                    setPrompt(s.text);
-                    void runScreen(s.text);
-                  }}
-                  className="font-medium text-[#0f4c81] hover:underline cursor-pointer"
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              id="ai-intent-input"
-              type="text"
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder="e.g. Pay Kola Commerce 25 tUSDT with promo HARBOR-WELCOME-15"
-              className="flex-1 min-w-0 rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm text-[#0f172a] placeholder:text-[#64748b] focus:bg-white focus:outline-none focus:border-[#0d1117] transition-colors"
-            />
-            <button
-              type="button"
-              disabled={parsing}
-              onClick={() => void runScreen()}
-              className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
-            >
-              {parsing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              <span>{parsing ? 'Checking…' : 'Review'}</span>
-            </button>
-          </div>
-        </div>
-
-        {proposal && (
-          <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-semibold text-[#0f172a]">
-                {proposal.summary}
-              </p>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-                  proposal.verdict === 'BLOCKED_BY_GUARD'
-                    ? 'bg-[#fef2f2] text-[#991b1b] border border-[#fecaca]'
-                    : proposal.verdict === 'REVIEW_WITH_CAUTION'
-                      ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                      : 'bg-[#eff6ff] text-[#0f4c81]'
-                }`}
+          {/* Floating Pill Composer */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSend();
+            }}
+            className="mt-7 w-full max-w-[600px]"
+          >
+            <div className="flex items-center gap-2 rounded-full border border-[#e5e9f0] bg-white pl-3.5 pr-2 py-2 shadow-[0_8px_30px_rgba(15,23,42,0.06)] focus-within:border-[#cbd5e1] focus-within:shadow-[0_10px_32px_rgba(15,23,42,0.08)] transition-all">
+              <button
+                type="button"
+                onClick={() => setLimitsModalOpen(true)}
+                title="On-chain spend limits & guardrails"
+                aria-label="Open on-chain spend limits"
+                className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#64748b] hover:bg-[#f3f5f8] hover:text-[#0f172a] transition-colors cursor-pointer"
               >
-                {proposal.verdict === 'BLOCKED_BY_GUARD'
-                  ? 'Blocked for safety'
-                  : proposal.verdict === 'REVIEW_WITH_CAUTION'
-                    ? 'Review carefully'
-                    : 'Safe to approve'}
-              </span>
-            </div>
+                <SlidersHorizontal className="h-4 w-4" />
+                {onChainSynced && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-emerald-500"
+                  />
+                )}
+              </button>
 
-            <div className="divide-y divide-[#eceef2]">
-              {proposal.checks.map((c) => (
-                <div key={c.layer} className="py-2 flex items-start gap-2.5 text-xs">
-                  {c.status === 'pass' ? (
-                    <CheckCircle2 className="h-4 w-4 text-[#0f4c81] shrink-0 mt-0.5" />
-                  ) : c.status === 'warn' ? (
-                    <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-                  ) : (
-                    <ShieldAlert className="h-4 w-4 text-[#991b1b] shrink-0 mt-0.5" />
-                  )}
-                  <div className="min-w-0">
-                    <span className="font-semibold text-[#0f172a]">
-                      {c.layer.replace(/^\d+\.\s*/, '')}:
-                    </span>{' '}
-                    <span className="text-[#525d6d]">{c.detail}</span>
+              <input
+                ref={inputRef}
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Tell me what to pay"
+                aria-label="Ask TekPay what to pay"
+                className="flex-1 min-w-0 bg-transparent text-[14.5px] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none"
+              />
+
+              <button
+                type="submit"
+                disabled={busy}
+                aria-label="Send message"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0d1117] text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                {busy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <ArrowUp className="h-4 w-4" />
+                )}
+              </button>
+            </div>
+          </form>
+
+          {/* 2-Row Soft Suggestion Pills */}
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2 max-w-[560px]">
+            {SUGGESTION_PILLS.map((pill) => (
+              <button
+                key={pill}
+                type="button"
+                disabled={busy}
+                onClick={() => void handleSend(pill)}
+                className="rounded-full border border-[#e6ebf1] bg-white px-4 py-2 text-[12.5px] font-medium text-[#334155] shadow-[0_1px_2px_rgba(15,23,42,0.025)] hover:border-[#cbd5e1] hover:text-[#0f172a] hover:bg-[#fafbfc] disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                {pill}
+              </button>
+            ))}
+          </div>
+
+          {/* Subtle On-Chain Guardrail Trigger */}
+          <button
+            type="button"
+            onClick={() => setLimitsModalOpen(true)}
+            className="mt-9 inline-flex items-center gap-1.5 text-[11.5px] text-[#7c8798] hover:text-[#0f172a] transition-colors cursor-pointer"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 text-[#0f4c81]" />
+            <span>
+              On-chain spend limits: {maxPerTx} tUSDT/tx · {dailyCap} tUSDT/day
+            </span>
+          </button>
+        </div>
+      ) : (
+        /* Active Conversational Thread */
+        <div className="flex-1 flex flex-col w-full max-w-[680px] mx-auto">
+          {/* Subtle Top Strip */}
+          <div className="flex items-center justify-between gap-3 pb-3.5 mb-4 border-b border-[#edf0f5]">
+            <p className="text-[13px] font-medium text-[#525d6d] truncate">
+              {activeThread?.title || 'Ask TekPay'}
+            </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setLimitsModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#e5e9f0] bg-white px-3 py-1 text-[11.5px] font-medium text-[#334155] hover:border-[#cfd7e3] hover:text-[#0f172a] transition-colors cursor-pointer"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-[#0f4c81]" />
+                <span className="tabular-nums">{maxPerTx}/tx cap</span>
+              </button>
+              <button
+                type="button"
+                onClick={startNewChat}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#e5e9f0] bg-white px-3 py-1 text-[11.5px] font-medium text-[#334155] hover:border-[#cfd7e3] hover:text-[#0f172a] transition-colors cursor-pointer"
+              >
+                <SquarePen className="h-3 w-3" />
+                <span>New chat</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Messages */}
+          <div className="flex-1 space-y-6 pb-6">
+            {messages.map((msg) => {
+              if (msg.role === 'user') {
+                return (
+                  <div key={msg.id} className="flex justify-end">
+                    <div className="rounded-2xl rounded-br-sm bg-[#0d1117] px-4 py-2.5 text-[14px] leading-relaxed text-white max-w-[82%]">
+                      {msg.text}
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div key={msg.id} className="flex items-start gap-3">
+                  <div className="mt-0.5 shrink-0">
+                    <TekPayMark className="h-6 w-6" />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-3">
+                    <p className="text-[14px] leading-relaxed text-[#0f172a]">
+                      {msg.text}
+                    </p>
+
+                    {/* Structured Action Cards */}
+                    {msg.card?.type === 'balance' && (
+                      <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-3.5">
+                        <div className="flex items-baseline justify-between gap-3">
+                          <div>
+                            <p className="text-xs text-[#64748b]">Available balance</p>
+                            <p className="mt-1 text-2xl font-bold tracking-tight text-[#0f172a] tabular-nums">
+                              {formatFiat(msg.card.totalUsd, currency, fx.rates)}
+                            </p>
+                          </div>
+                          <p className="text-xs font-mono text-[#525d6d] tabular-nums text-right">
+                            {msg.card.tUsdtBalance} tUSDT
+                            <br />
+                            {msg.card.mecBalance} MEC
+                          </p>
+                        </div>
+                        <div className="pt-3 border-t border-[#f1f3f6] flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenBank
+                                ? onOpenBank({ direction: 'deposit' })
+                                : router.push('/app?tab=bank')
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+                          >
+                            <span>Deposit Naira</span>
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenPay ? onOpenPay() : router.push('/app?tab=pay')
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
+                          >
+                            <span>Pay &amp; Shop</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {msg.card?.type === 'deposit' && (
+                      <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-3.5">
+                        <div className="grid grid-cols-2 gap-3 text-xs">
+                          <div>
+                            <p className="text-[#64748b]">You deposit</p>
+                            <p className="mt-0.5 text-base font-bold text-[#0f172a] tabular-nums">
+                              ₦{msg.card.amountNgn.toLocaleString('en-US')}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[#64748b]">Estimated credit</p>
+                            <p className="mt-0.5 text-base font-bold text-[#0f172a] font-mono tabular-nums">
+                              ~{msg.card.estimatedUsdt.toFixed(2)} tUSDT
+                            </p>
+                          </div>
+                        </div>
+                        <div className="pt-3 border-t border-[#f1f3f6] flex flex-wrap items-center justify-between gap-3">
+                          <span className="text-xs text-[#64748b] tabular-nums">
+                            Rate: ₦{msg.card.ngnPerUsd.toLocaleString('en-US')} / USD
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const ngn = String(
+                                msg.card?.type === 'deposit' ? msg.card.amountNgn : 5000
+                              );
+                              if (onOpenBank) {
+                                onOpenBank({ direction: 'deposit', depositNgn: ngn });
+                              } else {
+                                router.push('/app?tab=bank');
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+                          >
+                            <span>Continue to Bank Bridge</span>
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {msg.card?.type === 'policy' && (
+                      <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label
+                              htmlFor={`chat-max-${msg.id}`}
+                              className="block text-xs font-medium text-[#525d6d]"
+                            >
+                              Max per payment (tUSDT)
+                            </label>
+                            <input
+                              id={`chat-max-${msg.id}`}
+                              type="number"
+                              min="1"
+                              value={maxPerTx}
+                              onChange={(e) =>
+                                setMaxPerTx(Math.max(1, Number(e.target.value) || 1))
+                              }
+                              className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-2 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117]"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`chat-daily-${msg.id}`}
+                              className="block text-xs font-medium text-[#525d6d]"
+                            >
+                              Daily 24-hour cap (tUSDT)
+                            </label>
+                            <input
+                              id={`chat-daily-${msg.id}`}
+                              type="number"
+                              min="1"
+                              value={dailyCap}
+                              onChange={(e) =>
+                                setDailyCap(Math.max(1, Number(e.target.value) || 1))
+                              }
+                              className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-2 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117]"
+                            />
+                          </div>
+                        </div>
+
+                        <label className="inline-flex items-center gap-2 text-xs font-medium text-[#334155] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={requireVerifiedMeId}
+                            onChange={(e) => setRequireVerifiedMeId(e.target.checked)}
+                            className="h-4 w-4 accent-[#0d1117] cursor-pointer"
+                          />
+                          <span>Only allow ME ID-verified recipients</span>
+                        </label>
+
+                        {policyNotice && (
+                          <p className="text-xs text-[#0f172a] font-medium">
+                            {policyNotice}{' '}
+                            {policyTxHash && (
+                              <a
+                                href={explorerTxUrl(policyTxHash)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-0.5 font-semibold text-[#0f4c81] hover:underline"
+                              >
+                                <span>View tx</span>
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                          </p>
+                        )}
+
+                        <div className="pt-3 border-t border-[#f1f3f6] flex flex-wrap items-center justify-between gap-3">
+                          <span className="text-xs text-[#64748b]">
+                            Writes to TekPayEscrow on Chain 400
+                          </span>
+                          <button
+                            type="button"
+                            disabled={savingPolicy}
+                            onClick={() => void savePolicyOnChain()}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
+                          >
+                            {savingPolicy && (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            )}
+                            <span>
+                              {savingPolicy ? 'Saving on-chain…' : 'Save limits on-chain'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {msg.card?.type === 'proposal' && (() => {
+                      const { proposal, guardVerification } = msg.card;
+                      const isBlocked = proposal.verdict === 'BLOCKED_BY_GUARD';
+                      const passCount = proposal.checks.filter(
+                        (c) => c.status === 'pass'
+                      ).length;
+                      const isExpanded = Boolean(expandedChecks[msg.id]);
+
+                      if (isBlocked) {
+                        return (
+                          <div className="rounded-2xl border border-[#fecaca] bg-white p-4 sm:p-5 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#991b1b]">
+                                <ShieldAlert className="h-4 w-4 shrink-0" />
+                                <span>Blocked by smart contract · $0.00 moved</span>
+                              </span>
+                              {guardVerification?.network.blockNumber && (
+                                <span className="text-xs text-[#525d6d] tabular-nums">
+                                  Block #
+                                  {guardVerification.network.blockNumber.toLocaleString(
+                                    'en-US'
+                                  )}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="space-y-1.5">
+                              {proposal.checks
+                                .filter((c) => c.status !== 'pass')
+                                .map((c) => (
+                                  <p
+                                    key={c.layer}
+                                    className="text-xs text-[#334155] leading-relaxed"
+                                  >
+                                    <span className="font-semibold text-[#0f172a]">
+                                      {c.layer.replace(/^\d+\.\s*/, '')}:
+                                    </span>{' '}
+                                    {c.detail}
+                                  </p>
+                                ))}
+                            </div>
+
+                            <div className="pt-2.5 border-t border-[#fee2e2] flex items-center justify-between gap-2 text-xs">
+                              <span className="text-[#64748b]">
+                                Enforced by TekPayEscrow
+                              </span>
+                              <Link
+                                href="/proof"
+                                className="font-medium text-[#0f4c81] hover:underline"
+                              >
+                                Inspect contract proof →
+                              </Link>
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-3.5">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-[#0f172a]">
+                                {proposal.recipientName}
+                              </p>
+                              <p className="mt-0.5 text-xs text-[#64748b]">
+                                {proposal.recipientMeId
+                                  ? `Verified ME ID #${proposal.recipientMeId}`
+                                  : 'Nigerian bank settlement via Paystack'}
+                                {proposal.promoCode ? ` · Promo ${proposal.promoCode}` : ''}
+                              </p>
+                            </div>
+                            <p className="text-base font-bold font-mono text-[#0f172a] tabular-nums shrink-0">
+                              {proposal.amount.toFixed(2)} {proposal.token}
+                            </p>
+                          </div>
+
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedChecks((prev) => ({
+                                  ...prev,
+                                  [msg.id]: !prev[msg.id],
+                                }))
+                              }
+                              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0f4c81] hover:underline cursor-pointer"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              <span>
+                                {passCount} of {proposal.checks.length} safety checks passed
+                              </span>
+                              {isExpanded ? (
+                                <ChevronUp className="h-3.5 w-3.5" />
+                              ) : (
+                                <ChevronDown className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+
+                            {isExpanded && (
+                              <div className="mt-2.5 pt-2.5 border-t border-[#f1f3f6] space-y-1.5">
+                                {proposal.checks.map((c) => (
+                                  <div
+                                    key={c.layer}
+                                    className="flex items-start gap-2 text-xs"
+                                  >
+                                    {c.status === 'pass' ? (
+                                      <CheckCircle2 className="h-3.5 w-3.5 text-[#0f4c81] shrink-0 mt-0.5" />
+                                    ) : (
+                                      <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0 mt-0.5" />
+                                    )}
+                                    <span className="text-[#525d6d]">
+                                      <strong className="font-medium text-[#0f172a]">
+                                        {c.layer.replace(/^\d+\.\s*/, '')}:
+                                      </strong>{' '}
+                                      {c.detail}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="pt-3 border-t border-[#f1f3f6] flex flex-wrap items-center justify-between gap-3">
+                            <span className="text-xs text-[#64748b]">
+                              Nothing moves until you confirm
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => approveProposal(proposal)}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+                            >
+                              <span>
+                                {proposal.kind === 'naira_cashout'
+                                  ? 'Continue to Bank Bridge'
+                                  : 'Approve & Pay'}
+                              </span>
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
-              ))}
-            </div>
+              );
+            })}
 
-            <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-[#525d6d]">
-                TekPay AI only drafts payments — nothing moves until you confirm.
-              </p>
-              {proposal.verdict === 'BLOCKED_BY_GUARD' ? (
-                <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#fecaca] bg-[#fef2f2] px-4 py-2 text-xs font-semibold text-[#991b1b]">
-                  <Lock className="h-3.5 w-3.5" />
-                  <span>Blocked by safety rules</span>
+            {busy && (
+              <div className="flex items-center gap-3">
+                <TekPayMark className="h-6 w-6" />
+                <span className="inline-flex items-center gap-1.5 text-xs text-[#64748b]">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Checking safety &amp; preparing…</span>
                 </span>
-              ) : (
+              </div>
+            )}
+            <div ref={scrollAnchorRef} />
+          </div>
+
+          {/* Sticky Bottom Pill Composer */}
+          <div className="sticky bottom-2 pt-3 bg-gradient-to-t from-[#f8f9fb] via-[#f8f9fb] to-transparent">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleSend();
+              }}
+            >
+              <div className="flex items-center gap-2 rounded-full border border-[#e5e9f0] bg-white pl-3.5 pr-2 py-2 shadow-[0_8px_30px_rgba(15,23,42,0.06)] focus-within:border-[#cbd5e1] transition-all">
                 <button
                   type="button"
-                  onClick={approveProposal}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+                  onClick={() => setLimitsModalOpen(true)}
+                  title="On-chain spend limits & guardrails"
+                  aria-label="Open on-chain spend limits"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#64748b] hover:bg-[#f3f5f8] hover:text-[#0f172a] transition-colors cursor-pointer"
                 >
-                  <span>
-                    {proposal.kind === 'naira_cashout'
-                      ? 'Continue to Bank Bridge'
-                      : 'Approve & Pay'}
-                  </span>
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  <SlidersHorizontal className="h-4 w-4" />
                 </button>
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder="Tell me what to pay"
+                  aria-label="Ask TekPay what to pay"
+                  className="flex-1 min-w-0 bg-transparent text-[14.5px] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={busy}
+                  aria-label="Send message"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0d1117] text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {busy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <ArrowUp className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Clean Slide-In Modal for On-Chain Spend Limits & Contract Verification */}
+      {limitsModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0d1117]/40 backdrop-blur-[2px] p-4"
+          onClick={() => setLimitsModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="spend-limits-title"
+        >
+          <div
+            className="w-full max-w-[540px] max-h-[88vh] overflow-y-auto rounded-2xl border border-[#e5e9f0] bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-[#f1f3f6] bg-white px-5 py-4">
+              <div>
+                <h2
+                  id="spend-limits-title"
+                  className="text-[15px] font-semibold text-[#0f172a]"
+                >
+                  On-chain spend limits &amp; protection
+                </h2>
+                <p className="text-xs text-[#525d6d] mt-0.5">
+                  Enforced directly by TekPayEscrow on ME Network Testnet.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLimitsModalOpen(false)}
+                aria-label="Close spend limits"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#64748b] hover:bg-[#f3f5f8] hover:text-[#0f172a] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Section 1: Save Policy On-Chain */}
+            <div className="p-5 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="modal-max-tx"
+                    className="block text-xs font-medium text-[#525d6d]"
+                  >
+                    Max per payment (tUSDT)
+                  </label>
+                  <input
+                    id="modal-max-tx"
+                    type="number"
+                    min="1"
+                    value={maxPerTx}
+                    onChange={(e) =>
+                      setMaxPerTx(Math.max(1, Number(e.target.value) || 1))
+                    }
+                    className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-2 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117]"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="modal-daily-cap"
+                    className="block text-xs font-medium text-[#525d6d]"
+                  >
+                    Daily 24-hour cap (tUSDT)
+                  </label>
+                  <input
+                    id="modal-daily-cap"
+                    type="number"
+                    min="1"
+                    value={dailyCap}
+                    onChange={(e) =>
+                      setDailyCap(Math.max(1, Number(e.target.value) || 1))
+                    }
+                    className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-2 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117]"
+                  />
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-[#0f172a] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={requireVerifiedMeId}
+                  onChange={(e) => setRequireVerifiedMeId(e.target.checked)}
+                  className="h-4 w-4 accent-[#0d1117] cursor-pointer"
+                />
+                <span>Require verified ME ID for all recipients</span>
+              </label>
+
+              {policyNotice && (
+                <p className="text-xs text-[#0f172a] font-medium">
+                  {policyNotice}{' '}
+                  {policyTxHash && (
+                    <a
+                      href={explorerTxUrl(policyTxHash)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-0.5 font-semibold text-[#0f4c81] hover:underline"
+                    >
+                      <span>View tx</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </p>
+              )}
+
+              <div className="flex items-center justify-between gap-3 pt-1">
+                {onChainSynced ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eff6ff] px-2.5 py-1 text-[11px] font-semibold text-[#0f4c81]">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>Synced on Chain 400</span>
+                  </span>
+                ) : (
+                  <span className="text-xs text-[#64748b]">
+                    Non-custodial wallet rule
+                  </span>
+                )}
+                <button
+                  type="button"
+                  disabled={savingPolicy}
+                  onClick={() => void savePolicyOnChain()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {savingPolicy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>{savingPolicy ? 'Saving on-chain…' : 'Save limits on-chain'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Section 2: Verify Smart-Contract Protection */}
+            <div className="border-t border-[#f1f3f6] p-5 space-y-3 bg-[#fafbfc]">
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-[#525d6d]">
+                  Verify live contract protection
+                </h3>
+                <p className="text-xs text-[#64748b] mt-0.5">
+                  Read-only check confirming blocked attempts move $0.00 on ME Network.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-[#e8ecf2] bg-white divide-y divide-[#f1f3f6]">
+                {PROTECTION_RULES.map((rule) => {
+                  const isRunning = activeRule === rule.id;
+                  return (
+                    <div
+                      key={rule.id}
+                      className="px-3.5 py-2.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#0f172a] truncate">
+                          {rule.title}
+                        </p>
+                        <p className="text-[11.5px] text-[#64748b] truncate">
+                          {rule.detail}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={activeRule !== null}
+                        onClick={() => void testProtectionRule(rule.id)}
+                        className="shrink-0 rounded-lg border border-[#e5e9f0] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#0f172a] hover:bg-[#f8f9fb] disabled:opacity-50 cursor-pointer inline-flex items-center gap-1"
+                      >
+                        {isRunning && <Loader2 className="h-3 w-3 animate-spin" />}
+                        <span>Verify</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {ruleResult && (
+                <div className="rounded-xl border border-[#dce4ef] bg-white p-3.5 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      <span>Blocked by smart contract · $0.00 moved</span>
+                    </span>
+                    <span className="text-[11.5px] text-[#525d6d] tabular-nums">
+                      Block #
+                      {ruleResult.network.blockNumber?.toLocaleString('en-US') || 'live'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#334155] leading-relaxed">
+                    {ruleResult.scenario.explanation}
+                  </p>
+                  <div className="pt-1 flex items-center justify-between gap-2 text-[11.5px] text-[#525d6d]">
+                    <span className="font-mono text-[#0f172a]">
+                      {ruleResult.scenario.expectedError.split('(')[0]}
+                    </span>
+                    <Link
+                      href="/proof"
+                      onClick={() => setLimitsModalOpen(false)}
+                      className="font-medium text-[#0f4c81] hover:underline"
+                    >
+                      Inspect contract proof →
+                    </Link>
+                  </div>
+                </div>
               )}
             </div>
           </div>
-        )}
-      </section>
-
-      {/* 2. Real On-Chain Spend Limits (Calls TekPayEscrow.setAgentPolicy) */}
-      <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
-        <div className="px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-[15px] font-semibold text-[#0f172a]">
-              On-chain spend limits
-            </h2>
-            <p className="text-xs text-[#525d6d] mt-0.5">
-              Saved directly to your wallet policy inside TekPayEscrow on ME Network.
-            </p>
-          </div>
-          {onChainSynced && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eff6ff] px-2.5 py-1 text-[11px] font-semibold text-[#0f4c81]">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>Active on Chain 400</span>
-            </span>
-          )}
         </div>
-
-        <div className="border-t border-[#f1f3f6] grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#f1f3f6]">
-          <div className="px-5 sm:px-6 py-4">
-            <label
-              htmlFor="policy-max-tx"
-              className="block text-xs font-medium text-[#525d6d]"
-            >
-              Max per payment (tUSDT)
-            </label>
-            <input
-              id="policy-max-tx"
-              type="number"
-              min="1"
-              value={maxPerTx}
-              onChange={(e) => setMaxPerTx(Math.max(1, Number(e.target.value) || 1))}
-              className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-2 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117]"
-            />
-          </div>
-
-          <div className="px-5 sm:px-6 py-4">
-            <label
-              htmlFor="policy-daily-cap"
-              className="block text-xs font-medium text-[#525d6d]"
-            >
-              Daily 24-hour cap (tUSDT)
-            </label>
-            <input
-              id="policy-daily-cap"
-              type="number"
-              min="1"
-              value={dailyCap}
-              onChange={(e) => setDailyCap(Math.max(1, Number(e.target.value) || 1))}
-              className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-2 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117]"
-            />
-          </div>
-
-          <div className="px-5 sm:px-6 py-4 flex flex-col justify-between">
-            <span className="text-xs font-medium text-[#525d6d]">
-              Verified ME ID recipients
-            </span>
-            <label className="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-[#0f172a] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={requireVerifiedMeId}
-                onChange={(e) => setRequireVerifiedMeId(e.target.checked)}
-                className="h-4 w-4 accent-[#0d1117] cursor-pointer"
-              />
-              <span>{requireVerifiedMeId ? 'Required' : 'Optional'}</span>
-            </label>
-          </div>
-        </div>
-
-        <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-[#525d6d] min-w-0">
-            {policyNotice ? (
-              <span className="text-[#0f172a] font-medium">{policyNotice}</span>
-            ) : (
-              <span>Updates your live smart contract policy on ME Network Testnet.</span>
-            )}
-            {policyTxHash && (
-              <>
-                {' '}
-                <a
-                  href={explorerTxUrl(policyTxHash)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-0.5 font-semibold text-[#0f4c81] hover:underline"
-                >
-                  <span>View tx</span>
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              </>
-            )}
-          </div>
-
-          <button
-            type="button"
-            disabled={savingPolicy}
-            onClick={() => void savePolicyOnChain()}
-            className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
-          >
-            {savingPolicy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            <span>{savingPolicy ? 'Saving on-chain…' : 'Save limits on-chain'}</span>
-          </button>
-        </div>
-      </section>
-
-      {/* 3. Live Protection Verification (Clean Banking UI — Zero Code-Editor Look) */}
-      <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
-        <div className="px-5 sm:px-6 py-4">
-          <h2 className="text-[15px] font-semibold text-[#0f172a]">
-            Verify your protection
-          </h2>
-          <p className="text-xs text-[#525d6d] mt-0.5">
-            Run a live read-only check against the smart contract to confirm blocked attempts move $0.00.
-          </p>
-        </div>
-
-        <div className="border-t border-[#f1f3f6] divide-y divide-[#f1f3f6]">
-          {PROTECTION_RULES.map((rule) => {
-            const isRunning = activeRule === rule.id;
-            return (
-              <div
-                key={rule.id}
-                className="px-5 sm:px-6 py-3.5 flex items-center justify-between gap-4"
-              >
-                <div className="min-w-0 flex items-center gap-3">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#f3f5f8] text-[#0f4c81]">
-                    <ShieldCheck className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-[#0f172a] truncate">
-                      {rule.title}
-                    </p>
-                    <p className="text-xs text-[#525d6d] truncate">
-                      {rule.detail}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={activeRule !== null}
-                  onClick={() => void testProtectionRule(rule.id)}
-                  className="shrink-0 rounded-xl border border-[#e5e9f0] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] disabled:opacity-50 transition-colors cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  {isRunning && <Loader2 className="h-3 w-3 animate-spin" />}
-                  <span>Test rule</span>
-                </button>
-              </div>
-            );
-          })}
-        </div>
-
-        {ruleResult && (
-          <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-4">
-            <div className="rounded-xl border border-[#dce4ef] bg-white p-4 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  <span>Blocked by smart contract · $0.00 moved</span>
-                </span>
-                <span className="text-xs text-[#525d6d] tabular-nums">
-                  Verified on Block #
-                  {ruleResult.network.blockNumber?.toLocaleString('en-US') || 'live'}
-                </span>
-              </div>
-              <p className="text-xs text-[#334155] leading-relaxed">
-                {ruleResult.scenario.explanation}
-              </p>
-              <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#525d6d]">
-                <span>
-                  Contract rule:{' '}
-                  <span className="font-mono text-[#0f172a]">
-                    {ruleResult.scenario.expectedError.split('(')[0]}
-                  </span>
-                </span>
-                <Link
-                  href="/proof"
-                  className="font-medium text-[#0f4c81] hover:underline"
-                >
-                  Inspect full contract proof →
-                </Link>
-              </div>
-            </div>
-          </div>
-        )}
-      </section>
+      )}
     </div>
   );
 }

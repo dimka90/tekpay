@@ -3,13 +3,13 @@
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
-  Bot,
   Building2,
   Check,
   Copy,
   CreditCard,
   Home,
   LogOut,
+  MessageCircle,
   QrCode,
   Store,
 } from 'lucide-react';
@@ -30,9 +30,9 @@ const PRIMARY_TABS: Array<{
   icon: typeof Home;
 }> = [
   { id: 'home', href: '/app', label: 'Overview', shortLabel: 'Home', icon: Home },
+  { id: 'ai', href: '/app?tab=ai', label: 'Ask TekPay', shortLabel: 'Ask', icon: MessageCircle },
   { id: 'pay', href: '/app?tab=pay', label: 'Pay & Shop', shortLabel: 'Pay', icon: CreditCard },
   { id: 'bank', href: '/app?tab=bank', label: 'Bank Bridge', shortLabel: 'Bank', icon: Building2 },
-  { id: 'ai', href: '/app?tab=ai', label: 'AI Agent', shortLabel: 'AI', icon: Bot },
 ];
 
 const MERCHANT_LINKS: Array<{
@@ -49,6 +49,9 @@ interface WorkspaceShellProps {
   activeNav: WorkspaceNavId;
   onSelectTab?: (tab: WorkspaceTabId) => void;
   maxWidthClass?: string;
+  fullHeightCanvas?: boolean;
+  sidebarTop?: ReactNode;
+  sidebarAfterNav?: ReactNode;
   children: ReactNode;
 }
 
@@ -56,6 +59,9 @@ export function WorkspaceShell({
   activeNav,
   onSelectTab,
   maxWidthClass = 'max-w-[920px]',
+  fullHeightCanvas = false,
+  sidebarTop,
+  sidebarAfterNav,
   children,
 }: WorkspaceShellProps) {
   const {
@@ -99,8 +105,8 @@ export function WorkspaceShell({
   return (
     <div className="min-h-screen bg-[#f8f9fb] flex flex-col lg:flex-row">
       {/* Persistent Desktop Docked Left Sidebar */}
-      <aside className="no-print hidden lg:flex lg:flex-col lg:w-[224px] lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-r border-[#eceef2] bg-white">
-        <div className="px-5 pt-6 pb-5 shrink-0">
+      <aside className="no-print hidden lg:flex lg:flex-col lg:w-[240px] lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-r border-[#eceef2] bg-white">
+        <div className="px-5 pt-5 pb-4 shrink-0">
           <Link
             href="/"
             className="inline-flex items-center hover:opacity-90 transition-opacity"
@@ -114,10 +120,12 @@ export function WorkspaceShell({
           aria-label="Workspace navigation"
           className="flex-1 overflow-y-auto px-3 py-1 space-y-0.5"
         >
+          {sidebarTop && <div className="mb-3">{sidebarTop}</div>}
+
           {PRIMARY_TABS.map((t) => {
             const Icon = t.icon;
             const active = activeNav === t.id;
-            const cls = `w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] transition-colors cursor-pointer ${
+            const cls = `w-full flex items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] transition-colors cursor-pointer ${
               active
                 ? 'bg-[#f3f5f8] text-[#0f172a] font-semibold'
                 : 'text-[#525d6d] font-medium hover:bg-[#f8f9fb] hover:text-[#0f172a]'
@@ -148,7 +156,7 @@ export function WorkspaceShell({
             );
           })}
 
-          <div className="pt-3 mt-3 border-t border-[#f1f3f6] space-y-0.5">
+          <div className="pt-2.5 mt-2.5 border-t border-[#f1f3f6] space-y-0.5">
             {MERCHANT_LINKS.map((item) => {
               const Icon = item.icon;
               const active = activeNav === item.id;
@@ -157,7 +165,7 @@ export function WorkspaceShell({
                   key={item.id}
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
-                  className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] transition-colors ${
+                  className={`w-full flex items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] transition-colors ${
                     active
                       ? 'bg-[#f3f5f8] text-[#0f172a] font-semibold'
                       : 'text-[#525d6d] font-medium hover:bg-[#f8f9fb] hover:text-[#0f172a]'
@@ -173,6 +181,12 @@ export function WorkspaceShell({
               );
             })}
           </div>
+
+          {sidebarAfterNav && (
+            <div className="pt-2.5 mt-2.5 border-t border-[#f1f3f6]">
+              {sidebarAfterNav}
+            </div>
+          )}
         </nav>
 
         {/* Bottom Docked Wallet + Account + Sign Out */}
@@ -290,9 +304,19 @@ export function WorkspaceShell({
       {/* Main Workspace Canvas */}
       <main
         id="main-content"
-        className="flex-1 min-w-0 px-4 sm:px-6 lg:px-10 pt-6 lg:pt-12 pb-28 lg:pb-14"
+        className={
+          fullHeightCanvas
+            ? 'flex-1 min-w-0 flex flex-col min-h-[calc(100vh-3.5rem)] lg:min-h-screen px-4 sm:px-6 lg:px-10 pt-4 lg:pt-6 pb-24 lg:pb-6'
+            : 'flex-1 min-w-0 px-4 sm:px-6 lg:px-10 pt-6 lg:pt-12 pb-28 lg:pb-14'
+        }
       >
-        <div className={`mx-auto w-full ${maxWidthClass}`}>{children}</div>
+        <div
+          className={`mx-auto w-full ${maxWidthClass} ${
+            fullHeightCanvas ? 'flex-1 flex flex-col' : ''
+          }`}
+        >
+          {children}
+        </div>
       </main>
 
       {/* Mobile Fixed Bottom Navigation Bar */}

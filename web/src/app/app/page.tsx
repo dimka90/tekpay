@@ -4,13 +4,14 @@ import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
-  Bot,
   Building2,
   ChevronRight,
   CreditCard,
   Eye,
   EyeOff,
+  MessageCircle,
   Sparkles,
+  SquarePen,
   Store,
   Wallet,
   X,
@@ -21,8 +22,11 @@ import {
   type WorkspaceTabId,
 } from '@/components/workspace-shell';
 import { PayTab } from '@/components/workspace/pay-tab';
-import { BankTab } from '@/components/workspace/bank-tab';
-import { AiAgentTab } from '@/components/workspace/ai-agent-tab';
+import { BankTab, type BankTabPrefill } from '@/components/workspace/bank-tab';
+import {
+  AiAgentTab,
+  type ChatThreadSummary,
+} from '@/components/workspace/ai-agent-tab';
 import { formatFiat, type DisplayCurrency } from '@/lib/fx';
 
 const CURRENCIES: DisplayCurrency[] = ['USD', 'EUR', 'NGN'];
@@ -70,15 +74,119 @@ function WorkspaceInner() {
   const tUsdtNum = Number(tUsdtBalance || 0);
   const totalUsd = tUsdtNum + mecNum * fx.mecUsdPrice;
   const ngnPerUsd = Math.round(fx.rates.NGN || 1380);
+  const ngnBalance = Math.round(totalUsd * ngnPerUsd);
+
+  const [bankPrefill, setBankPrefill] = useState<BankTabPrefill | null>(null);
+  const [chatThreads, setChatThreads] = useState<ChatThreadSummary[]>([]);
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
+
+  function openBankWith(prefill: BankTabPrefill) {
+    setBankPrefill(prefill);
+    setTab('bank');
+  }
+
+  const aiSidebarTop =
+    tab === 'ai' ? (
+      <div className="space-y-2.5">
+        <div className="rounded-xl border border-[#eceef2] bg-white px-3.5 py-3">
+          <p className="text-[11px] font-medium text-[#64748b]">Your balance</p>
+          <p className="mt-0.5 text-[22px] font-bold tracking-[-0.03em] text-[#0f172a] leading-tight tabular-nums">
+            {hideBalances
+              ? '••••••'
+              : formatFiat(totalUsd, currency, fx.rates)}
+          </p>
+          <p className="mt-0.5 text-[11.5px] text-[#64748b] tabular-nums">
+            {hideBalances
+              ? 'In naira: ••••••'
+              : `In naira: ₦${ngnBalance.toLocaleString('en-US')}`}
+          </p>
+          <div className="mt-2.5 pt-2 border-t border-[#f1f3f6] flex items-center justify-between gap-2 text-[11px]">
+            <span className="text-[#7c8798]">Today&apos;s rate</span>
+            <span className="font-semibold text-[#0f172a] tabular-nums">
+              ₦{ngnPerUsd.toLocaleString('en-US')} per $1
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => openBankWith({ direction: 'deposit' })}
+            className="rounded-xl border border-[#e5e9f0] bg-white px-2.5 py-2 text-[12px] font-semibold text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
+          >
+            Deposit
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('pay')}
+            className="rounded-xl border border-[#e5e9f0] bg-white px-2.5 py-2 text-[12px] font-semibold text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
+          >
+            Send
+          </button>
+        </div>
+      </div>
+    ) : undefined;
+
+  const aiSidebarAfterNav =
+    tab === 'ai' ? (
+      <div className="space-y-1.5">
+        <button
+          type="button"
+          onClick={() => setActiveChatId(null)}
+          className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
+        >
+          <SquarePen className="h-3.5 w-3.5 text-[#525d6d]" />
+          <span>New chat</span>
+        </button>
+
+        {chatThreads.length > 0 && (
+          <div className="pt-1.5 space-y-0.5">
+            <p className="px-3 pb-1 text-[11px] font-medium text-[#94a3b8]">
+              Recent chats
+            </p>
+            {chatThreads.slice(0, 6).map((thread) => {
+              const isSelected = activeChatId === thread.id;
+              return (
+                <button
+                  key={thread.id}
+                  type="button"
+                  onClick={() => setActiveChatId(thread.id)}
+                  className={`w-full text-left truncate rounded-xl px-3 py-1.5 text-[12.5px] transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#f3f5f8] font-semibold text-[#0f172a]'
+                      : 'text-[#525d6d] hover:bg-[#f8f9fb] hover:text-[#0f172a]'
+                  }`}
+                >
+                  {thread.title}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    ) : undefined;
 
   return (
     <WorkspaceShell
       activeNav={tab}
       onSelectTab={setTab}
-      maxWidthClass={tab === 'home' ? 'max-w-[780px]' : 'max-w-[920px]'}
+      fullHeightCanvas={tab === 'ai'}
+      sidebarTop={aiSidebarTop}
+      sidebarAfterNav={aiSidebarAfterNav}
+      maxWidthClass={
+        tab === 'ai'
+          ? 'max-w-none'
+          : tab === 'home'
+            ? 'max-w-[780px]'
+            : 'max-w-[920px]'
+      }
     >
       {statusMessage && (
-        <div className="mb-5 rounded-xl border border-[#e5e9f0] bg-white px-4 py-2.5 text-xs text-[#334155] flex items-center justify-between gap-2">
+        <div
+          className={`mb-5 rounded-xl border border-[#e5e9f0] bg-white px-4 py-2.5 text-xs text-[#334155] flex items-center justify-between gap-2 ${
+            tab === 'ai' ? 'max-w-[680px] mx-auto w-full' : ''
+          }`}
+        >
           <span>{statusMessage}</span>
           <button
             type="button"
@@ -220,6 +328,12 @@ function WorkspaceInner() {
           <section className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
             {[
               {
+                title: 'Ask TekPay',
+                sub: 'Pay in plain English',
+                icon: MessageCircle,
+                onClick: () => setTab('ai'),
+              },
+              {
                 title: 'Pay & Shop',
                 sub: 'Escrow, splits & promos',
                 icon: CreditCard,
@@ -230,12 +344,6 @@ function WorkspaceInner() {
                 sub: '300+ Nigerian banks',
                 icon: Building2,
                 onClick: () => setTab('bank'),
-              },
-              {
-                title: 'AI Agent',
-                sub: 'Spend caps & guard',
-                icon: Bot,
-                onClick: () => setTab('ai'),
               },
             ].map((card) => {
               const Icon = card.icon;
@@ -347,8 +455,16 @@ function WorkspaceInner() {
       )}
 
       {tab === 'pay' && <PayTab />}
-      {tab === 'bank' && <BankTab />}
-      {tab === 'ai' && <AiAgentTab />}
+      {tab === 'bank' && <BankTab prefill={bankPrefill} />}
+      {tab === 'ai' && (
+        <AiAgentTab
+          activeThreadId={activeChatId}
+          onSelectThread={setActiveChatId}
+          onThreadsUpdated={setChatThreads}
+          onOpenBank={openBankWith}
+          onOpenPay={() => setTab('pay')}
+        />
+      )}
     </WorkspaceShell>
   );
 }
