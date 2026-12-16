@@ -90,7 +90,7 @@ export default function HomePage() {
             <Link href="/till" className="hover:text-[#0d1117]">
               QR Till
             </Link>
-            <Link href="/app?tab=proof" className="hover:text-[#0d1117]">
+            <Link href="/proof" className="hover:text-[#0d1117]">
               Proof of payment
             </Link>
             <a

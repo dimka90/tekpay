@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   Bot,
@@ -15,7 +15,6 @@ import {
   Home,
   LogOut,
   QrCode,
-  ShieldCheck,
   Sparkles,
   Store,
   Wallet,
@@ -26,10 +25,9 @@ import { TekPayLogo } from '@/components/tekpay-logo';
 import { PayTab } from '@/components/workspace/pay-tab';
 import { BankTab } from '@/components/workspace/bank-tab';
 import { AiAgentTab } from '@/components/workspace/ai-agent-tab';
-import { ProofTab } from '@/components/workspace/proof-tab';
 import { formatFiat, type DisplayCurrency } from '@/lib/fx';
 
-type TabId = 'home' | 'pay' | 'bank' | 'ai' | 'proof';
+type TabId = 'home' | 'pay' | 'bank' | 'ai';
 
 const CURRENCIES: DisplayCurrency[] = ['USD', 'EUR', 'NGN'];
 
@@ -38,12 +36,13 @@ const TABS: Array<{ id: TabId; label: string; shortLabel: string; icon: typeof H
   { id: 'pay', label: 'Pay & Shop', shortLabel: 'Pay', icon: CreditCard },
   { id: 'bank', label: 'Bank Bridge', shortLabel: 'Bank', icon: Building2 },
   { id: 'ai', label: 'AI Agent', shortLabel: 'AI', icon: Bot },
-  { id: 'proof', label: 'On-Chain Proof', shortLabel: 'Proof', icon: ShieldCheck },
 ];
 
 function WorkspaceInner() {
+  const router = useRouter();
   const search = useSearchParams();
-  const initialTabParam = search.get('tab') as TabId | null;
+  const rawTabParam = search.get('tab');
+  const initialTabParam = rawTabParam as TabId | null;
   const [tab, setTab] = useState<TabId>(
     initialTabParam && TABS.some((t) => t.id === initialTabParam)
       ? initialTabParam
@@ -52,10 +51,14 @@ function WorkspaceInner() {
   const [copiedAddr, setCopiedAddr] = useState(false);
 
   useEffect(() => {
+    if (rawTabParam === 'proof') {
+      router.replace('/proof');
+      return;
+    }
     if (initialTabParam && TABS.some((t) => t.id === initialTabParam)) {
       setTab(initialTabParam);
     }
-  }, [initialTabParam]);
+  }, [rawTabParam, initialTabParam, router]);
 
   const {
     address,
@@ -488,14 +491,13 @@ function WorkspaceInner() {
                   <h2 className="text-[15px] font-semibold text-[#0f172a]">
                     Recent activity
                   </h2>
-                  <button
-                    type="button"
-                    onClick={() => setTab('proof')}
-                    className="inline-flex items-center gap-0.5 text-[13px] font-medium text-[#525d6d] hover:text-[#0f172a] cursor-pointer"
+                  <Link
+                    href="/proof"
+                    className="inline-flex items-center gap-0.5 text-[13px] font-medium text-[#525d6d] hover:text-[#0f172a]"
                   >
-                    <span>On-chain proof</span>
+                    <span>Proof of payment</span>
                     <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
+                  </Link>
                 </div>
 
                 {activities.length === 0 ? (
@@ -557,7 +559,6 @@ function WorkspaceInner() {
           {tab === 'pay' && <PayTab />}
           {tab === 'bank' && <BankTab />}
           {tab === 'ai' && <AiAgentTab />}
-          {tab === 'proof' && <ProofTab />}
         </div>
       </main>
 
@@ -566,7 +567,7 @@ function WorkspaceInner() {
         aria-label="Mobile workspace navigation"
         className="no-print lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[#eceef2] bg-white/95 backdrop-blur-md px-2 py-2"
       >
-        <div className="grid grid-cols-5 gap-1">
+        <div className="grid grid-cols-4 gap-1">
           {TABS.map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;

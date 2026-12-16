@@ -74,7 +74,7 @@ export function SiteNav() {
     { href: '/demo-shop', label: 'Business' },
     { href: '/app?tab=ai', label: 'Agents' },
     { href: '/till', label: 'QR Till' },
-    { href: '/app?tab=proof', label: 'Proof of payment' },
+    { href: '/proof', label: 'Proof of payment' },
   ];
 
   return (

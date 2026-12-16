@@ -228,7 +228,7 @@ export function BentoShowcase() {
                   Try Demo Shop
                 </Link>
                 <Link
-                  href="/app?tab=proof"
+                  href="/proof"
                   className="inline-flex items-center gap-1 text-slate-300 hover:text-white"
                 >
                   <span>Full proof ledger</span>
