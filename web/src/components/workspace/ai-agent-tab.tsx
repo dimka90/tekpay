@@ -26,7 +26,7 @@ import {
   InlineBankCashoutCard,
   InlineBankDepositCard,
   type InlineBankReceipt,
-  type InlineDepositQuote,
+  type InlinePaystackDepositSession,
 } from '@/components/workspace/ask-bank-cards';
 import type { BankTabPrefill } from '@/components/workspace/bank-tab';
 import { formatFiat } from '@/lib/fx';
@@ -81,7 +81,7 @@ type ChatMessageCard =
       amountNgn: number;
       estimatedUsdt: number;
       ngnPerUsd: number;
-      quote?: InlineDepositQuote;
+      session?: InlinePaystackDepositSession | null;
       receipt?: InlineBankReceipt | null;
     }
   | {
@@ -208,6 +208,7 @@ export function AiAgentTab({
   const router = useRouter();
   const {
     address,
+    email,
     authMode,
     mecBalance,
     tUsdtBalance,
@@ -217,6 +218,7 @@ export function AiAgentTab({
     ensureMeNetwork,
     getWalletClient,
     addActivity,
+    refreshBalances,
   } = useTekPayWallet();
 
   // Thread history
@@ -248,12 +250,80 @@ export function AiAgentTab({
   const [activeRule, setActiveRule] = useState<GuardRuleId | null>(null);
   const [ruleResult, setRuleResult] = useState<GuardCheckResponse | null>(null);
 
-  // Load saved threads & prefetch 301 Nigerian banks directory on mount
+  // Load saved threads, prefetch 301 banks, and auto-verify Paystack callback (?reference=...)
   useEffect(() => {
     const loaded = loadStoredThreads();
     setThreads(loaded);
     onThreadsUpdated?.(summarizeThreads(loaded));
     void fetchBanksCached();
+
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    const psRef = url.searchParams.get('reference') || url.searchParams.get('trxref');
+    if (!psRef) return;
+
+    url.searchParams.delete('reference');
+    url.searchParams.delete('trxref');
+    window.history.replaceState({}, '', url.pathname + url.search);
+
+    fetch('/api/paystack/deposit/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reference: psRef }),
+    })
+      .then((r) => r.json())
+      .then(async (data) => {
+        if (!data.ok) return;
+        const receipt: InlineBankReceipt = {
+          reference: data.reference,
+          bankReceiptId: `PAYSTACK-${data.paystackId || data.reference.slice(-6)}`,
+          amountNgn: data.amountNgn,
+          tokenAmount: data.tokenAmount,
+          token: data.token,
+          txHash: data.mintTxHash,
+          gasDripAmountMec: data.gasDripAmountMec,
+          paystackChannel: data.channel,
+        };
+        const tid = `chat_${Date.now().toString(36)}`;
+        const thread: StoredChatThread = {
+          id: tid,
+          title: `Deposit ₦${Number(data.amountNgn).toLocaleString('en-US')}`,
+          updatedAt: Date.now(),
+          messages: [
+            {
+              id: `u_${Date.now().toString(36)}`,
+              role: 'user',
+              text: `Deposit ₦${Number(data.amountNgn).toLocaleString('en-US')}`,
+            },
+            {
+              id: `a_${Date.now().toString(36)}`,
+              role: 'assistant',
+              text: data.onChainMinted
+                ? `Paystack payment verified and ${data.tokenAmount} ${data.token} has been minted straight to your ME Network Testnet wallet.`
+                : `Paystack payment verified (${data.reference}).`,
+              card: {
+                type: 'deposit',
+                amountNgn: data.amountNgn,
+                estimatedUsdt: Number(data.tokenAmount),
+                ngnPerUsd: Math.round(fx.rates.NGN || 1380),
+                receipt,
+              },
+            },
+          ],
+        };
+        updateThreads((prev) => [thread, ...prev]);
+        setCurrentThread(tid);
+        addActivity({
+          title: `Paystack Deposit (${data.reference})`,
+          subtitle: `₦${Number(data.amountNgn).toLocaleString('en-US')} → ME Network Testnet`,
+          amountLabel: `+${data.tokenAmount} ${data.token}`,
+          direction: 'in',
+          status: data.onChainMinted ? 'Settled' : 'Sandbox Settled',
+          txHash: data.mintTxHash,
+        });
+        await refreshBalances();
+      })
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -534,7 +604,7 @@ export function AiAgentTab({
         return;
       }
 
-      // 2. Naira bank deposit intent — create live virtual account directly inside chat
+      // 2. Naira bank deposit intent — initialize REAL Paystack Checkout + Chain 400 mint session
       const isDepositAsk =
         /\b(deposit|fund|top\s*up|add\s+(money|naira|ngn|funds))\b/i.test(lower) &&
         !/\b(withdraw|cash\s*out|send to)\b/i.test(lower);
@@ -542,50 +612,57 @@ export function AiAgentTab({
       if (isDepositAsk) {
         const numMatch = prompt.match(/(\d[\d,]*(?:\.\d+)?)/);
         const amountNgn = numMatch
-          ? Math.max(500, Math.round(Number(numMatch[1].replace(/,/g, ''))))
+          ? Math.max(100, Math.round(Number(numMatch[1].replace(/,/g, ''))))
           : 5000;
         const estimatedUsdt = Number((amountNgn / ngnPerUsd).toFixed(2));
         const token: 'tUSDT' | 'MEC' = /\bmec\b/i.test(prompt) ? 'MEC' : 'tUSDT';
 
-        let quote: InlineDepositQuote | undefined;
-        try {
-          const depRes = await fetch('/api/sandbox/bank-webhook', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'create_deposit',
-              amountNgn,
-              token,
-              tokenAmount: estimatedUsdt.toFixed(2),
-            }),
-          });
-          const depData = await depRes.json();
-          if (depData.ok && depData.virtualAccount) {
-            quote = {
-              reference: depData.reference,
-              virtualAccount: depData.virtualAccount,
-              amountNgn: depData.amountNgn,
-              token,
-              tokenAmount: depData.tokenAmount,
-              expiresAtIso: depData.expiresAtIso,
-            };
+        let session: InlinePaystackDepositSession | null = null;
+        if (address && authMode !== 'guest') {
+          try {
+            const depRes = await fetch('/api/paystack/deposit/init', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                amountNgn,
+                token,
+                walletAddress: address,
+                email: email || undefined,
+                returnPath: '/app?tab=ai',
+              }),
+            });
+            const depData = await depRes.json();
+            if (depRes.ok && depData.ok && depData.authorizationUrl) {
+              session = {
+                reference: depData.reference,
+                authorizationUrl: depData.authorizationUrl,
+                accessCode: depData.accessCode,
+                paystackMode: depData.paystackMode || 'test',
+                relayerReady: Boolean(depData.relayerReady),
+                amountNgn: depData.amountNgn,
+                token,
+                tokenAmount: depData.tokenAmount,
+                ngnPerUsd: depData.ngnPerUsd,
+                walletAddress: depData.walletAddress,
+              };
+            }
+          } catch {
+            session = null;
           }
-        } catch {
-          quote = undefined;
         }
 
         appendAssistant({
           id: `a_${Date.now().toString(36)}`,
           role: 'assistant',
-          text: quote
-            ? `Here is your Testnet sandbox deposit account for ₦${amountNgn.toLocaleString('en-US')} (~${estimatedUsdt.toFixed(2)} ${token}). Do not send real Naira — tap "Confirm test transfer" to settle on testnet.`
-            : `I've prepared a ₦${amountNgn.toLocaleString('en-US')} Naira deposit (~${estimatedUsdt.toFixed(2)} ${token}).`,
+          text: session
+            ? `Paystack Checkout is ready for ₦${amountNgn.toLocaleString('en-US')}. Complete Paystack's hosted payment step, then tap Verify to mint ~${session.tokenAmount} ${token} directly to your ME Network Testnet wallet.`
+            : `I've prepared a ₦${amountNgn.toLocaleString('en-US')} Paystack deposit (~${estimatedUsdt.toFixed(2)} ${token}). Sign in below so TekPay can mint directly to your ME Network wallet.`,
           card: {
             type: 'deposit',
             amountNgn,
             estimatedUsdt,
             ngnPerUsd,
-            quote,
+            session,
           },
         });
         return;
@@ -713,6 +790,29 @@ export function AiAgentTab({
     } finally {
       setBusy(false);
     }
+  }
+
+  function saveDepositSession(
+    messageId: string,
+    session: InlinePaystackDepositSession
+  ) {
+    if (!currentThreadId) return;
+    const tid = currentThreadId;
+    updateThreads((prev) =>
+      prev.map((t) =>
+        t.id === tid
+          ? {
+              ...t,
+              updatedAt: Date.now(),
+              messages: t.messages.map((m) =>
+                m.id === messageId && m.card?.type === 'deposit'
+                  ? { ...m, card: { ...m.card, session } }
+                  : m
+              ),
+            }
+          : t
+      )
+    );
   }
 
   function saveCardReceipt(messageId: string, receipt: InlineBankReceipt) {
@@ -923,38 +1023,16 @@ export function AiAgentTab({
                       </div>
                     )}
 
-                    {msg.card?.type === 'deposit' &&
-                      (msg.card.quote ? (
-                        <InlineBankDepositCard
-                          quote={msg.card.quote}
-                          ngnPerUsd={msg.card.ngnPerUsd}
-                          receipt={msg.card.receipt}
-                          onSettled={(rcpt) => saveCardReceipt(msg.id, rcpt)}
-                        />
-                      ) : (
-                        <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-3">
-                          <span className="text-xs text-[#525d6d] tabular-nums">
-                            ₦{msg.card.amountNgn.toLocaleString('en-US')} → ~
-                            {msg.card.estimatedUsdt.toFixed(2)} tUSDT
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const ngn =
-                                msg.card?.type === 'deposit'
-                                  ? msg.card.amountNgn
-                                  : 5000;
-                              void handleSend(
-                                `Deposit ₦${ngn.toLocaleString('en-US')}`
-                              );
-                            }}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
-                          >
-                            <span>Get virtual bank account</span>
-                            <ArrowRight className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ))}
+                    {msg.card?.type === 'deposit' && (
+                      <InlineBankDepositCard
+                        amountNgn={msg.card.amountNgn}
+                        ngnPerUsd={msg.card.ngnPerUsd}
+                        session={msg.card.session}
+                        receipt={msg.card.receipt}
+                        onSessionChange={(sess) => saveDepositSession(msg.id, sess)}
+                        onSettled={(rcpt) => saveCardReceipt(msg.id, rcpt)}
+                      />
+                    )}
 
                     {msg.card?.type === 'cashout' && (
                       <InlineBankCashoutCard

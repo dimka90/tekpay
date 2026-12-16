@@ -5,26 +5,44 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   CheckCircle2,
-  Clock,
+  ExternalLink,
   Loader2,
   Search,
   ShieldCheck,
+  Wallet,
 } from 'lucide-react';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import type { NigerianBank, NubanResolutionResult } from '@/lib/banks';
+import { explorerTxUrl } from '@/lib/me-network';
+import { lockBankCashoutEscrowOnChain } from '@/lib/onchain-escrow';
 
-interface DepositQuote {
+interface PaystackDepositSession {
   reference: string;
-  virtualAccount: {
-    bankName: string;
-    accountNumber: string;
-    accountName: string;
-  };
+  authorizationUrl: string;
+  paystackMode: 'test' | 'live';
   amountNgn: number;
-  token: string;
+  token: 'tUSDT' | 'MEC';
   tokenAmount: string;
-  expiresAtIso: string;
-  banner: string;
+}
+
+interface DepositSettlement {
+  reference: string;
+  amountNgn: number;
+  token: 'tUSDT' | 'MEC';
+  tokenAmount: string;
+  mintTxHash?: string;
+  gasDripAmountMec?: string;
+  channel?: string;
+}
+
+interface CashoutSettlement {
+  reference: string;
+  recipientCode: string;
+  amountNgn: number;
+  bankName: string;
+  accountName: string;
+  lockTxHash: string;
+  releaseTxHash?: string;
 }
 
 export interface BankTabPrefill {
@@ -35,10 +53,21 @@ export interface BankTabPrefill {
 }
 
 export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
-  const { fx, addActivity } = useTekPayWallet();
+  const {
+    address,
+    email,
+    authMode,
+    fx,
+    connectWithPrivy,
+    ensureMeNetwork,
+    getWalletClient,
+    addActivity,
+    refreshBalances,
+  } = useTekPayWallet();
   const [direction, setDirection] = useState<'withdraw' | 'deposit'>(
     prefill?.direction ?? 'withdraw'
   );
+  const hasRealWallet = Boolean(address && authMode !== 'guest');
 
   // Banks directory
   const [banks, setBanks] = useState<NigerianBank[]>([]);
@@ -66,22 +95,78 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
     };
   }, [dropdownOpen]);
 
-  // Withdraw (MEC/tUSDT -> Naira Bank)
+  // Withdraw (MEC/tUSDT -> Naira Bank via TekPayEscrow + Paystack)
   const [accountNumber, setAccountNumber] = useState(prefill?.accountNumber ?? '');
   const [resolving, setResolving] = useState(false);
   const [nubanResult, setNubanResult] = useState<NubanResolutionResult | null>(null);
   const [nubanError, setNubanError] = useState<string | null>(null);
   const [withdrawToken, setWithdrawToken] = useState<'tUSDT' | 'MEC'>('tUSDT');
   const [withdrawAmount, setWithdrawAmount] = useState(prefill?.withdrawAmount ?? '50');
-  const [cashoutRef, setCashoutRef] = useState<string | null>(null);
-  const [cashoutSettled, setCashoutSettled] = useState(false);
+  const [cashoutStep, setCashoutStep] = useState<string>('');
+  const [cashoutError, setCashoutError] = useState<string | null>(null);
+  const [cashoutReceipt, setCashoutReceipt] = useState<CashoutSettlement | null>(
+    null
+  );
 
-  // Deposit (Naira Bank -> MEC/tUSDT)
-  const [depositNgn, setDepositNgn] = useState(prefill?.depositNgn ?? '50000');
+  // Deposit (Naira Bank -> MEC/tUSDT via Paystack Checkout + Chain 400 Mint)
+  const [depositNgn, setDepositNgn] = useState(prefill?.depositNgn ?? '5000');
   const [depositToken, setDepositToken] = useState<'tUSDT' | 'MEC'>('tUSDT');
-  const [depositQuote, setDepositQuote] = useState<DepositQuote | null>(null);
-  const [depositSettled, setDepositSettled] = useState(false);
+  const [depositSession, setDepositSession] =
+    useState<PaystackDepositSession | null>(null);
+  const [depositReceipt, setDepositReceipt] =
+    useState<DepositSettlement | null>(null);
+  const [depositError, setDepositError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Auto-verify Paystack redirect callback (?tab=bank&reference=...)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    const psRef = url.searchParams.get('reference') || url.searchParams.get('trxref');
+    if (!psRef) return;
+
+    setDirection('deposit');
+    url.searchParams.delete('reference');
+    url.searchParams.delete('trxref');
+    window.history.replaceState({}, '', url.pathname + url.search);
+
+    setBusy(true);
+    fetch('/api/paystack/deposit/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reference: psRef }),
+    })
+      .then((r) => r.json())
+      .then(async (data) => {
+        if (!data.ok) {
+          setDepositError(data.error || 'Could not verify Paystack payment.');
+          return;
+        }
+        setDepositReceipt({
+          reference: data.reference,
+          amountNgn: data.amountNgn,
+          token: data.token,
+          tokenAmount: data.tokenAmount,
+          mintTxHash: data.mintTxHash,
+          gasDripAmountMec: data.gasDripAmountMec,
+          channel: data.channel,
+        });
+        addActivity({
+          title: `Paystack Deposit (${data.reference})`,
+          subtitle: `₦${Number(data.amountNgn).toLocaleString('en-US')} → ME Network Testnet`,
+          amountLabel: `+${data.tokenAmount} ${data.token}`,
+          direction: 'in',
+          status: data.onChainMinted ? 'Settled' : 'Sandbox Settled',
+          txHash: data.mintTxHash,
+        });
+        await refreshBalances();
+      })
+      .catch(() => {
+        setDepositError('Network error verifying Paystack deposit.');
+      })
+      .finally(() => setBusy(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!prefill) return;
@@ -164,108 +249,176 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
   const withdrawNum = Math.max(0, Number(withdrawAmount) || 0);
   const ngnReceive = Math.round(withdrawNum * fx.rates.NGN);
 
-  async function lockCashout() {
-    if (!nubanResult || !selectedBank) return;
+  async function executeOnChainCashout() {
+    if (!nubanResult || !selectedBank || withdrawNum <= 0) return;
+    if (!hasRealWallet || !address) {
+      connectWithPrivy();
+      return;
+    }
+
     setBusy(true);
+    setCashoutError(null);
+    setCashoutReceipt(null);
+    setCashoutStep('Switching to ME Network…');
     try {
-      const res = await fetch('/api/sandbox/bank-webhook', {
+      await ensureMeNetwork();
+      const walletClient = await getWalletClient();
+      if (!walletClient) {
+        throw new Error('Wallet client unavailable. Reconnect and try again.');
+      }
+
+      const { orderId, lockTxHash } = await lockBankCashoutEscrowOnChain({
+        walletClient,
+        account: address,
+        token: withdrawToken,
+        tokenAmount: withdrawNum,
+        bankCode: selectedBank.code,
+        accountNumber: nubanResult.accountNumber,
+        onStatus: setCashoutStep,
+      });
+
+      setCashoutStep('Registering Paystack payout…');
+      const res = await fetch('/api/paystack/cashout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'initiate_cashout',
+          orderId,
+          lockTxHash,
           amountNgn: ngnReceive,
+          token: withdrawToken,
+          tokenAmount: withdrawNum.toFixed(2),
+          bankCode: selectedBank.code,
           bankName: selectedBank.name,
           accountNumber: nubanResult.accountNumber,
           accountName: nubanResult.accountName,
         }),
       });
       const data = await res.json();
-      if (data.ok) {
-        setCashoutRef(data.reference);
-        setCashoutSettled(false);
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Could not settle Paystack cashout.');
       }
-    } finally {
-      setBusy(false);
-    }
-  }
 
-  async function confirmCashoutWebhook() {
-    if (!cashoutRef) return;
-    setBusy(true);
-    try {
-      const res = await fetch('/api/sandbox/bank-webhook', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'confirm_webhook',
-          reference: cashoutRef,
-        }),
+      setCashoutReceipt({
+        reference: data.reference,
+        recipientCode: data.recipientCode,
+        amountNgn: ngnReceive,
+        bankName: selectedBank.name,
+        accountName: nubanResult.accountName,
+        lockTxHash: data.lockTxHash,
+        releaseTxHash: data.releaseTxHash,
       });
-      const data = await res.json();
-      if (data.ok) {
-        setCashoutSettled(true);
-        addActivity({
-          title: `Bank Payout → ${nubanResult?.accountName || 'Verified NUBAN'}`,
-          subtitle: `${selectedBank?.name} · ₦${ngnReceive.toLocaleString('en-US')}`,
-          amountLabel: `-${withdrawNum} ${withdrawToken}`,
-          direction: 'out',
-          status: 'Sandbox Settled',
-        });
-      }
+      addActivity({
+        title: `Bank Payout → ${nubanResult.accountName}`,
+        subtitle: `${selectedBank.name} · ₦${ngnReceive.toLocaleString('en-US')}`,
+        amountLabel: `-${withdrawNum.toFixed(2)} ${withdrawToken}`,
+        direction: 'out',
+        status: 'Settled',
+        txHash: data.lockTxHash,
+      });
+      await refreshBalances();
+    } catch (err) {
+      setCashoutError(
+        err instanceof Error
+          ? err.message
+          : 'Transaction rejected or insufficient tUSDT / MEC gas.'
+      );
     } finally {
       setBusy(false);
+      setCashoutStep('');
     }
   }
 
-  const depNgnNum = Math.max(1000, Number(depositNgn) || 0);
-  const depTokenAmt = (depNgnNum / fx.rates.NGN).toFixed(2);
+  const depNgnNum = Math.max(100, Number(depositNgn) || 0);
+  const depTokenAmt =
+    depositToken === 'MEC'
+      ? Math.min(0.1, depNgnNum / fx.rates.NGN).toFixed(4)
+      : (depNgnNum / fx.rates.NGN).toFixed(2);
 
-  async function createDepositVirtualAccount() {
+  async function startPaystackDeposit() {
+    if (!hasRealWallet || !address) {
+      connectWithPrivy();
+      return;
+    }
     setBusy(true);
-    setDepositSettled(false);
+    setDepositError(null);
+    setDepositReceipt(null);
     try {
-      const res = await fetch('/api/sandbox/bank-webhook', {
+      const res = await fetch('/api/paystack/deposit/init', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'create_deposit',
           amountNgn: depNgnNum,
           token: depositToken,
-          tokenAmount: depTokenAmt,
+          walletAddress: address,
+          email: email || undefined,
+          returnPath: '/app?tab=bank',
         }),
       });
       const data = await res.json();
-      if (data.ok) {
-        setDepositQuote(data as DepositQuote);
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Could not initialize Paystack Checkout.');
       }
+      const sess: PaystackDepositSession = {
+        reference: data.reference,
+        authorizationUrl: data.authorizationUrl,
+        paystackMode: data.paystackMode || 'test',
+        amountNgn: data.amountNgn,
+        token: depositToken,
+        tokenAmount: data.tokenAmount,
+      };
+      setDepositSession(sess);
+      window.open(sess.authorizationUrl, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      setDepositError(
+        err instanceof Error ? err.message : 'Unable to start Paystack Checkout.'
+      );
     } finally {
       setBusy(false);
     }
   }
 
-  async function confirmDepositWebhook() {
-    if (!depositQuote) return;
+  async function verifyPaystackDeposit() {
+    if (!depositSession) return;
     setBusy(true);
+    setDepositError(null);
     try {
-      const res = await fetch('/api/sandbox/bank-webhook', {
+      const res = await fetch('/api/paystack/deposit/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'confirm_webhook',
-          reference: depositQuote.reference,
+          reference: depositSession.reference,
+          walletAddress: address || undefined,
+          token: depositSession.token,
         }),
       });
       const data = await res.json();
-      if (data.ok) {
-        setDepositSettled(true);
-        addActivity({
-          title: `Naira Bank Deposit (${depositQuote.reference})`,
-          subtitle: `₦${depositQuote.amountNgn.toLocaleString('en-US')} → ME Network Wallet`,
-          amountLabel: `+${depositQuote.tokenAmount} ${depositQuote.token}`,
-          direction: 'in',
-          status: 'Sandbox Settled',
-        });
+      if (!res.ok || !data.ok) {
+        throw new Error(
+          data.error || 'Finish checkout on Paystack first, then verify.'
+        );
       }
+      setDepositReceipt({
+        reference: data.reference,
+        amountNgn: data.amountNgn,
+        token: data.token,
+        tokenAmount: data.tokenAmount,
+        mintTxHash: data.mintTxHash,
+        gasDripAmountMec: data.gasDripAmountMec,
+        channel: data.channel,
+      });
+      addActivity({
+        title: `Paystack Deposit (${data.reference})`,
+        subtitle: `₦${Number(data.amountNgn).toLocaleString('en-US')} → ME Network Testnet`,
+        amountLabel: `+${data.tokenAmount} ${data.token}`,
+        direction: 'in',
+        status: data.onChainMinted ? 'Settled' : 'Sandbox Settled',
+        txHash: data.mintTxHash,
+      });
+      await refreshBalances();
+    } catch (err) {
+      setDepositError(
+        err instanceof Error ? err.message : 'Unable to verify Paystack deposit.'
+      );
     } finally {
       setBusy(false);
     }
@@ -515,55 +668,81 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
                 ₦{ngnReceive.toLocaleString('en-US')}
               </p>
             </div>
-            <button
-              type="button"
-              disabled={!nubanResult || busy}
-              onClick={() => void lockCashout()}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              {busy ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <ShieldCheck className="h-4 w-4 shrink-0" />
-              )}
-              <span>Lock Escrow &amp; Payout</span>
-            </button>
+            {!hasRealWallet ? (
+              <button
+                type="button"
+                onClick={connectWithPrivy}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Wallet className="h-4 w-4 shrink-0" />
+                <span>Sign in to withdraw on-chain</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!nubanResult || busy || withdrawNum <= 0}
+                onClick={() => void executeOnChainCashout()}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {busy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                )}
+                <span>
+                  {busy ? cashoutStep || 'Locking escrow…' : 'Lock Escrow & Payout'}
+                </span>
+              </button>
+            )}
           </div>
 
-          {cashoutRef && (
+          {cashoutError && (
+            <div className="border-t border-[#f1f3f6] px-5 sm:px-6 py-3.5 text-xs text-[#991b1b] font-medium">
+              {cashoutError}
+            </div>
+          )}
+
+          {cashoutReceipt && (
             <div className="border-t border-[#f1f3f6] px-5 sm:px-6 py-4 space-y-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-[#0f172a]">
-                  Cashout Ref: <code className="font-mono">{cashoutRef}</code>
+                <span className="font-semibold text-emerald-700 inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>
+                    ₦{cashoutReceipt.amountNgn.toLocaleString('en-US')} settled to{' '}
+                    {cashoutReceipt.accountName}
+                  </span>
                 </span>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                    cashoutSettled
-                      ? 'bg-[#eff6ff] text-[#0f4c81]'
-                      : 'bg-amber-50 text-amber-800 border border-amber-200'
-                  }`}
-                >
-                  {cashoutSettled
-                    ? 'Naira Disbursed & Escrow Released'
-                    : 'Escrow Locked · Pending Bank Rail'}
+                <span className="font-mono text-[#525d6d]">
+                  {cashoutReceipt.recipientCode}
                 </span>
               </div>
-              {!cashoutSettled && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void confirmCashoutWebhook()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 cursor-pointer"
+              <div className="flex flex-wrap items-center gap-4 pt-1">
+                <a
+                  href={explorerTxUrl(cashoutReceipt.lockTxHash)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
                 >
-                  {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  <span>Confirm Signed Bank Settlement</span>
-                </button>
-              )}
+                  <span>View escrow lock tx</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+                {cashoutReceipt.releaseTxHash && (
+                  <a
+                    href={explorerTxUrl(cashoutReceipt.releaseTxHash)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
+                  >
+                    <span>View escrow release tx</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
             </div>
           )}
         </section>
       ) : (
-        /* DEPOSIT FLOW */
+        /* DEPOSIT FLOW — Real Paystack Checkout + Real Chain 400 Mint */
         <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
           <div className="p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -576,16 +755,20 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
               <input
                 id="deposit-ngn-input"
                 type="number"
-                min="1000"
-                step="1000"
+                min="100"
+                step="500"
                 value={depositNgn}
-                onChange={(e) => setDepositNgn(e.target.value)}
+                onChange={(e) => {
+                  setDepositNgn(e.target.value);
+                  setDepositSession(null);
+                  setDepositReceipt(null);
+                }}
                 className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
               />
             </div>
             <div>
               <span className="block text-xs font-semibold text-[#525d6d]">
-                Receive on ME Network
+                Minted on ME Network (Chain 400)
               </span>
               <div
                 role="group"
@@ -597,7 +780,10 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
                     key={t}
                     type="button"
                     aria-pressed={depositToken === t}
-                    onClick={() => setDepositToken(t)}
+                    onClick={() => {
+                      setDepositToken(t);
+                      setDepositSession(null);
+                    }}
                     className={`rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
                       depositToken === t
                         ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
@@ -613,71 +799,112 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
 
           <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <p className="text-xs text-[#525d6d]">You receive on ME Testnet</p>
+              <p className="text-xs text-[#525d6d]">Minted to your wallet</p>
               <p className="mt-0.5 text-2xl font-bold text-[#0f172a] font-mono tabular-nums">
                 {depTokenAmt} {depositToken}
               </p>
             </div>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void createDepositVirtualAccount()}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
-            >
-              {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              <span>Generate Virtual Account</span>
-            </button>
+            {!hasRealWallet ? (
+              <button
+                type="button"
+                onClick={connectWithPrivy}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+              >
+                <Wallet className="h-3.5 w-3.5" />
+                <span>Sign in to deposit</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void startPaystackDeposit()}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>Pay ₦{depNgnNum.toLocaleString('en-US')} with Paystack</span>
+                {!busy && <ExternalLink className="h-3.5 w-3.5" />}
+              </button>
+            )}
           </div>
 
-          {depositQuote && (
+          {depositError && (
+            <div className="border-t border-[#f1f3f6] px-5 sm:px-6 py-3.5 text-xs text-[#991b1b] font-medium">
+              {depositError}
+            </div>
+          )}
+
+          {depositSession && !depositReceipt && (
             <div className="border-t border-[#f1f3f6] px-5 sm:px-6 py-5 space-y-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-[#0f4c81] flex items-center gap-1.5">
-                  <Clock className="h-4 w-4" />
-                  <span>30-Min Escrow Virtual Account</span>
-                </span>
-                <span className="font-mono text-[#525d6d]">{depositQuote.reference}</span>
-              </div>
-
-              <div className="divide-y divide-[#f1f3f6] rounded-xl border border-[#e8ecf2] bg-[#fafbfc] px-4">
-                <div className="py-2.5 flex items-center justify-between">
-                  <span className="text-[#525d6d]">Bank</span>
-                  <span className="font-semibold text-[#0f172a]">
-                    {depositQuote.virtualAccount.bankName}
-                  </span>
-                </div>
-                <div className="py-2.5 flex items-center justify-between">
-                  <span className="text-[#525d6d]">Account number</span>
-                  <span className="font-mono text-sm font-bold text-[#0f172a] tabular-nums">
-                    {depositQuote.virtualAccount.accountNumber}
-                  </span>
-                </div>
-                <div className="py-2.5 flex items-center justify-between">
-                  <span className="text-[#525d6d]">Exact transfer</span>
-                  <span className="font-semibold text-[#0f172a] tabular-nums">
-                    ₦{depositQuote.amountNgn.toLocaleString('en-US')}
-                  </span>
-                </div>
-              </div>
-
-              {depositSettled ? (
-                <p className="font-semibold text-[#0f4c81] flex items-center gap-1.5">
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <ShieldCheck className="h-4 w-4" />
                   <span>
-                    Webhook verified! Credited {depositQuote.tokenAmount}{' '}
-                    {depositQuote.token} to your wallet.
+                    Paystack Checkout Opened (
+                    {depositSession.paystackMode === 'live' ? 'Live' : 'Test Mode'})
                   </span>
-                </p>
-              ) : (
+                </span>
+                <span className="font-mono text-[#525d6d]">
+                  Ref: {depositSession.reference}
+                </span>
+              </div>
+              <p className="text-[#525d6d] leading-relaxed">
+                Finish the test payment on Paystack Checkout, then click below to
+                verify via Paystack API and mint{' '}
+                <span className="font-mono font-semibold text-[#0f172a]">
+                  {depositSession.tokenAmount} {depositSession.token}
+                </span>{' '}
+                to your wallet on ME Network Testnet.
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => void confirmDepositWebhook()}
+                  onClick={() => void verifyPaystackDeposit()}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 cursor-pointer"
                 >
                   {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  <span>Simulate Bank Transfer Received</span>
+                  <span>Verify Paystack &amp; Mint {depositSession.token}</span>
                 </button>
+                <a
+                  href={depositSession.authorizationUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb]"
+                >
+                  <span>Re-open Paystack</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+            </div>
+          )}
+
+          {depositReceipt && (
+            <div className="border-t border-[#f1f3f6] px-5 sm:px-6 py-5 space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-emerald-700 flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>
+                    Paystack verified! Minted +{depositReceipt.tokenAmount}{' '}
+                    {depositReceipt.token} on ME Network
+                    {depositReceipt.gasDripAmountMec
+                      ? ` (+${depositReceipt.gasDripAmountMec} MEC gas)`
+                      : ''}
+                  </span>
+                </span>
+                <span className="font-mono text-[#525d6d]">
+                  {depositReceipt.reference}
+                </span>
+              </div>
+              {depositReceipt.mintTxHash && (
+                <a
+                  href={explorerTxUrl(depositReceipt.mintTxHash)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
+                >
+                  <span>View mint tx on ME Explorer</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
               )}
             </div>
           )}
