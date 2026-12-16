@@ -350,7 +350,7 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
                     setDropdownOpen(true);
                   }}
                   placeholder="Search OPay, GTBank, Kuda, Moniepoint, Access…"
-                  className="w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] pl-10 pr-3.5 py-2.5 text-sm text-[#0f172a] placeholder:text-[#64748b] focus:bg-white focus:outline-none focus:border-[#0d1117] transition-colors"
+                  className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] pl-10 pr-3.5 py-2.5 text-sm text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
                 />
               </div>
 
@@ -418,7 +418,7 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
                     setNubanError(null);
                   }}
                   placeholder="0001234567"
-                  className="flex-1 min-w-0 rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono text-[#0f172a] placeholder:text-[#64748b] focus:bg-white focus:outline-none focus:border-[#0d1117] transition-colors"
+                  className="flex-1 min-w-0 rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
                 />
                 <button
                   type="button"
@@ -475,7 +475,7 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
                   min="1"
                   value={withdrawAmount}
                   onChange={(e) => setWithdrawAmount(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117] transition-colors"
+                  className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
                 />
               </div>
               <div>
@@ -580,7 +580,7 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
                 step="1000"
                 value={depositNgn}
                 onChange={(e) => setDepositNgn(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117] transition-colors"
+                className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
               />
             </div>
             <div>

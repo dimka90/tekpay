@@ -343,7 +343,7 @@ export function SiteNav() {
                         value={emailInput}
                         onChange={(e) => setEmailInput(e.target.value)}
                         placeholder="you@gmail.com"
-                        className="w-full rounded-2xl border border-[#dde4f0] bg-[#f7f9fc] pl-10 pr-3.5 py-3 text-sm text-[#0d1117] focus:bg-white focus:border-[#0d1117]"
+                        className="w-full rounded-2xl border border-[#e2e8f0] bg-[#f8f9fb] pl-10 pr-3.5 py-3 text-sm text-[#0d1117] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
                       />
                     </div>
                     <button

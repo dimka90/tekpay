@@ -578,7 +578,7 @@ export function AiAgentTab({
           id: `a_${Date.now().toString(36)}`,
           role: 'assistant',
           text: quote
-            ? `Transfer ₦${amountNgn.toLocaleString('en-US')} to the account below and tap "I've made the transfer" to credit ~${estimatedUsdt.toFixed(2)} ${token} straight to your wallet.`
+            ? `Here is your Testnet sandbox deposit account for ₦${amountNgn.toLocaleString('en-US')} (~${estimatedUsdt.toFixed(2)} ${token}). Do not send real Naira — tap "Confirm test transfer" to settle on testnet.`
             : `I've prepared a ₦${amountNgn.toLocaleString('en-US')} Naira deposit (~${estimatedUsdt.toFixed(2)} ${token}).`,
           card: {
             type: 'deposit',
@@ -765,7 +765,7 @@ export function AiAgentTab({
             }}
             className="mt-7 w-full max-w-[600px]"
           >
-            <div className="flex items-center gap-2 rounded-full border border-[#e5e9f0] bg-white pl-3.5 pr-2 py-2 shadow-[0_8px_30px_rgba(15,23,42,0.06)] focus-within:border-[#cbd5e1] focus-within:shadow-[0_10px_32px_rgba(15,23,42,0.08)] transition-all">
+            <div className="flex items-center gap-2 rounded-full border border-[#e2e8f0] bg-white pl-3.5 pr-2 py-2 shadow-[0_8px_30px_rgba(15,23,42,0.06)] hover:border-[#cfd7e3] focus-within:border-[#0d1117]/35 focus-within:ring-[4px] focus-within:ring-[#0d1117]/[0.05] focus-within:shadow-[0_12px_34px_rgba(15,23,42,0.08)] transition-[border-color,box-shadow] duration-150">
               <button
                 type="button"
                 onClick={() => setLimitsModalOpen(true)}
@@ -789,7 +789,7 @@ export function AiAgentTab({
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Tell me what to pay"
                 aria-label="Ask TekPay what to pay"
-                className="flex-1 min-w-0 bg-transparent text-[14.5px] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none"
+                className="flex-1 min-w-0 border-0 bg-transparent py-1 text-[14.5px] text-[#0f172a] placeholder:text-[#94a3b8] outline-none focus:outline-none focus-visible:outline-none focus:ring-0"
               />
 
               <button
@@ -987,7 +987,7 @@ export function AiAgentTab({
                               onChange={(e) =>
                                 setMaxPerTx(Math.max(1, Number(e.target.value) || 1))
                               }
-                              className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-2 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117]"
+                              className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
                             />
                           </div>
                           <div>
@@ -1005,7 +1005,7 @@ export function AiAgentTab({
                               onChange={(e) =>
                                 setDailyCap(Math.max(1, Number(e.target.value) || 1))
                               }
-                              className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-2 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117]"
+                              className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
                             />
                           </div>
                         </div>
@@ -1225,7 +1225,7 @@ export function AiAgentTab({
                 void handleSend();
               }}
             >
-              <div className="flex items-center gap-2 rounded-full border border-[#e5e9f0] bg-white pl-3.5 pr-2 py-2 shadow-[0_8px_30px_rgba(15,23,42,0.06)] focus-within:border-[#cbd5e1] transition-all">
+              <div className="flex items-center gap-2 rounded-full border border-[#e2e8f0] bg-white pl-3.5 pr-2 py-2 shadow-[0_8px_30px_rgba(15,23,42,0.06)] hover:border-[#cfd7e3] focus-within:border-[#0d1117]/35 focus-within:ring-[4px] focus-within:ring-[#0d1117]/[0.05] focus-within:shadow-[0_12px_34px_rgba(15,23,42,0.08)] transition-[border-color,box-shadow] duration-150">
                 <button
                   type="button"
                   onClick={() => setLimitsModalOpen(true)}
@@ -1242,7 +1242,7 @@ export function AiAgentTab({
                   onChange={(e) => setInput(e.target.value)}
                   placeholder="Tell me what to pay"
                   aria-label="Ask TekPay what to pay"
-                  className="flex-1 min-w-0 bg-transparent text-[14.5px] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none"
+                  className="flex-1 min-w-0 border-0 bg-transparent py-1 text-[14.5px] text-[#0f172a] placeholder:text-[#94a3b8] outline-none focus:outline-none focus-visible:outline-none focus:ring-0"
                 />
                 <button
                   type="submit"
@@ -1315,7 +1315,7 @@ export function AiAgentTab({
                     onChange={(e) =>
                       setMaxPerTx(Math.max(1, Number(e.target.value) || 1))
                     }
-                    className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-2 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117]"
+                    className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
                   />
                 </div>
                 <div>
@@ -1333,7 +1333,7 @@ export function AiAgentTab({
                     onChange={(e) =>
                       setDailyCap(Math.max(1, Number(e.target.value) || 1))
                     }
-                    className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-2 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117]"
+                    className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
                   />
                 </div>
               </div>

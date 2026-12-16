@@ -396,7 +396,7 @@ export function ProofTab() {
               value={didQuery}
               onChange={(e) => setDidQuery(e.target.value)}
               placeholder="2612149475788 or me1..."
-              className="flex-1 min-w-0 rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3.5 py-2.5 text-xs font-mono text-[#0f172a] focus:bg-white focus:outline-none focus:border-[#0d1117]"
+              className="flex-1 min-w-0 rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm sm:text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
             />
             <button
               type="button"

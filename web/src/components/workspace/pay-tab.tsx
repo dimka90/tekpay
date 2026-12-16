@@ -325,7 +325,7 @@ export function PayTab() {
                   value={payeeQuery}
                   onChange={(e) => setPayeeQuery(e.target.value)}
                   placeholder="0x wallet, me1... address, or ME ID"
-                  className="flex-1 min-w-0 rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3.5 py-2.5 text-xs font-mono text-[#0f172a] placeholder:text-[#64748b] focus:bg-white focus:outline-none focus:border-[#0d1117] transition-colors"
+                  className="flex-1 min-w-0 rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm sm:text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
                 />
                 <button
                   type="button"
@@ -397,7 +397,7 @@ export function PayTab() {
                   min="1"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117] transition-colors"
+                  className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
                 />
               </div>
               <div>
@@ -492,7 +492,7 @@ export function PayTab() {
                   min="3"
                   value={splitTotal}
                   onChange={(e) => updateSplitTotal(e.target.value)}
-                  className="w-24 rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-1.5 text-sm font-mono font-semibold text-[#0f172a] tabular-nums focus:bg-white focus:outline-none focus:border-[#0d1117]"
+                  className="w-24 rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3 py-1.5 text-sm font-mono font-semibold text-[#0f172a] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
                 />
                 <span className="text-xs text-[#525d6d] tabular-nums">
                   ≈ {formatFiat(totalSplitSum, currency, fx.rates)}

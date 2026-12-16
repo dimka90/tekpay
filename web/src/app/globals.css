@@ -53,9 +53,35 @@ a {
   font-feature-settings: "tnum";
 }
 
-:focus-visible {
-  outline: 2px solid #0f4c81;
-  outline-offset: 2px;
+@layer base {
+  /* Crisp keyboard focus for interactive buttons & links */
+  :where(a, button, summary, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid #0f4c81;
+    outline-offset: 2px;
+  }
+
+  /* Form fields use tailored border + soft halo styles (never harsh browser boxes inside pills) */
+  :where(input, textarea, select):focus,
+  :where(input, textarea, select):focus-visible {
+    outline: none;
+  }
+
+  :where(input[type="checkbox"], input[type="radio"]):focus-visible {
+    outline: 2px solid #0f4c81;
+    outline-offset: 2px;
+  }
+
+  /* Remove clunky native number spinners for clean fintech amount inputs */
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
 }
 
 ::selection {

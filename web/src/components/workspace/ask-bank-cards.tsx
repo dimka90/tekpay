@@ -241,8 +241,17 @@ export function InlineBankDepositCard({
         </div>
       </div>
 
-      {/* Live Virtual Account Details */}
+      {/* Testnet Sandbox Virtual Account Details */}
       <div className="rounded-xl border border-[#e8ecf2] bg-[#f8f9fb] p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#eceef2]">
+          <span className="inline-flex items-center rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800">
+            Testnet Bank Sandbox
+          </span>
+          <span className="text-[11px] text-[#64748b]">
+            Simulated · do not send real Naira
+          </span>
+        </div>
+
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="text-[#64748b]">Bank</span>
           <span className="font-medium text-[#0f172a] text-right">
@@ -255,7 +264,7 @@ export function InlineBankDepositCard({
           <button
             type="button"
             onClick={() => void copyAccount()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#e5e9f0] bg-white px-2.5 py-1 font-mono text-sm font-bold text-[#0f172a] hover:border-[#cfd7e3] transition-colors cursor-pointer tabular-nums"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1 font-mono text-sm font-bold text-[#0f172a] hover:border-[#cfd7e3] transition-colors cursor-pointer tabular-nums"
           >
             <span>{quote.virtualAccount.accountNumber}</span>
             {copiedAcct ? (
@@ -286,7 +295,7 @@ export function InlineBankDepositCard({
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
         <span className="text-xs text-[#64748b] tabular-nums">
-          Rate: ₦{ngnPerUsd.toLocaleString('en-US')} / USD
+          Live rate: ₦{ngnPerUsd.toLocaleString('en-US')} / USD
         </span>
         <button
           type="button"
@@ -296,7 +305,7 @@ export function InlineBankDepositCard({
         >
           {confirming && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           <span>
-            {confirming ? 'Verifying transfer…' : "I've made the transfer"}
+            {confirming ? 'Settling test deposit…' : 'Confirm test transfer'}
           </span>
         </button>
       </div>
@@ -568,7 +577,7 @@ export function InlineBankCashoutCard({
             <button
               type="button"
               onClick={() => setDropdownOpen((v) => !v)}
-              className="w-full flex items-center justify-between gap-2 rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-2 text-left text-xs font-medium text-[#0f172a] hover:bg-white transition-colors cursor-pointer"
+              className="w-full h-10 flex items-center justify-between gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3 text-left text-xs font-medium text-[#0f172a] hover:border-[#cfd7e3] hover:bg-white transition-[border-color,background-color] duration-150 cursor-pointer"
             >
               <span className="truncate flex items-center gap-1.5">
                 <Building2 className="h-3.5 w-3.5 text-[#64748b] shrink-0" />
@@ -579,7 +588,7 @@ export function InlineBankCashoutCard({
             </button>
 
             {dropdownOpen && (
-              <div className="absolute left-0 right-0 z-30 mt-1 rounded-xl border border-[#e5e9f0] bg-white shadow-xl overflow-hidden">
+              <div className="absolute left-0 right-0 z-30 mt-1 rounded-xl border border-[#e2e8f0] bg-white shadow-xl overflow-hidden">
                 <div className="p-2 border-b border-[#f1f3f6] flex items-center gap-1.5">
                   <Search className="h-3.5 w-3.5 text-[#94a3b8] shrink-0" />
                   <input
@@ -588,7 +597,7 @@ export function InlineBankCashoutCard({
                     onChange={(e) => setBankSearch(e.target.value)}
                     placeholder="Search GTBank, OPay, Kuda…"
                     autoFocus
-                    className="w-full bg-transparent text-xs text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none"
+                    className="w-full border-0 bg-transparent text-xs text-[#0f172a] placeholder:text-[#94a3b8] outline-none focus:outline-none focus-visible:outline-none focus:ring-0"
                   />
                 </div>
                 <div className="max-h-44 overflow-y-auto py-1">
@@ -633,13 +642,13 @@ export function InlineBankCashoutCard({
                   setNubanError(null);
                 }}
                 placeholder="0123456789"
-                className="flex-1 min-w-0 rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-2 text-xs font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:outline-none focus:border-[#0d1117]"
+                className="flex-1 min-w-0 h-10 rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
               />
               <button
                 type="button"
                 disabled={resolving || accountNumber.length !== 10 || !selectedBank}
                 onClick={() => void resolveNuban()}
-                className="shrink-0 rounded-xl border border-[#e5e9f0] bg-white px-3 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] disabled:opacity-45 transition-colors cursor-pointer inline-flex items-center gap-1"
+                className="shrink-0 h-10 rounded-xl border border-[#e2e8f0] bg-white px-3.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] disabled:opacity-45 transition-colors cursor-pointer inline-flex items-center gap-1"
               >
                 {resolving && <Loader2 className="h-3 w-3 animate-spin" />}
                 <span>Verify</span>
@@ -686,7 +695,7 @@ export function InlineBankCashoutCard({
       {/* Confirm & Send Payout Footer */}
       <div className="pt-3 border-t border-[#f1f3f6] flex flex-wrap items-center justify-between gap-3">
         <span className="text-xs text-[#64748b]">
-          Paystack NUBAN · Instant settlement
+          Paystack NUBAN (live) · Testnet payout sandbox
         </span>
         <button
           type="button"
