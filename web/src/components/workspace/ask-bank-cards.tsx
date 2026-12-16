@@ -24,6 +24,7 @@ import {
   type ReceiptModalData,
 } from '@/components/receipt-modal';
 import type { NigerianBank, NubanResolutionResult } from '@/lib/banks';
+import { formatNgnRate } from '@/lib/fx';
 import {
   TEKPAY_USD_ABI,
   TEKPAY_USD_ADDRESS,
@@ -844,7 +845,7 @@ export function InlineBankDepositCard({
               </span>
             </span>
             <span className="text-[11px] text-[#64748b] tabular-nums">
-              Live rate: ₦{ngnPerUsd.toLocaleString('en-US')} / USD
+              Live rate: {formatNgnRate(ngnPerUsd)} / USD
             </span>
           </div>
 
@@ -1276,7 +1277,7 @@ export function InlineBankCashoutCard({
           </div>
         </div>
         <span className="text-[11.5px] text-[#64748b] tabular-nums">
-          ₦{ngnPerUsd.toLocaleString('en-US')} / USD
+          {formatNgnRate(ngnPerUsd)} / USD
         </span>
       </div>
 

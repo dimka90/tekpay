@@ -312,7 +312,7 @@ export function AiAgentTab({
                 type: 'deposit',
                 amountNgn: data.amountNgn,
                 estimatedUsdt: Number(data.tokenAmount),
-                ngnPerUsd: Math.round(fx.rates.NGN || 1380),
+                ngnPerUsd: Number((fx.rates.NGN || 1380).toFixed(2)),
                 receipt,
               },
             },
@@ -585,7 +585,7 @@ export function AiAgentTab({
       const mecNum = Number(mecBalance || 0);
       const tUsdtNum = Number(tUsdtBalance || 0);
       const totalUsd = tUsdtNum + mecNum * fx.mecUsdPrice;
-      const ngnPerUsd = Math.round(fx.rates.NGN || 1380);
+      const ngnPerUsd = Number((fx.rates.NGN || 1380).toFixed(2));
 
       // 1. Balance inquiry
       const isBalanceAsk =

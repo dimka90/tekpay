@@ -27,7 +27,7 @@ import {
   AiAgentTab,
   type ChatThreadSummary,
 } from '@/components/workspace/ai-agent-tab';
-import { formatFiat, type DisplayCurrency } from '@/lib/fx';
+import { formatFiat, formatNgnRate, type DisplayCurrency } from '@/lib/fx';
 
 const CURRENCIES: DisplayCurrency[] = ['USD', 'EUR', 'NGN'];
 const VALID_TABS: WorkspaceTabId[] = ['home', 'pay', 'bank', 'ai'];
@@ -73,7 +73,7 @@ function WorkspaceInner() {
   const mecNum = Number(mecBalance || 0);
   const tUsdtNum = Number(tUsdtBalance || 0);
   const totalUsd = tUsdtNum + mecNum * fx.mecUsdPrice;
-  const ngnPerUsd = Math.round(fx.rates.NGN || 1380);
+  const ngnPerUsd = Number((fx.rates.NGN || 1380).toFixed(2));
   const ngnBalance = Math.round(totalUsd * ngnPerUsd);
 
   const [bankPrefill, setBankPrefill] = useState<BankTabPrefill | null>(null);
@@ -103,7 +103,7 @@ function WorkspaceInner() {
           <div className="mt-2.5 pt-2 border-t border-[#f1f3f6] flex items-center justify-between gap-2 text-[11px]">
             <span className="text-[#7c8798]">Today&apos;s rate</span>
             <span className="font-semibold text-[#0f172a] tabular-nums">
-              ₦{ngnPerUsd.toLocaleString('en-US')} per $1
+              {formatNgnRate(ngnPerUsd)} per $1
             </span>
           </div>
         </div>
@@ -274,7 +274,7 @@ function WorkspaceInner() {
             <div className="border-t border-[#f1f3f6] px-6 sm:px-7 py-3.5 flex items-center justify-between gap-4 text-[13.5px]">
               <span className="text-[#525d6d]">Live exchange rate</span>
               <span className="font-semibold text-[#0f172a] tabular-nums">
-                ₦{ngnPerUsd.toLocaleString()} / USD
+                {formatNgnRate(ngnPerUsd)} / USD
               </span>
             </div>
 

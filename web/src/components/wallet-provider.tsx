@@ -288,30 +288,39 @@ function CoreWalletProvider({
     return `MEID:${address.slice(2, 6).toUpperCase()}:${address.slice(-4).toUpperCase()}`;
   }, [address, activeServerSession]);
 
-  // Fetch live FX quotes on load
+  // Fetch live USDT/NGN & FX quotes on load + auto-refresh every 60s
   useEffect(() => {
     let alive = true;
-    fetch('/api/fx')
-      .then((r) => r.json())
-      .then((data) => {
-        if (alive && data?.rates?.NGN) {
-          setFx({
-            base: 'USD',
-            rates: data.rates,
-            mecUsdPrice: data.mecUsdPrice || 1,
-            source: data.source || 'open.er-api.com (live)',
-            updatedAt: data.updatedAt || new Date().toISOString(),
-          });
-        }
-      })
-      .catch(() => {});
+    const pullFx = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      fetch('/api/fx', { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((data) => {
+          if (alive && data?.rates?.NGN) {
+            setFx({
+              base: 'USD',
+              rates: data.rates,
+              mecUsdPrice: data.mecUsdPrice || 1,
+              source: data.source || 'live-market',
+              updatedAt: data.updatedAt || new Date().toISOString(),
+            });
+          }
+        })
+        .catch(() => {});
+    };
+
+    pullFx();
+    const timer = window.setInterval(pullFx, 60_000);
     return () => {
       alive = false;
+      window.clearInterval(timer);
     };
   }, []);
 
   const refreshBalances = useCallback(async () => {
-    if (!address || authMode === 'guest' || authMode === 'email') return;
+    if (!address || authMode === 'guest') return;
     try {
       const publicClient = createPublicClient({
         chain: meNetworkTestnet,

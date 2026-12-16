@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
 
     const token: 'tUSDT' | 'MEC' = body.token === 'MEC' ? 'MEC' : 'tUSDT';
     const fx = await getLiveFxRates();
-    const ngnPerUsd = Math.round(fx.rates.NGN || 1380);
+    const ngnPerUsd = Number((fx.rates.NGN || 1380).toFixed(2));
     const estimatedTokenAmount =
       token === 'MEC'
         ? Math.min(0.1, Number((amountNgn / ngnPerUsd).toFixed(4))).toFixed(4)

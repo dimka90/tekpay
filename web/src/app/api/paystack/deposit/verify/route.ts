@@ -121,7 +121,7 @@ export async function POST(req: NextRequest) {
         meta.token === 'MEC' || body.token === 'MEC' ? 'MEC' : 'tUSDT';
 
       const fx = await getLiveFxRates();
-      const ngnPerUsd = meta.ngnPerUsd || Math.round(fx.rates.NGN || 1380);
+      const ngnPerUsd = meta.ngnPerUsd || Number((fx.rates.NGN || 1380).toFixed(2));
       const rawTokenAmount =
         meta.tokenAmount && Number(meta.tokenAmount) > 0
           ? Number(meta.tokenAmount)

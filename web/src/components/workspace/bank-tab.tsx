@@ -18,6 +18,7 @@ import {
 } from '@/components/receipt-modal';
 import { InlineCryptoDepositCard } from '@/components/workspace/ask-bank-cards';
 import type { NigerianBank, NubanResolutionResult } from '@/lib/banks';
+import { formatNgnRate } from '@/lib/fx';
 import { explorerTxUrl } from '@/lib/me-network';
 import { lockBankCashoutEscrowOnChain } from '@/lib/onchain-escrow';
 import { openPaystackInApp } from '@/lib/paystack-inline';
@@ -468,7 +469,7 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
             Bank Bridge
           </h1>
           <p className="mt-0.5 text-xs text-[#525d6d] tabular-nums">
-            {bankTotal} Nigerian banks · ₦{Math.round(fx.rates.NGN).toLocaleString('en-US')} / USD
+            {bankTotal} Nigerian banks · {formatNgnRate(fx.rates.NGN)} / USD
           </p>
         </div>
 
