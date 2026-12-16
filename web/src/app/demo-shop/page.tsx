@@ -12,6 +12,7 @@ import { VERIFIED_MERCHANTS } from '@/lib/me-network';
 const CURRENCIES: DisplayCurrency[] = ['USD', 'EUR', 'NGN'];
 
 type Category = 'All products' | 'Tech' | 'Bags' | 'Coffee';
+type CodeTabId = 'html' | 'verify' | 'confirm';
 
 interface ShopProduct {
   id: string;
@@ -21,6 +22,224 @@ interface ShopProduct {
   image: string;
   alt: string;
 }
+
+interface CodeToken {
+  text: string;
+  kind?:
+    | 'comment'
+    | 'keyword'
+    | 'tag'
+    | 'attr'
+    | 'string'
+    | 'fn'
+    | 'num'
+    | 'plain';
+}
+
+interface CodeTabSpec {
+  id: CodeTabId;
+  badge: string;
+  fileName: string;
+  language: string;
+  lines: CodeToken[][];
+}
+
+const TOKEN_COLORS: Record<NonNullable<CodeToken['kind']>, string> = {
+  comment: 'text-[#6a9955] italic',
+  keyword: 'text-[#569cd6]',
+  tag: 'text-[#569cd6]',
+  attr: 'text-[#9cdcfe]',
+  string: 'text-[#ce9178]',
+  fn: 'text-[#dcdcaa]',
+  num: 'text-[#b5cea8]',
+  plain: 'text-[#d4d4d4]',
+};
+
+const CODE_TABS: CodeTabSpec[] = [
+  {
+    id: 'html',
+    badge: '<>',
+    fileName: 'checkout.html',
+    language: 'HTML',
+    lines: [
+      [{ text: '<!-- 1. Load TekPay embeddable escrow SDK -->', kind: 'comment' }],
+      [
+        { text: '<script', kind: 'tag' },
+        { text: ' ', kind: 'plain' },
+        { text: 'src', kind: 'attr' },
+        { text: '=', kind: 'plain' },
+        { text: '"https://tekpay.up.railway.app/checkout.js"', kind: 'string' },
+        { text: ' ', kind: 'plain' },
+        { text: 'async', kind: 'attr' },
+        { text: '></script>', kind: 'tag' },
+      ],
+      [{ text: '', kind: 'plain' }],
+      [{ text: '<!-- 2. Attach to your existing checkout button -->', kind: 'comment' }],
+      [{ text: '<button', kind: 'tag' }],
+      [{ text: '  data-tekpay-checkout', kind: 'attr' }],
+      [
+        { text: '  data-merchant', kind: 'attr' },
+        { text: '=', kind: 'plain' },
+        { text: '"0x464Ea006F1D76a737Da56B576143aaEC97440089"', kind: 'string' },
+      ],
+      [
+        { text: '  data-merchant-meid', kind: 'attr' },
+        { text: '=', kind: 'plain' },
+        { text: '"2612149475788"', kind: 'string' },
+      ],
+      [
+        { text: '  data-amount', kind: 'attr' },
+        { text: '=', kind: 'plain' },
+        { text: '"109.00"', kind: 'string' },
+      ],
+      [
+        { text: '  data-token', kind: 'attr' },
+        { text: '=', kind: 'plain' },
+        { text: '"tUSDT"', kind: 'string' },
+      ],
+      [
+        { text: '  data-promo', kind: 'attr' },
+        { text: '=', kind: 'plain' },
+        { text: '"HARBOR-WELCOME-15"', kind: 'string' },
+      ],
+      [{ text: '>', kind: 'tag' }],
+      [{ text: '  Checkout with TekPay', kind: 'plain' }],
+      [{ text: '</button>', kind: 'tag' }],
+    ],
+  },
+  {
+    id: 'verify',
+    badge: 'TS',
+    fileName: 'verify-meid.ts',
+    language: 'TypeScript',
+    lines: [
+      [{ text: '// Confirm merchant ME ID on Meta Earth Hub before checkout', kind: 'comment' }],
+      [
+        { text: 'const ', kind: 'keyword' },
+        { text: 'response', kind: 'attr' },
+        { text: ' = ', kind: 'plain' },
+        { text: 'await ', kind: 'keyword' },
+        { text: 'fetch', kind: 'fn' },
+        { text: '(', kind: 'plain' },
+      ],
+      [
+        { text: "  'https://tekpay.up.railway.app/api/me/did?query=2612149475788'", kind: 'string' },
+      ],
+      [{ text: ');', kind: 'plain' }],
+      [
+        { text: 'const ', kind: 'keyword' },
+        { text: '{ ', kind: 'plain' },
+        { text: 'verified', kind: 'attr' },
+        { text: ', ', kind: 'plain' },
+        { text: 'profile', kind: 'attr' },
+        { text: ' } = ', kind: 'plain' },
+        { text: 'await ', kind: 'keyword' },
+        { text: 'response', kind: 'attr' },
+        { text: '.', kind: 'plain' },
+        { text: 'json', kind: 'fn' },
+        { text: '();', kind: 'plain' },
+      ],
+      [{ text: '', kind: 'plain' }],
+      [
+        { text: 'if ', kind: 'keyword' },
+        { text: '(!', kind: 'plain' },
+        { text: 'verified', kind: 'attr' },
+        { text: ') ', kind: 'plain' },
+        { text: 'throw new ', kind: 'keyword' },
+        { text: 'Error', kind: 'fn' },
+        { text: '(', kind: 'plain' },
+        { text: "'Merchant ME ID unverified'", kind: 'string' },
+        { text: ');', kind: 'plain' },
+      ],
+      [{ text: '', kind: 'plain' }],
+      [{ text: '// profile.kycLevel === "KYC_LEVEL_TWO"', kind: 'comment' }],
+      [
+        { text: 'return ', kind: 'keyword' },
+        { text: '{ ', kind: 'plain' },
+        { text: 'merchant', kind: 'attr' },
+        { text: ': ', kind: 'plain' },
+        { text: 'profile', kind: 'attr' },
+        { text: '.', kind: 'plain' },
+        { text: 'displayName', kind: 'attr' },
+        { text: ', ', kind: 'plain' },
+        { text: 'wallet', kind: 'attr' },
+        { text: ': ', kind: 'plain' },
+        { text: 'profile', kind: 'attr' },
+        { text: '.', kind: 'plain' },
+        { text: 'wallet', kind: 'attr' },
+        { text: ' };', kind: 'plain' },
+      ],
+    ],
+  },
+  {
+    id: 'confirm',
+    badge: 'TS',
+    fileName: 'confirm-escrow.ts',
+    language: 'TypeScript',
+    lines: [
+      [{ text: '// Verify locked escrow on ME Network Testnet (chainId 400)', kind: 'comment' }],
+      [
+        { text: 'const ', kind: 'keyword' },
+        { text: 'receipt', kind: 'attr' },
+        { text: ' = ', kind: 'plain' },
+        { text: 'await ', kind: 'keyword' },
+        { text: 'publicClient', kind: 'attr' },
+        { text: '.', kind: 'plain' },
+        { text: 'getTransactionReceipt', kind: 'fn' },
+        { text: '({', kind: 'plain' },
+      ],
+      [
+        { text: '  hash', kind: 'attr' },
+        { text: ': ', kind: 'plain' },
+        { text: 'orderTxHash', kind: 'attr' },
+        { text: ',', kind: 'plain' },
+      ],
+      [{ text: '});', kind: 'plain' }],
+      [{ text: '', kind: 'plain' }],
+      [
+        { text: 'if ', kind: 'keyword' },
+        { text: '(', kind: 'plain' },
+        { text: 'receipt', kind: 'attr' },
+        { text: '.', kind: 'plain' },
+        { text: 'status', kind: 'attr' },
+        { text: ' === ', kind: 'plain' },
+        { text: "'success'", kind: 'string' },
+        { text: ') {', kind: 'plain' },
+      ],
+      [
+        { text: '  await ', kind: 'keyword' },
+        { text: 'fulfillOrder', kind: 'fn' },
+        { text: '(', kind: 'plain' },
+        { text: 'order', kind: 'attr' },
+        { text: '.', kind: 'plain' },
+        { text: 'id', kind: 'attr' },
+        { text: ', ', kind: 'plain' },
+        { text: '400', kind: 'num' },
+        { text: ');', kind: 'plain' },
+      ],
+      [{ text: '}', kind: 'plain' }],
+      [{ text: '// Funds release atomically once customer confirms delivery', kind: 'comment' }],
+    ],
+  },
+];
+
+const INTEGRATION_STEPS = [
+  {
+    num: '01',
+    title: 'Drop in checkout.js',
+    body: 'Add one async script tag and attach data-tekpay-checkout to your button.',
+  },
+  {
+    num: '02',
+    title: 'Open ME ID checkout',
+    body: 'Customers see your verified ME ID and lock tUSDT or MEC in escrow.',
+  },
+  {
+    num: '03',
+    title: 'Confirm and settle',
+    body: 'Funds settle on Chain 400 or cash out directly to 300+ Nigerian banks.',
+  },
+];
 
 const PRODUCTS: ShopProduct[] = [
   {
@@ -51,35 +270,9 @@ const PRODUCTS: ShopProduct[] = [
 
 const CATEGORIES: Category[] = ['All products', 'Tech', 'Bags', 'Coffee'];
 
-const SNIPPETS = {
-  html: `<!-- 1. Include TekPay checkout script -->
-<script
-  src="https://tekpay.up.railway.app/checkout.js"
-  async
-></script>
-
-<!-- 2. Attach to your existing checkout button -->
-<button
-  data-tekpay-checkout
-  data-merchant="0x464Ea006F1D76a737Da56B576143aaEC97440089"
-  data-merchant-meid="2612149475788"
-  data-amount="109.00"
-  data-token="tUSDT"
-  data-promo="HARBOR-WELCOME-15"
->
-  Checkout with TekPay
-</button>`,
-  verify: `// Verify merchant ME ID before rendering checkout
-const res = await fetch(
-  'https://tekpay.up.railway.app/api/me/did?query=2612149475788'
-);
-const { verified, profile } = await res.json();
-
-if (verified) {
-  console.log(profile.displayName, profile.kycLevel);
-  // -> "Kola Commerce Storefront" "KYC_LEVEL_TWO"
-}`,
-};
+function flattenTabCode(tab: CodeTabSpec): string {
+  return tab.lines.map((line) => line.map((t) => t.text).join('')).join('\n');
+}
 
 export default function DemoShopPage() {
   const { address, currency, setCurrency, fx } = useTekPayWallet();
@@ -91,9 +284,12 @@ export default function DemoShopPage() {
     backpack: 1,
     coffee: 1,
   });
-  const [codeTab, setCodeTab] = useState<'html' | 'verify'>('html');
+  const [codeTabId, setCodeTabId] = useState<CodeTabId>('html');
   const [copiedCode, setCopiedCode] = useState(false);
   const checkoutBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const activeCodeTab =
+    CODE_TABS.find((t) => t.id === codeTabId) || CODE_TABS[0];
 
   const visibleProducts = useMemo(() => {
     if (activeCategory === 'All products') return PRODUCTS;
@@ -147,7 +343,7 @@ export default function DemoShopPage() {
 
   async function copySnippet() {
     try {
-      await navigator.clipboard.writeText(SNIPPETS[codeTab]);
+      await navigator.clipboard.writeText(flattenTabCode(activeCodeTab));
       setCopiedCode(true);
       setTimeout(() => setCopiedCode(false), 1800);
     } catch {
@@ -157,45 +353,55 @@ export default function DemoShopPage() {
 
   const content = (
     <>
-      {/* Minimal Quiet Intro Row */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 text-sm text-[#525d6d]">
-        <p>Build a basket and try the ME ID checkout your customers would use.</p>
-        <div className="flex items-center gap-3">
-          {address && (
-            <div
-              className="hidden sm:flex items-center rounded-lg bg-[#f3f5f8] p-0.5"
-              role="group"
-              aria-label="Display currency"
-            >
-              {CURRENCIES.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-pressed={currency === c}
-                  onClick={() => setCurrency(c)}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                    currency === c
-                      ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
-                      : 'text-[#64748b] hover:text-[#0f172a]'
-                  }`}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
-          )}
-          <a
-            href="#add-checkout"
-            className="inline-flex items-center gap-1.5 font-semibold text-[#0d1117] hover:text-[#0f4c81] transition-colors"
-          >
-            <span>Add checkout to your store</span>
-            <ArrowDown className="h-3.5 w-3.5" />
-          </a>
-        </div>
-      </div>
+      {/* Full-Viewport Editorial Storefront Hero + Interactive Shop */}
+      <section className="min-h-[calc(100svh-120px)] flex flex-col justify-center">
+        <div>
+          <h1 className="text-[40px] sm:text-[52px] font-bold tracking-[-0.036em] leading-[1.06]">
+            <span className="block text-[#0d1117]">A familiar shop.</span>
+            <span className="block text-[#64748b]">A new way to pay.</span>
+          </h1>
 
-        {/* Unified Editorial Storefront Card (Real Studio Photography + Live Basket) */}
-        <section className="rounded-3xl border border-[#e6e9ef] bg-white shadow-[0_2px_12px_rgba(15,23,42,0.03)] overflow-hidden">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-[#525d6d]">
+            <p>
+              Build a basket and try the ME ID checkout your customers would use.
+            </p>
+            <div className="flex items-center gap-4">
+              {address && (
+                <div
+                  className="hidden sm:flex items-center rounded-lg bg-[#f3f5f8] p-0.5"
+                  role="group"
+                  aria-label="Display currency"
+                >
+                  {CURRENCIES.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      aria-pressed={currency === c}
+                      onClick={() => setCurrency(c)}
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                        currency === c
+                          ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                          : 'text-[#64748b] hover:text-[#0f172a]'
+                      }`}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <a
+                href="#add-checkout"
+                className="inline-flex items-center gap-1.5 border-b border-[#d5dce6] pb-1 font-semibold text-[#0d1117] hover:border-[#0d1117] transition-colors"
+              >
+                <span>Add checkout to your store</span>
+                <ArrowDown className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          </div>
+        </div>
+
+        {/* Unified Editorial Storefront Card */}
+        <div className="mt-8 rounded-3xl border border-[#e6e9ef] bg-white shadow-[0_2px_16px_rgba(15,23,42,0.035)] overflow-hidden">
           {/* Storefront Masthead */}
           <div className="border-b border-[#f0f2f5] px-6 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -203,9 +409,9 @@ export default function DemoShopPage() {
                 k.
               </span>
               <div>
-                <h1 className="text-[15px] font-semibold text-[#0d1117] leading-tight">
+                <p className="text-[15px] font-semibold text-[#0d1117] leading-tight">
                   Kola Commerce
-                </h1>
+                </p>
                 <p className="text-xs text-[#525d6d]">
                   Considered essentials · ME ID #{merchant.meId}
                 </p>
@@ -217,7 +423,7 @@ export default function DemoShopPage() {
             </span>
           </div>
 
-          {/* 2-Column Storefront Body: Collection + Basket */}
+          {/* 2-Column Storefront Body */}
           <div className="grid grid-cols-1 lg:grid-cols-12">
             {/* Left: Collection */}
             <div className="lg:col-span-8 p-6 sm:p-8">
@@ -230,7 +436,6 @@ export default function DemoShopPage() {
                 </span>
               </div>
 
-              {/* Clean Category Filters */}
               <div
                 className="mt-4 flex flex-wrap items-center gap-2"
                 role="tablist"
@@ -257,7 +462,6 @@ export default function DemoShopPage() {
                 })}
               </div>
 
-              {/* Product Photo Cards */}
               <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-5">
                 {visibleProducts.map((item) => {
                   const qty = quantities[item.id] || 0;
@@ -314,7 +518,7 @@ export default function DemoShopPage() {
               </div>
             </div>
 
-            {/* Right: Clean Live Basket */}
+            {/* Right: Live Basket */}
             <aside className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-[#f0f2f5] bg-[#fcfcfd] p-6 sm:p-8 flex flex-col justify-between">
               <div>
                 <div className="flex items-baseline justify-between gap-2">
@@ -386,85 +590,147 @@ export default function DemoShopPage() {
               </div>
             </aside>
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* Clean 2-Column Developer Integration Section */}
-        <section
-          id="add-checkout"
-          className="mt-16 pb-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center"
-        >
-          <div className="lg:col-span-5">
-            <h2 className="text-3xl sm:text-[34px] font-bold tracking-[-0.032em] text-[#0d1117] leading-tight">
-              Add TekPay.
-              <br />
-              Keep your storefront.
-            </h2>
-            <p className="mt-3.5 text-sm text-[#525d6d] leading-relaxed">
-              Connect your store in two lines. Keep your own products, cart, and brand — TekPay handles ME ID verification, Sybil-proof promos, and on-chain escrow.
-            </p>
-          </div>
+      {/* Section 2: Developer Integration with VS Code Dark+ Syntax Highlighting */}
+      <section
+        id="add-checkout"
+        className="mt-20 pt-16 pb-10 border-t border-[#eceef2] grid grid-cols-1 lg:grid-cols-12 gap-12 items-start"
+      >
+        <div className="lg:col-span-5">
+          <h2 className="text-3xl sm:text-[36px] font-bold tracking-[-0.034em] text-[#0d1117] leading-[1.08]">
+            Add TekPay.
+            <br />
+            Keep your storefront.
+          </h2>
+          <p className="mt-4 text-sm text-[#525d6d] leading-relaxed">
+            Connect your store in three steps. Keep your products and orders where they are, and let customers pay with ME ID–verified escrow.
+          </p>
 
-          <div className="lg:col-span-7">
-            <div className="rounded-2xl bg-[#0d1117] shadow-[0_12px_36px_rgba(13,17,23,0.14)] overflow-hidden">
-              {/* macOS Window Chrome + File Tabs */}
-              <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
-                    <span className="h-2.5 w-2.5 rounded-full bg-rose-500/80" />
-                    <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
-                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/80" />
-                  </div>
-                  <div className="flex items-center gap-1 text-xs font-mono">
-                    <button
-                      type="button"
-                      onClick={() => setCodeTab('html')}
-                      className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
-                        codeTab === 'html'
-                          ? 'bg-white/10 text-sky-300'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      checkout.html
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCodeTab('verify')}
-                      className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
-                        codeTab === 'verify'
-                          ? 'bg-white/10 text-sky-300'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      verify-meid.ts
-                    </button>
-                  </div>
+          <div className="mt-8 divide-y divide-[#eceef2]">
+            {INTEGRATION_STEPS.map((step) => (
+              <div key={step.num} className="py-4 first:pt-0 flex items-start gap-3.5">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#e2e7f0] bg-white font-mono text-[11px] font-semibold text-[#525d6d]">
+                  {step.num}
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-[#0d1117]">
+                    {step.title}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#525d6d] leading-relaxed">
+                    {step.body}
+                  </p>
                 </div>
+              </div>
+            ))}
+          </div>
+        </div>
 
-                <button
-                  type="button"
-                  onClick={() => void copySnippet()}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-white cursor-pointer shrink-0"
-                >
-                  {copiedCode ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-400" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </button>
+        <div className="lg:col-span-7">
+          <div className="rounded-2xl bg-[#1e1e1e] border border-[#2d2d30] shadow-[0_18px_48px_rgba(13,17,23,0.18)] overflow-hidden">
+            {/* Title Bar */}
+            <div className="flex items-center justify-between bg-[#252526] px-4 py-2.5 border-b border-[#2d2d30]">
+              <div className="flex items-center gap-1.5" aria-hidden="true">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f56]" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[#ffbd2e]" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[#27c93f]" />
+              </div>
+              <span className="font-mono text-[11px] text-[#9ca3af]">
+                your-shop — {activeCodeTab.fileName}
+              </span>
+              <span className="w-10" aria-hidden="true" />
+            </div>
+
+            {/* File Tabs + Copy */}
+            <div className="flex items-center justify-between gap-2 bg-[#1e1e1e] border-b border-[#2d2d30] px-2">
+              <div className="flex items-center overflow-x-auto">
+                {CODE_TABS.map((t) => {
+                  const active = t.id === activeCodeTab.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setCodeTabId(t.id)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-2.5 font-mono text-xs border-b-2 transition-colors cursor-pointer shrink-0 ${
+                        active
+                          ? 'border-[#38bdf8] text-[#ffffff] bg-[#1e1e1e]'
+                          : 'border-transparent text-[#858585] hover:text-[#cccccc]'
+                      }`}
+                    >
+                      <span
+                        className={
+                          t.badge === 'TS'
+                            ? 'text-[#3178c6] font-bold text-[10px]'
+                            : 'text-[#e37933] font-bold text-[10px]'
+                        }
+                      >
+                        {t.badge}
+                      </span>
+                      <span>{t.fileName}</span>
+                    </button>
+                  );
+                })}
               </div>
 
-              <pre className="p-5 overflow-x-auto text-xs font-mono text-slate-200 leading-relaxed">
-                {SNIPPETS[codeTab]}
-              </pre>
+              <button
+                type="button"
+                onClick={() => void copySnippet()}
+                className="mr-2 inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[#9ca3af] hover:text-white cursor-pointer shrink-0"
+              >
+                {copiedCode ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-[#4ec9b0]" />
+                    <span className="text-[#4ec9b0]">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Syntax-Highlighted Code Body with Line Numbers */}
+            <div className="overflow-x-auto py-4 px-2 font-mono text-[12.5px] leading-[1.7]">
+              <table className="w-full border-collapse">
+                <tbody>
+                  {activeCodeTab.lines.map((line, idx) => (
+                    <tr key={`${activeCodeTab.id}-${idx}`}>
+                      <td className="select-none pr-4 pl-3 text-right text-[11px] text-[#5c6370] tabular-nums w-9 align-top">
+                        {idx + 1}
+                      </td>
+                      <td className="pr-4 whitespace-pre">
+                        {line.length === 0 || (line.length === 1 && line[0].text === '') ? (
+                          '\u00A0'
+                        ) : (
+                          line.map((tok, tIdx) => (
+                            <span
+                              key={tIdx}
+                              className={TOKEN_COLORS[tok.kind || 'plain']}
+                            >
+                              {tok.text}
+                            </span>
+                          ))
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* VS Code Style Bottom Status Strip */}
+            <div className="flex items-center justify-between bg-[#0f4c81] px-4 py-1.5 font-mono text-[11px] text-white/95">
+              <span>{activeCodeTab.language}</span>
+              <span className="tabular-nums">
+                UTF-8 · {activeCodeTab.lines.length} lines
+              </span>
             </div>
           </div>
-        </section>
+        </div>
+      </section>
     </>
   );
 
@@ -472,7 +738,7 @@ export default function DemoShopPage() {
     <>
       <Script src="/checkout.js" strategy="afterInteractive" />
       {address ? (
-        <WorkspaceShell activeNav="demo-shop" maxWidthClass="max-w-[1060px]">
+        <WorkspaceShell activeNav="demo-shop" maxWidthClass="max-w-[1080px]">
           {content}
         </WorkspaceShell>
       ) : (
@@ -480,7 +746,7 @@ export default function DemoShopPage() {
           <SiteNav />
           <main
             id="main-content"
-            className="mx-auto w-full max-w-[1140px] px-4 sm:px-6 py-8 sm:py-12 flex-1"
+            className="mx-auto w-full max-w-[1140px] px-4 sm:px-6 py-8 sm:py-10 flex-1"
           >
             {content}
           </main>
