@@ -13,6 +13,8 @@ node_modules/
 web/.next/
 web/out/
 web/.vercel/
+web/.tekpay-data/
+.tekpay-data/
 *.tsbuildinfo
 
 # Logs & OS

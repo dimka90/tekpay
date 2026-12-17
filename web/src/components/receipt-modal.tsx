@@ -16,16 +16,26 @@ import { TekPayLogo } from '@/components/tekpay-logo';
 import {
   explorerTxUrl,
   getBrowserRpcUrl,
+  meNetworkMainnet,
   meNetworkTestnet,
+  type MeNetworkKind,
 } from '@/lib/me-network';
 
 export interface ReceiptModalData {
-  kind: 'deposit' | 'cashout' | 'crypto_deposit';
+  kind:
+    | 'deposit'
+    | 'cashout'
+    | 'crypto_deposit'
+    | 'p2p'
+    | 'escrow'
+    | 'recurring'
+    | 'claim';
+  network?: MeNetworkKind;
   title: string;
   statusLabel: string;
   amountNgn?: number;
   tokenAmount: string;
-  token: 'tUSDT' | 'MEC';
+  token: 'tUSDT' | 'MEC' | 'USDT';
   reference: string;
   timestampIso: string;
   counterparty?: string;
@@ -78,14 +88,18 @@ export function ReceiptModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  // Automatically verify live on-chain transaction receipt against ME Network Testnet (Chain 400)
+  // Automatically verify live on-chain transaction receipt against ME Network (Mainnet or Testnet)
   useEffect(() => {
     if (!receipt.txHash || !/^0x[0-9a-fA-F]{64}$/.test(receipt.txHash)) return;
     let alive = true;
     setCheckingChain(true);
+    const isMainnet = receipt.network === 'mainnet';
+    const rpcUrl = isMainnet
+      ? `${typeof window !== 'undefined' ? window.location.origin : ''}/api/me/rpc?network=mainnet`
+      : getBrowserRpcUrl();
     const client = createPublicClient({
-      chain: meNetworkTestnet,
-      transport: http(getBrowserRpcUrl()),
+      chain: isMainnet ? meNetworkMainnet : meNetworkTestnet,
+      transport: http(rpcUrl),
     });
     client
       .getTransactionReceipt({ hash: receipt.txHash as Hex })
@@ -104,7 +118,7 @@ export function ReceiptModal({
     return () => {
       alive = false;
     };
-  }, [receipt.txHash]);
+  }, [receipt.txHash, receipt.network]);
 
   async function copyTxHash() {
     if (!receipt.txHash) return;
@@ -274,7 +288,7 @@ export function ReceiptModal({
                 <div className="flex items-center justify-between gap-2 text-[11.5px] text-[#525d6d]">
                   <span>Escrow release tx</span>
                   <a
-                    href={explorerTxUrl(receipt.releaseTxHash)}
+                    href={explorerTxUrl(receipt.releaseTxHash, receipt.network || 'testnet')}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 font-mono text-[#0f4c81] hover:underline"
@@ -313,7 +327,7 @@ export function ReceiptModal({
 
           {receipt.txHash ? (
             <a
-              href={explorerTxUrl(receipt.txHash)}
+              href={explorerTxUrl(receipt.txHash, receipt.network || 'testnet')}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors"

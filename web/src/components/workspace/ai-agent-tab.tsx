@@ -29,6 +29,14 @@ import {
   type InlineBankReceipt,
   type InlinePaystackDepositSession,
 } from '@/components/workspace/ask-bank-cards';
+import {
+  InlineHandleClaimCard,
+  InlineP2PSendCard,
+  InlineRecurringCard,
+  type InlineP2PReceipt,
+} from '@/components/workspace/ask-p2p-cards';
+import type { RecurringFrequency } from '@/lib/onchain-recurring';
+import { loadLocalContacts } from '@/lib/local-contacts';
 import type { BankTabPrefill } from '@/components/workspace/bank-tab';
 import { formatFiat } from '@/lib/fx';
 import {
@@ -100,6 +108,34 @@ type ChatMessageCard =
       receipt?: InlineBankReceipt | null;
     }
   | {
+      type: 'p2p';
+      recipientName: string;
+      recipientHandle?: string | null;
+      recipientWallet: string;
+      recipientMeId: string | null;
+      recipientMeAddress?: string | null;
+      recipientVerified: boolean;
+      recipientVerifiedNetwork?: 'mainnet' | 'testnet' | 'registry' | null;
+      amount: number;
+      token: 'tUSDT' | 'MEC';
+      receipt?: InlineP2PReceipt | null;
+    }
+  | {
+      type: 'recurring';
+      recipientName: string;
+      recipientHandle?: string | null;
+      recipientWallet: string;
+      recipientVerified: boolean;
+      amount: number;
+      token: 'tUSDT' | 'MEC';
+      frequency: RecurringFrequency;
+      maxCap: number;
+    }
+  | {
+      type: 'handle_claim';
+      suggestedHandle?: string;
+    }
+  | {
       type: 'policy';
       suggestedMaxPerTx: number;
       suggestedDailyCap: number;
@@ -128,10 +164,10 @@ const STORAGE_KEY = 'tekpay.ask.threads.v1';
 
 const SUGGESTION_PILLS: string[] = [
   'Deposit ₦5,000',
+  'Send 10 tUSDT to @kola',
+  'Pay 15 tUSDT monthly to @lagoscloud',
   'Deposit MEC / tUSDT',
-  'Pay $25 to Kola Commerce',
   'Cash out ₦70,000 to a bank',
-  'What is my balance?',
 ];
 
 const PROTECTION_RULES: Array<{
@@ -748,6 +784,26 @@ export function AiAgentTab({
         return;
       }
 
+      // 3b. Claim / link a TekPay @handle to ME ID
+      const isHandleClaimAsk =
+        /\b(claim|register|create|set|link|bind|reserve)\b.*\b(handle|tag|username|@\w+)\b/i.test(
+          lower
+        ) && !/\b(send|pay|transfer|withdraw)\b/i.test(lower);
+
+      if (isHandleClaimAsk) {
+        const tagMatch = prompt.match(/@([a-zA-Z0-9_]{3,20})/);
+        appendAssistant({
+          id: `a_${Date.now().toString(36)}`,
+          role: 'assistant',
+          text: 'Link a memorable @tag to your wallet and ME ID so anyone can pay you by name without pasting long addresses.',
+          card: {
+            type: 'handle_claim',
+            suggestedHandle: tagMatch ? tagMatch[1].toLowerCase() : undefined,
+          },
+        });
+        return;
+      }
+
       // 4. Payment, Cashout, Split, Subscription, or Scam-Guard screening via /api/ai/propose
       const res = await fetch('/api/ai/propose', {
         method: 'POST',
@@ -756,6 +812,7 @@ export function AiAgentTab({
           prompt,
           agentMaxPerTx: maxPerTx,
           agentDailyCap: dailyCap,
+          localContacts: loadLocalContacts(address),
         }),
       });
       const data = await res.json();
@@ -807,6 +864,59 @@ export function AiAgentTab({
             ngnPerUsd,
             accountNumber: proposal.nuban?.accountNumber,
             bankHint: proposal.nuban?.bankHint,
+          },
+        });
+        return;
+      }
+
+      // If it's a P2P transfer (verified ME ID or manual unverified override), render live inline P2P Send card
+      if (
+        proposal.kind === 'p2p_send' &&
+        proposal.verdict !== 'BLOCKED_BY_GUARD'
+      ) {
+        appendAssistant({
+          id: `a_${Date.now().toString(36)}`,
+          role: 'assistant',
+          text: proposal.recipientVerified
+            ? `${proposal.recipientHandle ? `@${proposal.recipientHandle}` : proposal.recipientName} is ME ID verified. Review your ${proposal.amount} ${proposal.token} transfer below.`
+            : `Heads up: this wallet has no verified ME ID on ME Hub. Review the Confirmation-of-Payee warning below before confirming manually.`,
+          card: {
+            type: 'p2p',
+            recipientName: proposal.recipientName,
+            recipientHandle: proposal.recipientHandle,
+            recipientWallet: proposal.recipientWallet,
+            recipientMeId: proposal.recipientMeId,
+            recipientMeAddress: proposal.recipientMeAddress,
+            recipientVerified: proposal.recipientVerified,
+            recipientVerifiedNetwork: proposal.recipientVerifiedNetwork,
+            amount: proposal.amount,
+            token: proposal.token,
+          },
+        });
+        return;
+      }
+
+      // If it's a recurring payment / subscription, render live on-chain Capped Recurring card
+      if (
+        proposal.kind === 'subscription' &&
+        proposal.verdict !== 'BLOCKED_BY_GUARD'
+      ) {
+        const freq = proposal.recurring?.frequency || 'monthly';
+        const cap = proposal.recurring?.maxCap || Number((proposal.amount * 1.25).toFixed(2));
+        appendAssistant({
+          id: `a_${Date.now().toString(36)}`,
+          role: 'assistant',
+          text: `I drafted a capped ${freq} payment of ${proposal.amount} ${proposal.token} to ${proposal.recipientHandle ? `@${proposal.recipientHandle}` : proposal.recipientName}. Authorize the hard cap on-chain below.`,
+          card: {
+            type: 'recurring',
+            recipientName: proposal.recipientName,
+            recipientHandle: proposal.recipientHandle,
+            recipientWallet: proposal.recipientWallet,
+            recipientVerified: proposal.recipientVerified,
+            amount: proposal.amount,
+            token: proposal.token,
+            frequency: freq,
+            maxCap: cap,
           },
         });
         return;
@@ -884,6 +994,26 @@ export function AiAgentTab({
                 }
                 return m;
               }),
+            }
+          : t
+      )
+    );
+  }
+
+  function saveP2PReceipt(messageId: string, receipt: InlineP2PReceipt) {
+    if (!currentThreadId) return;
+    const tid = currentThreadId;
+    updateThreads((prev) =>
+      prev.map((t) =>
+        t.id === tid
+          ? {
+              ...t,
+              updatedAt: Date.now(),
+              messages: t.messages.map((m) =>
+                m.id === messageId && m.card?.type === 'p2p'
+                  ? { ...m, card: { ...m.card, receipt } }
+                  : m
+              ),
             }
           : t
       )
@@ -1103,6 +1233,41 @@ export function AiAgentTab({
                         initialBankHint={msg.card.bankHint}
                         receipt={msg.card.receipt}
                         onSettled={(rcpt) => saveCardReceipt(msg.id, rcpt)}
+                      />
+                    )}
+
+                    {msg.card?.type === 'p2p' && (
+                      <InlineP2PSendCard
+                        recipientName={msg.card.recipientName}
+                        recipientHandle={msg.card.recipientHandle}
+                        recipientWallet={msg.card.recipientWallet}
+                        recipientMeId={msg.card.recipientMeId}
+                        recipientMeAddress={msg.card.recipientMeAddress}
+                        recipientVerified={msg.card.recipientVerified}
+                        recipientVerifiedNetwork={msg.card.recipientVerifiedNetwork}
+                        amount={msg.card.amount}
+                        token={msg.card.token}
+                        initialReceipt={msg.card.receipt}
+                        onCompleted={(rcpt) => saveP2PReceipt(msg.id, rcpt)}
+                      />
+                    )}
+
+                    {msg.card?.type === 'recurring' && (
+                      <InlineRecurringCard
+                        recipientName={msg.card.recipientName}
+                        recipientHandle={msg.card.recipientHandle}
+                        recipientWallet={msg.card.recipientWallet}
+                        recipientVerified={msg.card.recipientVerified}
+                        amount={msg.card.amount}
+                        token={msg.card.token}
+                        initialFrequency={msg.card.frequency}
+                        initialCap={msg.card.maxCap}
+                      />
+                    )}
+
+                    {msg.card?.type === 'handle_claim' && (
+                      <InlineHandleClaimCard
+                        suggestedHandle={msg.card.suggestedHandle}
                       />
                     )}
 

@@ -1,26 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { findHandleRecord, maskIdentifier } from '@/lib/handles';
 import {
-  ME_CHAIN_ID,
-  ME_COSMOS_CHAIN_ID,
-  ME_SERVER_EVM_RPC,
-  ME_SERVER_HUB_REST,
-  VERIFIED_MERCHANTS,
-} from '@/lib/me-network';
+  getDualNetworkTelemetry,
+  verifyMeIdOnHub,
+} from '@/lib/me-hub-verify';
+import { VERIFIED_MERCHANTS } from '@/lib/me-network';
 
-interface HubDidInfo {
-  did?: string;
-  address?: string;
-  status?: string;
-  regionId?: string;
-  kycLevel?: string;
-  sub_account?: string;
-  subAccount?: string;
-}
+export const dynamic = 'force-dynamic';
 
 /**
- * Live ME Hub Cosmos REST DID lookup + TekPay Merchant Confirmation-of-Payee
- * resolver. Bridges ME Hub (`http://118.175.0.249:1317/metaearth/did/*`) and
- * ME Network EVM (`chainId: 400`) safely over HTTPS.
+ * Dual-Network Live ME Hub DID lookup + TekPay `@handle` & Merchant Confirmation-of-Payee
+ * resolver. Bridges ME Network Mainnet (`me-chain`, chainId 2404) AND Testnet (`mechain_400-1`,
+ * chainId 400) safely over HTTPS.
  */
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -28,146 +19,161 @@ export async function GET(req: NextRequest) {
     searchParams.get('query') ||
     searchParams.get('did') ||
     searchParams.get('address') ||
+    searchParams.get('handle') ||
     ''
   ).trim();
 
-  // 1. Live ME Hub Cosmos + EVM chain heartbeat
-  const [hubBlockRes, evmBlockRes] = await Promise.allSettled([
-    fetch(`${ME_SERVER_HUB_REST}/cosmos/base/tendermint/v1beta1/blocks/latest`, {
-      signal: AbortSignal.timeout(5000),
-      cache: 'no-store',
-    }).then((r) => r.json()),
-    fetch(ME_SERVER_EVM_RPC, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'eth_blockNumber',
-        params: [],
-      }),
-      signal: AbortSignal.timeout(5000),
-      cache: 'no-store',
-    }).then((r) => r.json()),
-  ]);
+  const networkParam = searchParams.get('network');
+  const networkPref: 'auto' | 'mainnet' | 'testnet' =
+    networkParam === 'mainnet' || networkParam === 'testnet' ? networkParam : 'auto';
 
-  let cosmosHeight: number | null = null;
-  let cosmosChainId = ME_COSMOS_CHAIN_ID;
-  if (hubBlockRes.status === 'fulfilled') {
-    const header = hubBlockRes.value?.block?.header;
-    if (header?.height) cosmosHeight = Number(header.height);
-    if (header?.chain_id) cosmosChainId = String(header.chain_id);
-  }
-
-  let evmHeight: number | null = null;
-  if (evmBlockRes.status === 'fulfilled' && evmBlockRes.value?.result) {
-    evmHeight = Number.parseInt(evmBlockRes.value.result, 16);
-  }
+  const telemetry = await getDualNetworkTelemetry();
 
   if (!query) {
     return NextResponse.json({
-      live: cosmosHeight !== null || evmHeight !== null,
+      live: telemetry.testnet.live || telemetry.mainnet.live,
       cosmos: {
-        chainId: cosmosChainId,
-        latestHeight: cosmosHeight,
+        chainId: telemetry.testnet.cosmosChainId,
+        latestHeight: telemetry.testnet.cosmosHeight,
         didModuleEndpoint: '/metaearth/did/didInfo',
       },
       evm: {
-        chainId: ME_CHAIN_ID,
-        latestBlock: evmHeight,
+        chainId: telemetry.testnet.evmChainId,
+        latestBlock: telemetry.testnet.evmBlock,
       },
+      mainnet: telemetry.mainnet,
+      testnet: telemetry.testnet,
       verifiedMerchants: VERIFIED_MERCHANTS,
     });
   }
 
-  // 2. Check TekPay verified merchant registry first
-  const merchantMatch = VERIFIED_MERCHANTS.find(
-    (m) =>
-      m.wallet.toLowerCase() === query.toLowerCase() ||
-      m.meAddress.toLowerCase() === query.toLowerCase() ||
-      m.meId.toLowerCase() === query.toLowerCase() ||
-      m.name.toLowerCase().includes(query.toLowerCase())
-  );
-
-  // 3. Query live ME Hub Cosmos DID module over server proxy
-  let hubDidRaw: unknown = null;
-  let hubInfo: HubDidInfo | null = null;
-  let hubVerified = false;
-  let hubEndpointCalled = '';
-
-  try {
-    if (query.startsWith('me1')) {
-      hubEndpointCalled = `/metaearth/did/did?address=${encodeURIComponent(query)}`;
-    } else if (merchantMatch?.meAddress?.startsWith('me1')) {
-      hubEndpointCalled = `/metaearth/did/did?address=${encodeURIComponent(merchantMatch.meAddress)}`;
-    } else if (query.startsWith('0x') && query.length === 42) {
-      hubEndpointCalled = `/metaearth/kyc/QuerySubAccountDidResponse?sub_account=${encodeURIComponent(query)}`;
-    } else {
-      hubEndpointCalled = `/metaearth/did/didInfo?did=${encodeURIComponent(query)}`;
-    }
-
-    const didRes = await fetch(`${ME_SERVER_HUB_REST}${hubEndpointCalled}`, {
-      signal: AbortSignal.timeout(5000),
-      cache: 'no-store',
-    });
-    hubDidRaw = await didRes.json().catch(() => null);
-    const infoObj =
-      hubDidRaw && typeof hubDidRaw === 'object' && 'info' in hubDidRaw
-        ? ((hubDidRaw as { info?: HubDidInfo | null }).info ?? null)
-        : null;
-    if (didRes.ok && infoObj?.did) {
-      hubVerified = true;
-      hubInfo = infoObj;
-    }
-  } catch {
-    hubDidRaw = { note: 'ME Hub DID query timed out' };
+  const cleanQuery = query.replace(/^@+/, '').trim().toLowerCase();
+  if (cleanQuery.length < 2) {
+    return NextResponse.json(
+      {
+        query,
+        verified: false,
+        verifiedNetwork: null,
+        source: 'Enter a full @tag, ME Pass me1… address, ME ID, or 0x wallet.',
+        profile: null,
+        mainnetBalances: null,
+      },
+      { status: 400 }
+    );
   }
 
-  const verified = Boolean(hubVerified || merchantMatch?.verified);
+  // 1. Check TekPay @handle directory (exact handle, wallet, meAddress, or meId)
+  const handleMatch = findHandleRecord(query);
+
+  // 2. Check TekPay verified merchant registry using EXACT identifiers only (no substring matching)
+  const merchantMatch = VERIFIED_MERCHANTS.find(
+    (m) =>
+      m.handle.toLowerCase() === cleanQuery ||
+      m.id.toLowerCase() === cleanQuery ||
+      m.name.toLowerCase() === cleanQuery ||
+      m.wallet.toLowerCase() === query.toLowerCase() ||
+      m.meAddress.toLowerCase() === query.toLowerCase() ||
+      m.meId.toLowerCase() === query.toLowerCase()
+  );
+
+  // 3. Query live ME Hub (Mainnet + Testnet) using best available identifier
+  const hubQuery =
+    handleMatch?.meAddress ||
+    handleMatch?.meId ||
+    merchantMatch?.meAddress ||
+    handleMatch?.wallet ||
+    query;
+
+  const hubResult = await verifyMeIdOnHub(hubQuery, networkPref);
+
+  const verified = Boolean(
+    hubResult.verified || merchantMatch?.verified || handleMatch?.verified
+  );
+
+  const verifiedNetwork: 'mainnet' | 'testnet' | 'registry' | null =
+    hubResult.network ||
+    handleMatch?.verifiedNetwork ||
+    (merchantMatch?.verified ? 'registry' : null);
+
+  const resolvedWallet =
+    hubResult.info?.subAccount ||
+    handleMatch?.wallet ||
+    merchantMatch?.wallet ||
+    (/^0x[a-fA-F0-9]{40}$/.test(query) ? query : null);
+
+  const resolvedMeAddress =
+    hubResult.info?.address ||
+    handleMatch?.meAddress ||
+    merchantMatch?.meAddress ||
+    (query.startsWith('me1') ? query : null);
+
+  const rawMeId =
+    hubResult.info?.did ||
+    handleMatch?.meId ||
+    merchantMatch?.meId ||
+    null;
+
+  const resolvedHandle = handleMatch?.handle || merchantMatch?.handle || null;
+
+  const source = hubResult.verified
+    ? hubResult.network === 'mainnet'
+      ? 'ME Network Mainnet Hub (live me-chain)'
+      : 'ME Network Testnet Hub (live)'
+    : merchantMatch
+      ? 'TekPayEscrow Verified ME ID Registry'
+      : handleMatch?.verified
+        ? 'TekPay Verified @handle Directory'
+        : handleMatch
+          ? 'Registered TekPay @handle (Wallet Only — Unverified ME ID)'
+          : 'Unverified on ME Network Mainnet & Testnet';
+
+  const profile =
+    verified || handleMatch || resolvedWallet || resolvedMeAddress
+      ? {
+          displayName:
+            merchantMatch?.name ||
+            handleMatch?.displayName ||
+            (hubResult.verified ? 'Verified ME ID Holder' : 'Unverified Address'),
+          handle: resolvedHandle,
+          category: merchantMatch?.category,
+          wallet: resolvedWallet,
+          meAddress: resolvedMeAddress,
+          meId:
+            merchantMatch || query === rawMeId
+              ? rawMeId || ''
+              : maskIdentifier(rawMeId) || '',
+          didStatus: hubResult.info?.status || undefined,
+          settledCount: merchantMatch?.settledCount,
+          region: merchantMatch?.region,
+          verified,
+          verifiedNetwork,
+          mainnetBalances: hubResult.mainnetBalances || null,
+        }
+      : null;
 
   return NextResponse.json({
     query,
     verified,
-    source: hubVerified
-      ? 'ME Hub On-Chain DID Module (live) + TekPayEscrow Registry'
-      : merchantMatch
-        ? 'TekPayEscrow Verified ME ID Registry + ME Hub Heartbeat'
-        : 'Unverified on ME Hub & TekPay Registry',
-    profile: merchantMatch
-      ? {
-          displayName: merchantMatch.name,
-          category: merchantMatch.category,
-          wallet: merchantMatch.wallet,
-          meAddress: hubInfo?.address || merchantMatch.meAddress,
-          meId: hubInfo?.did || merchantMatch.meId,
-          kycLevel: hubInfo?.kycLevel || undefined,
-          regionId: hubInfo?.regionId || undefined,
-          didStatus: hubInfo?.status || undefined,
-          settledCount: merchantMatch.settledCount,
-          region: merchantMatch.region,
-          verified: true,
-        }
-      : hubVerified && hubInfo
-        ? {
-            displayName: 'Verified ME ID Holder',
-            wallet:
-              hubInfo.subAccount ||
-              hubInfo.sub_account ||
-              (query.startsWith('0x') ? query : null),
-            meAddress: hubInfo.address || (query.startsWith('me1') ? query : null),
-            meId: hubInfo.did || query,
-            kycLevel: hubInfo.kycLevel || undefined,
-            regionId: hubInfo.regionId || undefined,
-            didStatus: hubInfo.status || undefined,
-            verified: true,
-          }
-        : null,
+    verifiedNetwork,
+    source,
+    profile,
+    mainnetBalances: hubResult.mainnetBalances || null,
     meHubProof: {
-      cosmosChainId,
-      cosmosHeight,
-      evmHeight,
-      endpointCalled: hubEndpointCalled,
-      rawResponse: hubDidRaw,
+      network: hubResult.network,
+      cosmosChainId:
+        hubResult.network === 'mainnet'
+          ? telemetry.mainnet.cosmosChainId
+          : telemetry.testnet.cosmosChainId,
+      cosmosHeight:
+        hubResult.network === 'mainnet'
+          ? telemetry.mainnet.cosmosHeight
+          : telemetry.testnet.cosmosHeight,
+      evmHeight:
+        hubResult.network === 'mainnet'
+          ? telemetry.mainnet.evmBlock
+          : telemetry.testnet.evmBlock,
+      endpointCalled: hubResult.endpointCalled,
     },
+    telemetry,
   });
 }

@@ -1,30 +1,63 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  AtSign,
+  Check,
   CheckCircle2,
   Coins,
+  Copy,
+  ExternalLink,
   Loader2,
+  Plus,
+  Repeat,
   Search,
   ShieldAlert,
   Tag,
   Users,
 } from 'lucide-react';
-import { keccak256, stringToHex } from 'viem';
+import type { Address } from 'viem';
 import { useTekPayWallet } from '@/components/wallet-provider';
+import {
+  ReceiptModal,
+  type ReceiptModalData,
+} from '@/components/receipt-modal';
 import { formatFiat } from '@/lib/fx';
 import {
+  explorerTxUrl,
   KNOWN_SPOOFED_WALLET,
   TEKPAY_USD_ABI,
   TEKPAY_USD_ADDRESS,
   VERIFIED_MERCHANTS,
 } from '@/lib/me-network';
+import {
+  sendP2POnChain,
+  type P2PExecutionMode,
+} from '@/lib/onchain-p2p';
+import {
+  findLocalContact,
+  saveLocalContact,
+} from '@/lib/local-contacts';
+import {
+  authorizeRecurringCapOnChain,
+  executeRecurringCycleOnChain,
+  FREQUENCY_LABELS,
+  loadRecurringSchedules,
+  revokeRecurringCapOnChain,
+  saveRecurringSchedules,
+  type RecurringFrequency,
+  type RecurringSchedule,
+} from '@/lib/onchain-recurring';
 
 interface DidLookupResult {
+  query?: string;
   verified: boolean;
+  verifiedNetwork?: 'mainnet' | 'testnet' | 'registry' | null;
   source: string;
   profile: {
     displayName: string;
+    handle?: string | null;
     wallet: string | null;
     meAddress: string | null;
     meId: string;
@@ -37,7 +70,9 @@ interface DidLookupResult {
 export function PayTab() {
   const {
     address,
+    email,
     authMode,
+    meIdLabel,
     currency,
     fx,
     connectWithPrivy,
@@ -46,63 +81,168 @@ export function PayTab() {
     refreshBalances,
     addActivity,
   } = useTekPayWallet();
-  const [subTab, setSubTab] = useState<'escrow' | 'split' | 'subs'>('escrow');
+
+  const [subTab, setSubTab] = useState<'send' | 'split' | 'subs'>('send');
 
   // Inline Testnet Faucet state
   const [faucetBusy, setFaucetBusy] = useState(false);
   const [faucetMsg, setFaucetMsg] = useState<string | null>(null);
 
-  // Escrow Checkout state
-  const [payeeQuery, setPayeeQuery] = useState<string>(VERIFIED_MERCHANTS[0].wallet);
+  // User's own TekPay @handle state
+  const [myHandle, setMyHandle] = useState<string | null>(null);
+  const [myHandleVerified, setMyHandleVerified] = useState(false);
+  const [claimPanelOpen, setClaimPanelOpen] = useState(false);
+  const [claimHandleInput, setClaimHandleInput] = useState('');
+  const [claimMeIdInput, setClaimMeIdInput] = useState('');
+  const [claimBusy, setClaimBusy] = useState(false);
+  const [claimErr, setClaimErr] = useState<string | null>(null);
+  const [copiedHandle, setCopiedHandle] = useState(false);
+
+  // Send & Escrow Checkout state
+  const [payeeQuery, setPayeeQuery] = useState<string>('@kola');
   const [didResult, setDidResult] = useState<DidLookupResult | null>({
+    query: '@kola',
     verified: true,
+    verifiedNetwork: 'registry',
     source: 'TekPayEscrow Verified ME ID Registry',
     profile: {
       displayName: VERIFIED_MERCHANTS[0].name,
+      handle: VERIFIED_MERCHANTS[0].handle,
       wallet: VERIFIED_MERCHANTS[0].wallet,
       meAddress: VERIFIED_MERCHANTS[0].meAddress,
       meId: VERIFIED_MERCHANTS[0].meId,
       settledCount: VERIFIED_MERCHANTS[0].settledCount,
     },
   });
+  const lookupSeqRef = useRef(0);
   const [lookingUp, setLookingUp] = useState(false);
-  const [amount, setAmount] = useState('25');
+  const [sendMode, setSendMode] = useState<P2PExecutionMode>('direct');
+  const [trustUnverified, setTrustUnverified] = useState(false);
+  const [amount, setAmount] = useState('10');
   const [token, setToken] = useState<'tUSDT' | 'MEC'>('tUSDT');
   const [usePromo, setUsePromo] = useState(true);
   const [promoClaimed, setPromoClaimed] = useState(false);
-  const [escrowNotice, setEscrowNotice] = useState<string | null>(null);
+  const [sendBusy, setSendBusy] = useState(false);
+  const [sendStep, setSendStep] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [lastTxHash, setLastTxHash] = useState<string | null>(null);
+  const [lastReceipt, setLastReceipt] = useState<ReceiptModalData | null>(null);
+  const [receiptModalOpen, setReceiptModalOpen] = useState(false);
+
+  // Save untagged recipient as @handle after sending
+  const [postSendAlias, setPostSendAlias] = useState('');
+  const [postSendSaving, setPostSendSaving] = useState(false);
+  const [postSendSavedTag, setPostSendSavedTag] = useState<string | null>(null);
+  const [postSendErr, setPostSendErr] = useState<string | null>(null);
 
   // Split-Bill state
   const [splitTotal, setSplitTotal] = useState('90');
   const [splitMembers, setSplitMembers] = useState([
     { name: 'You (Dimka)', share: 30, paid: true },
-    { name: 'Shaaibu', share: 30, paid: false },
-    { name: 'Amina', share: 30, paid: false },
+    { name: '@shaaibu', share: 30, paid: false },
+    { name: '@amina', share: 30, paid: false },
   ]);
 
-  // Subscriptions state
-  const [subs, setSubs] = useState([
-    {
-      id: 'sub-cloud',
-      merchant: 'Lagos Cloud & Dev Tools',
-      plan: 'Pro RPC Node',
-      amount: 15,
-      cap: 20,
-      token: 'tUSDT' as const,
-      period: '30 days',
-      active: true,
-    },
-    {
-      id: 'sub-coffee',
-      merchant: 'Kola Commerce Storefront',
-      plan: 'Monthly Highland Beans',
-      amount: 25,
-      cap: 25,
-      token: 'tUSDT' as const,
-      period: '30 days',
-      active: true,
-    },
-  ]);
+  // Real On-Chain Capped Recurring Payments state
+  const [schedules, setSchedules] = useState<RecurringSchedule[]>([]);
+  const [newSubOpen, setNewSubOpen] = useState(false);
+  const [newSubQuery, setNewSubQuery] = useState('@lagoscloud');
+  const [newSubLabel, setNewSubLabel] = useState('Monthly plan');
+  const [newSubAmount, setNewSubAmount] = useState('15');
+  const [newSubCap, setNewSubCap] = useState('20');
+  const [newSubToken, setNewSubToken] = useState<'tUSDT' | 'MEC'>('tUSDT');
+  const [newSubFreq, setNewSubFreq] = useState<RecurringFrequency>('monthly');
+  const [subBusyId, setSubBusyId] = useState<string | null>(null);
+  const [subStep, setSubStep] = useState<string | null>(null);
+  const [subError, setSubError] = useState<string | null>(null);
+
+  // Load user's @handle & recurring schedules when wallet changes
+  useEffect(() => {
+    setSchedules(loadRecurringSchedules(address));
+    if (!address) {
+      setMyHandle(null);
+      setMyHandleVerified(false);
+      return;
+    }
+    let alive = true;
+    fetch(`/api/handles?wallet=${encodeURIComponent(address)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!alive) return;
+        if (data?.found && data.record?.handle) {
+          setMyHandle(data.record.handle);
+          setMyHandleVerified(Boolean(data.record.verified));
+        } else {
+          setMyHandle(null);
+          setMyHandleVerified(false);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [address]);
+
+  function updateSchedules(
+    updater: RecurringSchedule[] | ((prev: RecurringSchedule[]) => RecurringSchedule[])
+  ) {
+    setSchedules((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      saveRecurringSchedules(address, next);
+      return next;
+    });
+  }
+
+  async function claimMyHandle() {
+    setClaimErr(null);
+    if (!address || authMode === 'guest') {
+      connectWithPrivy();
+      return;
+    }
+    const clean = claimHandleInput.trim().replace(/^@+/, '').toLowerCase();
+    if (!clean) {
+      setClaimErr('Enter a @tag like dimka or ada.');
+      return;
+    }
+    setClaimBusy(true);
+    try {
+      const meVal = claimMeIdInput.trim();
+      const res = await fetch('/api/handles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          handle: clean,
+          displayName: email ? email.split('@')[0] : `@${clean}`,
+          meAddress: meVal.startsWith('me1') ? meVal : undefined,
+          meId: meVal && !meVal.startsWith('me1') ? meVal : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Could not reserve handle.');
+      }
+      setMyHandle(data.record.handle);
+      setMyHandleVerified(Boolean(data.record.verified));
+      setClaimPanelOpen(false);
+      setClaimHandleInput('');
+      setClaimMeIdInput('');
+    } catch (err) {
+      setClaimErr(err instanceof Error ? err.message : 'Unable to reserve @tag.');
+    } finally {
+      setClaimBusy(false);
+    }
+  }
+
+  async function copyMyHandle() {
+    if (!myHandle) return;
+    try {
+      await navigator.clipboard.writeText(`@${myHandle}`);
+      setCopiedHandle(true);
+      setTimeout(() => setCopiedHandle(false), 1800);
+    } catch {
+      // Ignore clipboard failure
+    }
+  }
 
   async function claimTestFaucet() {
     setFaucetMsg(null);
@@ -132,7 +272,7 @@ export function PayTab() {
       setFaucetMsg(`Minted 1,000 tUSDT on ME Testnet · Tx ${hash.slice(0, 14)}…`);
       addActivity({
         title: 'TekPayUSD Testnet Faucet',
-        subtitle: 'Claimed 1,000 tUSDT on ME Network (chainId 400)',
+        subtitle: 'Claimed 1,000 tUSDT on ME Network',
         amountLabel: '+1,000.00 tUSDT',
         direction: 'in',
         status: 'Settled',
@@ -153,55 +293,491 @@ export function PayTab() {
   async function verifyPayee(overrideQuery?: string) {
     const q = (overrideQuery ?? payeeQuery).trim();
     if (!q) return;
+    const seq = ++lookupSeqRef.current;
     setLookingUp(true);
+    setSendError(null);
+    setTrustUnverified(false);
+    setPostSendSavedTag(null);
     try {
-      const res = await fetch(`/api/me/did?query=${encodeURIComponent(q)}`);
+      // Check caller's private local contacts if input looks like an alias not in global directory
+      const localContact = q.startsWith('@') ? findLocalContact(address, q) : null;
+      const queryTarget = localContact ? localContact.wallet : q;
+      const res = await fetch(`/api/me/did?query=${encodeURIComponent(queryTarget)}`);
       const data = (await res.json()) as DidLookupResult;
-      setDidResult(data);
+      if (seq !== lookupSeqRef.current) return;
+      if (!res.ok) {
+        setDidResult({
+          query: q,
+          verified: false,
+          source: data.source || 'Lookup error',
+          profile: null,
+        });
+        return;
+      }
+      if (localContact) {
+        setDidResult({
+          ...data,
+          query: q,
+          source: data.verified ? data.source : 'Your Saved Contact (Unverified ME ID)',
+          profile: {
+            displayName: data.verified
+              ? data.profile?.displayName || localContact.displayName
+              : localContact.displayName,
+            handle: localContact.alias,
+            wallet: localContact.wallet,
+            meAddress: data.profile?.meAddress || localContact.meAddress || null,
+            meId: data.profile?.meId || '',
+            verified: data.verified,
+          } as DidLookupResult['profile'],
+        });
+      } else {
+        setDidResult({ ...data, query: q });
+      }
     } finally {
-      setLookingUp(false);
+      if (seq === lookupSeqRef.current) {
+        setLookingUp(false);
+      }
     }
   }
 
-  const numericAmt = Math.max(0, Number(amount) || 0);
-  const discount = usePromo && !promoClaimed && didResult?.verified ? 0.15 : 0;
-  const netAmt = Number((numericAmt * (1 - discount)).toFixed(2));
+  // Only trust didResult when it matches the CURRENT payeeQuery text (prevents stale destination sends!)
+  const freshDidResult =
+    didResult && didResult.query === payeeQuery.trim() ? didResult : null;
 
-  function lockEscrowOrder() {
-    if (!didResult?.verified) {
-      setEscrowNotice(
-        'Blocked: Recipient has no verified ME ID binding. Switch to a verified merchant.'
+  const resolvedWallet =
+    freshDidResult?.profile?.wallet ||
+    (/^0x[a-fA-F0-9]{40}$/.test(payeeQuery.trim()) ? payeeQuery.trim() : null);
+
+  const isKnownSpoof = Boolean(
+    resolvedWallet &&
+      (resolvedWallet.toLowerCase() === KNOWN_SPOOFED_WALLET.toLowerCase() ||
+        /^0x(dead|0000000)/i.test(resolvedWallet))
+  );
+
+  const isMerchantPromoEligible = Boolean(
+    sendMode === 'escrow' &&
+      freshDidResult?.verified &&
+      resolvedWallet &&
+      resolvedWallet.toLowerCase() === VERIFIED_MERCHANTS[0].wallet.toLowerCase()
+  );
+
+  const numericAmt = Math.max(0, Number(amount) || 0);
+  const discount =
+    isMerchantPromoEligible && usePromo && !promoClaimed ? 0.15 : 0;
+  const netAmt = Number((numericAmt * (1 - discount)).toFixed(token === 'MEC' ? 4 : 2));
+
+  async function executeSendOrEscrow() {
+    setSendError(null);
+    setLastTxHash(null);
+
+    if (!address || authMode === 'guest') {
+      connectWithPrivy();
+      return;
+    }
+
+    if (!freshDidResult) {
+      setSendError('Click Verify first to confirm this recipient on ME Hub before sending.');
+      return;
+    }
+
+    if (!resolvedWallet || !/^0x[a-fA-F0-9]{40}$/.test(resolvedWallet)) {
+      setSendError(
+        'Enter a valid @tag, verified ME ID with bound 0x wallet, or 0x wallet address and click Verify.'
       );
       return;
     }
-    const txHash = keccak256(stringToHex(`PAY-${payeeQuery}-${netAmt}-${Date.now()}`));
-    if (discount > 0) setPromoClaimed(true);
-    setEscrowNotice(
-      `Locked ${netAmt} ${token} in escrow for ${
-        didResult.profile?.displayName || 'Verified Merchant'
-      } (${txHash.slice(0, 12)}…).`
-    );
-    addActivity({
-      title: didResult.profile?.displayName || 'Verified Merchant',
-      subtitle:
-        discount > 0
-          ? 'ME ID Escrow + HARBOR-WELCOME-15 (-15%)'
-          : 'ME ID Verified Escrow Order',
-      amountLabel: `-${netAmt} ${token}`,
-      direction: 'out',
-      status: 'Escrow Locked',
-      txHash,
-    });
+
+    if (isKnownSpoof) {
+      setSendError(
+        'Blocked by TekPay Scam Guard: known spoofed / burner wallet pattern detected.'
+      );
+      return;
+    }
+
+    if (!freshDidResult.verified && !trustUnverified) {
+      setSendError(
+        'This address has no verified ME ID. Tick the Confirmation-of-Payee checkbox below to send manually.'
+      );
+      return;
+    }
+
+    if (numericAmt <= 0) {
+      setSendError('Enter an amount greater than zero.');
+      return;
+    }
+
+    setSendBusy(true);
+    setSendStep('Switching to ME Network…');
+    try {
+      await ensureMeNetwork();
+      const wc = await getWalletClient();
+      if (!wc) throw new Error('Wallet client unavailable.');
+
+      const res = await sendP2POnChain({
+        walletClient: wc,
+        account: address,
+        recipient: resolvedWallet as Address,
+        token,
+        amount: sendMode === 'escrow' ? numericAmt : netAmt,
+        netAmount: netAmt,
+        mode: sendMode,
+        promoCode:
+          discount > 0 ? VERIFIED_MERCHANTS[0].promoCode : undefined,
+        payerMeId: meIdLabel,
+        memo: `pay:${freshDidResult.profile?.handle || resolvedWallet}`,
+        onStatus: (step) => setSendStep(step),
+      });
+
+      if (discount > 0) setPromoClaimed(true);
+      setLastTxHash(res.txHash);
+
+      const displayTarget = freshDidResult.profile?.handle
+        ? `@${freshDidResult.profile.handle} (${freshDidResult.profile.displayName})`
+        : freshDidResult.profile?.displayName ||
+          `${resolvedWallet.slice(0, 8)}…${resolvedWallet.slice(-6)}`;
+
+      const receiptPayload: ReceiptModalData = {
+        kind: sendMode === 'escrow' ? 'escrow' : 'p2p',
+        network: 'testnet',
+        title:
+          sendMode === 'escrow'
+            ? 'Escrow Payment Locked'
+            : 'ME Network Transfer',
+        statusLabel: sendMode === 'escrow' ? 'Escrow Locked' : 'Confirmed',
+        tokenAmount: netAmt.toFixed(token === 'MEC' ? 4 : 2),
+        token,
+        reference: res.orderId
+          ? `${res.orderId.slice(0, 14)}…`
+          : `P2P-${res.txHash.slice(2, 10).toUpperCase()}`,
+        timestampIso: new Date().toISOString(),
+        counterparty: displayTarget,
+        channel:
+          sendMode === 'escrow'
+            ? 'TekPayEscrow Smart Contract'
+            : 'Direct ME Network Transfer',
+        walletAddress: resolvedWallet,
+        txHash: res.txHash,
+      };
+      setLastReceipt(receiptPayload);
+      setReceiptModalOpen(true);
+
+      addActivity({
+        title: displayTarget,
+        subtitle:
+          sendMode === 'escrow'
+            ? discount > 0
+              ? 'ME ID Escrow + HARBOR-WELCOME-15 (-15%)'
+              : 'TekPayEscrow Protected Order'
+            : `Direct ${token} transfer · ME Network`,
+        amountLabel: `-${netAmt} ${token}`,
+        direction: 'out',
+        status: sendMode === 'escrow' ? 'Escrow Locked' : 'Settled',
+        txHash: res.txHash,
+      });
+
+      setTimeout(() => void refreshBalances(), 2500);
+    } catch (err) {
+      setSendError(
+        err instanceof Error ? err.message : 'On-chain transaction failed or was rejected.'
+      );
+    } finally {
+      setSendBusy(false);
+      setSendStep(null);
+    }
   }
 
-  const paidSum = splitMembers.filter((m) => m.paid).reduce((s, m) => s + m.share, 0);
+  function saveRecipientAlias() {
+    if (!resolvedWallet) return;
+    const clean = postSendAlias.trim().replace(/^@+/, '').toLowerCase();
+    if (!clean) return;
+    setPostSendErr(null);
+    setPostSendSaving(true);
+    try {
+      const saved = saveLocalContact(address, {
+        alias: clean,
+        displayName:
+          freshDidResult?.profile?.displayName &&
+          freshDidResult.profile.displayName !== 'Unverified Address'
+            ? freshDidResult.profile.displayName
+            : `@${clean}`,
+        wallet: resolvedWallet,
+        meAddress: freshDidResult?.profile?.meAddress || null,
+        meId: freshDidResult?.profile?.meId || null,
+      });
+      if (!saved.ok) {
+        setPostSendErr(saved.error);
+        return;
+      }
+      setPostSendSavedTag(saved.contact.alias);
+      setPostSendAlias('');
+    } finally {
+      setPostSendSaving(false);
+    }
+  }
+
+  // Create + Authorize a new on-chain capped recurring schedule
+  async function createRecurringSchedule() {
+    setSubError(null);
+    if (!address || authMode === 'guest') {
+      connectWithPrivy();
+      return;
+    }
+
+    const amt = Number(newSubAmount);
+    const cap = Math.max(amt, Number(newSubCap) || amt);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setSubError('Enter a valid recurring amount greater than zero.');
+      return;
+    }
+
+    setSubBusyId('new');
+    setSubStep('Resolving recipient…');
+    try {
+      const lookupRes = await fetch(
+        `/api/me/did?query=${encodeURIComponent(newSubQuery.trim())}`
+      );
+      const lookup = (await lookupRes.json()) as DidLookupResult;
+      const targetWallet =
+        lookup?.profile?.wallet ||
+        (/^0x[a-fA-F0-9]{40}$/.test(newSubQuery.trim())
+          ? newSubQuery.trim()
+          : null);
+
+      if (!targetWallet || !/^0x[a-fA-F0-9]{40}$/.test(targetWallet)) {
+        throw new Error(
+          'Recipient could not be resolved to a 0x wallet. Enter a registered @tag or 0x wallet.'
+        );
+      }
+
+      await ensureMeNetwork();
+      const wc = await getWalletClient();
+      if (!wc) throw new Error('Wallet client unavailable.');
+
+      const authRes = await authorizeRecurringCapOnChain({
+        walletClient: wc,
+        account: address,
+        token: newSubToken,
+        capPerCycle: cap,
+        requireVerifiedMeId: Boolean(lookup?.verified),
+        onStatus: (s) => setSubStep(s),
+      });
+
+      const created: RecurringSchedule = {
+        id: `rec_${Date.now().toString(36)}`,
+        recipientName: lookup?.profile?.displayName || newSubQuery.trim(),
+        recipientHandle: lookup?.profile?.handle || null,
+        recipientWallet: targetWallet as Address,
+        recipientVerified: Boolean(lookup?.verified),
+        planLabel: newSubLabel.trim() || `${FREQUENCY_LABELS[newSubFreq]} payment`,
+        amount: amt,
+        cap,
+        token: newSubToken,
+        frequency: newSubFreq,
+        active: true,
+        onChainAuthorized: true,
+        authorizedTxHash: authRes.txHash,
+        nextChargeAt: new Date(Date.now() + 86_400_000).toISOString(),
+        chargeCount: 0,
+      };
+
+      updateSchedules((prev) => [created, ...prev]);
+      setNewSubOpen(false);
+      addActivity({
+        title: `Recurring cap · ${created.recipientHandle ? `@${created.recipientHandle}` : created.recipientName}`,
+        subtitle: `${amt} ${newSubToken} ${FREQUENCY_LABELS[newSubFreq].toLowerCase()} · Max cap ${cap} ${newSubToken}`,
+        amountLabel: `${cap} ${newSubToken} cap`,
+        direction: 'guard',
+        status: 'Settled',
+        txHash: authRes.txHash,
+      });
+    } catch (err) {
+      setSubError(
+        err instanceof Error ? err.message : 'Unable to authorize recurring payment.'
+      );
+    } finally {
+      setSubBusyId(null);
+      setSubStep(null);
+    }
+  }
+
+  async function handleAuthorizeExisting(sched: RecurringSchedule) {
+    setSubError(null);
+    if (!address || authMode === 'guest') {
+      connectWithPrivy();
+      return;
+    }
+    setSubBusyId(sched.id);
+    try {
+      await ensureMeNetwork();
+      const wc = await getWalletClient();
+      if (!wc) throw new Error('Wallet client unavailable.');
+
+      const res = await authorizeRecurringCapOnChain({
+        walletClient: wc,
+        account: address,
+        token: sched.token,
+        capPerCycle: sched.cap,
+        requireVerifiedMeId: sched.recipientVerified,
+        onStatus: (s) => setSubStep(s),
+      });
+
+      updateSchedules((prev) =>
+        prev.map((s) =>
+          s.id === sched.id
+            ? {
+                ...s,
+                active: true,
+                onChainAuthorized: true,
+                authorizedTxHash: res.txHash,
+              }
+            : s
+        )
+      );
+      addActivity({
+        title: `Authorized ${sched.planLabel}`,
+        subtitle: `TekPayEscrow cap: ${sched.cap} ${sched.token}/cycle`,
+        amountLabel: `${sched.cap} ${sched.token} cap`,
+        direction: 'guard',
+        status: 'Settled',
+        txHash: res.txHash,
+      });
+    } catch (err) {
+      setSubError(err instanceof Error ? err.message : 'Authorization failed.');
+    } finally {
+      setSubBusyId(null);
+      setSubStep(null);
+    }
+  }
+
+  async function handleRunCycle(sched: RecurringSchedule) {
+    setSubError(null);
+    if (!address || authMode === 'guest') {
+      connectWithPrivy();
+      return;
+    }
+    setSubBusyId(sched.id);
+    try {
+      await ensureMeNetwork();
+      const wc = await getWalletClient();
+      if (!wc) throw new Error('Wallet client unavailable.');
+
+      const res = await executeRecurringCycleOnChain({
+        walletClient: wc,
+        account: address,
+        schedule: sched,
+        onStatus: (s) => setSubStep(s),
+      });
+
+      const nextCount = sched.chargeCount + 1;
+      updateSchedules((prev) =>
+        prev.map((s) =>
+          s.id === sched.id
+            ? {
+                ...s,
+                chargeCount: nextCount,
+                lastChargeTxHash: res.txHash,
+                lastChargedAt: new Date().toISOString(),
+              }
+            : s
+        )
+      );
+
+      setLastReceipt({
+        kind: 'recurring',
+        network: 'testnet',
+        title: 'Recurring Payment Settled',
+        statusLabel: 'Confirmed',
+        tokenAmount: sched.amount.toFixed(sched.token === 'MEC' ? 4 : 2),
+        token: sched.token,
+        reference: `CYCLE-${nextCount}-${sched.id.slice(-4).toUpperCase()}`,
+        timestampIso: new Date().toISOString(),
+        counterparty: sched.recipientHandle
+          ? `@${sched.recipientHandle} (${sched.recipientName})`
+          : sched.recipientName,
+        channel: res.viaContract
+          ? 'TekPayEscrow Capped Auto-Pay'
+          : 'Direct ME Network Recurring',
+        walletAddress: sched.recipientWallet,
+        txHash: res.txHash,
+      });
+      setReceiptModalOpen(true);
+
+      addActivity({
+        title: `${sched.planLabel} · Cycle #${nextCount}`,
+        subtitle: res.viaContract
+          ? 'TekPayEscrow.agentPay() capped settlement'
+          : 'Recurring schedule payment',
+        amountLabel: `-${sched.amount} ${sched.token}`,
+        direction: 'out',
+        status: 'Settled',
+        txHash: res.txHash,
+      });
+      setTimeout(() => void refreshBalances(), 2500);
+    } catch (err) {
+      setSubError(err instanceof Error ? err.message : 'Could not run cycle.');
+    } finally {
+      setSubBusyId(null);
+      setSubStep(null);
+    }
+  }
+
+  async function handleRevokeSchedule(sched: RecurringSchedule) {
+    setSubError(null);
+    if (!address || authMode === 'guest') {
+      connectWithPrivy();
+      return;
+    }
+    setSubBusyId(sched.id);
+    try {
+      await ensureMeNetwork();
+      const wc = await getWalletClient();
+      if (!wc) throw new Error('Wallet client unavailable.');
+
+      const res = await revokeRecurringCapOnChain({
+        walletClient: wc,
+        account: address,
+        token: sched.token,
+        onStatus: (s) => setSubStep(s),
+      });
+
+      // Because on-chain allowance/policy is shared per token in TekPayEscrow,
+      // reflect the revocation accurately across all schedules using that token.
+      updateSchedules((prev) =>
+        prev.map((s) =>
+          s.token === sched.token
+            ? { ...s, active: false, onChainAuthorized: false }
+            : s
+        )
+      );
+
+      addActivity({
+        title: `Revoked ${sched.token} recurring cap`,
+        subtitle: `Shared TekPayEscrow ${sched.token} allowance zeroed`,
+        amountLabel: 'Cap Revoked',
+        direction: 'guard',
+        status: 'Settled',
+        txHash: res.txHash,
+      });
+    } catch (err) {
+      setSubError(err instanceof Error ? err.message : 'Revocation failed.');
+    } finally {
+      setSubBusyId(null);
+      setSubStep(null);
+    }
+  }
+
+  const paidSum = splitMembers
+    .filter((m) => m.paid)
+    .reduce((s, m) => s + m.share, 0);
   const totalSplitSum = splitMembers.reduce((s, m) => s + m.share, 0);
   const splitSettled = paidSum >= totalSplitSum && totalSplitSum > 0;
 
   function markMemberPaid(idx: number) {
     setSplitMembers((prev) => {
       const next = prev.map((m, i) => (i === idx ? { ...m, paid: true } : m));
-      const nextPaid = next.filter((m) => m.paid).reduce((s, m) => s + m.share, 0);
+      const nextPaid = next
+        .filter((m) => m.paid)
+        .reduce((s, m) => s + m.share, 0);
       if (nextPaid >= totalSplitSum) {
         addActivity({
           title: 'Group Split Bill Settled',
@@ -219,16 +795,18 @@ export function PayTab() {
     setSplitTotal(val);
     const n = Math.max(3, Number(val) || 90);
     const each = Number((n / splitMembers.length).toFixed(2));
-    setSplitMembers((prev) => prev.map((m) => ({ ...m, share: each, paid: false })));
+    setSplitMembers((prev) =>
+      prev.map((m) => ({ ...m, share: each, paid: false }))
+    );
   }
 
   return (
     <div className="space-y-5">
-      {/* Single Calm Header Bar with Inline Mode Switcher */}
+      {/* Header Bar + Mode Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-baseline gap-3">
+        <div className="flex flex-wrap items-baseline gap-3">
           <h1 className="text-2xl font-bold tracking-tight text-[#0f172a]">
-            Pay
+            Pay &amp; Send
           </h1>
           <button
             type="button"
@@ -246,22 +824,21 @@ export function PayTab() {
         </div>
 
         <div
-          role="tablist"
+          role="group"
           aria-label="Payment modes"
           className="inline-grid grid-cols-3 w-full sm:w-auto rounded-xl bg-[#f3f5f8] p-1"
         >
           {[
-            { id: 'escrow', label: 'Escrow' },
+            { id: 'send', label: 'Send & Escrow' },
+            { id: 'subs', label: 'Recurring' },
             { id: 'split', label: 'Split Bill' },
-            { id: 'subs', label: 'Subscriptions' },
           ].map((item) => {
             const active = subTab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 onClick={() => setSubTab(item.id as typeof subTab)}
                 className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   active
@@ -276,34 +853,174 @@ export function PayTab() {
         </div>
       </div>
 
+      {/* TekPay @tag Identity Bar (Claim or Copy your ME ID-linked @handle) */}
+      <div className="rounded-2xl border border-[#e8ecf2] bg-white px-4 sm:px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#f3f5f8] text-[#0f4c81]">
+              <AtSign className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              {myHandle ? (
+                <p className="text-xs font-semibold text-[#0f172a] flex items-center gap-1.5">
+                  <span>Your TekPay tag: @{myHandle}</span>
+                  {myHandleVerified && (
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700">
+                      ME ID Verified
+                    </span>
+                  )}
+                </p>
+              ) : (
+                <p className="text-xs font-semibold text-[#0f172a]">
+                  Reserve your TekPay @tag
+                </p>
+              )}
+              <p className="text-[11.5px] text-[#64748b] truncate">
+                {myHandle
+                  ? `Friends can type "Send 10 tUSDT to @${myHandle}" instead of pasting your address.`
+                  : 'Link a short name like @dimka to your wallet & ME ID so people can pay you by name.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {myHandle ? (
+              <button
+                type="button"
+                onClick={() => void copyMyHandle()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
+              >
+                {copiedHandle ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 text-[#64748b]" />
+                )}
+                <span>{copiedHandle ? 'Copied' : `Copy @${myHandle}`}</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setClaimPanelOpen((v) => !v)}
+              className="rounded-xl bg-[#0d1117] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+            >
+              {claimPanelOpen
+                ? 'Close'
+                : myHandle
+                  ? 'Update @tag'
+                  : 'Claim @tag'}
+            </button>
+          </div>
+        </div>
+
+        {claimPanelOpen && (
+          <div className="mt-4 pt-4 border-t border-[#f1f3f6] space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="pay-claim-handle-input"
+                  className="block text-xs font-semibold text-[#525d6d]"
+                >
+                  Choose your @tag
+                </label>
+                <div className="relative mt-1.5">
+                  <AtSign className="h-3.5 w-3.5 text-[#94a3b8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="pay-claim-handle-input"
+                    type="text"
+                    value={claimHandleInput}
+                    onChange={(e) => setClaimHandleInput(e.target.value)}
+                    placeholder="yourname"
+                    aria-describedby={claimErr ? 'claim-handle-err' : undefined}
+                    className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] pl-8 pr-3 py-2 text-xs font-medium text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+                  />
+                </div>
+              </div>
+              <div>
+                <label
+                  htmlFor="pay-claim-meid-input"
+                  className="block text-xs font-semibold text-[#525d6d]"
+                >
+                  ME Pass address or ME ID (optional — live Mainnet check)
+                </label>
+                <input
+                  id="pay-claim-meid-input"
+                  type="text"
+                  value={claimMeIdInput}
+                  onChange={(e) => setClaimMeIdInput(e.target.value)}
+                  placeholder="me1… or ME ID number"
+                  className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3 py-2 text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+                />
+              </div>
+            </div>
+            {claimErr && (
+              <p id="claim-handle-err" role="alert" className="text-xs text-[#991b1b]">
+                {claimErr}
+              </p>
+            )}
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={claimBusy}
+                aria-busy={claimBusy}
+                onClick={() => void claimMyHandle()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                {claimBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>
+                  {claimBusy
+                    ? 'Verifying on ME Hub…'
+                    : !address || authMode === 'guest'
+                      ? 'Sign in to claim'
+                      : 'Save @tag'}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
       {faucetMsg && (
-        <div className="rounded-xl border border-[#e5e9f0] bg-white px-4 py-3 text-xs text-[#0f172a]">
+        <div
+          role="status"
+          className="rounded-xl border border-[#e5e9f0] bg-white px-4 py-3 text-xs text-[#0f172a]"
+        >
           {faucetMsg}
         </div>
       )}
 
-      {/* 1. ME ID ESCROW PAY */}
-      {subTab === 'escrow' && (
+      {/* 1. P2P SEND & ME ID ESCROW */}
+      {subTab === 'send' && (
         <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
           <div className="p-5 sm:p-6 space-y-5">
+            {/* Recipient Lookup */}
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label
                   htmlFor="payee-lookup-input"
                   className="text-xs font-semibold text-[#525d6d]"
                 >
-                  Recipient (wallet, ME ID, or merchant)
+                  Recipient (@tag, ME Pass me1…, ME ID, or 0x wallet)
                 </label>
-                <div className="flex items-center gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-3 text-xs">
                   <button
                     type="button"
                     onClick={() => {
-                      setPayeeQuery(VERIFIED_MERCHANTS[0].wallet);
-                      void verifyPayee(VERIFIED_MERCHANTS[0].wallet);
+                      setPayeeQuery('@kola');
+                      void verifyPayee('@kola');
                     }}
                     className="font-medium text-[#0f4c81] hover:underline cursor-pointer"
                   >
-                    Verified merchant
+                    @kola
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPayeeQuery('@dimka');
+                      void verifyPayee('@dimka');
+                    }}
+                    className="font-medium text-[#0f4c81] hover:underline cursor-pointer"
+                  >
+                    @dimka
                   </button>
                   <button
                     type="button"
@@ -323,14 +1040,27 @@ export function PayTab() {
                   id="payee-lookup-input"
                   type="text"
                   value={payeeQuery}
-                  onChange={(e) => setPayeeQuery(e.target.value)}
-                  placeholder="0x wallet, me1... address, or ME ID"
+                  onChange={(e) => {
+                    setPayeeQuery(e.target.value);
+                    // Invalidate previous verified lookup immediately so stale payee is never sent
+                    setDidResult(null);
+                    setTrustUnverified(false);
+                    setSendError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void verifyPayee();
+                    }
+                  }}
+                  placeholder="@dimka, me1…, 13-digit ME ID, or 0x…"
                   className="flex-1 min-w-0 rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm sm:text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
                 />
                 <button
                   type="button"
                   onClick={() => void verifyPayee()}
                   disabled={lookingUp}
+                  aria-busy={lookingUp}
                   className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   {lookingUp ? (
@@ -343,47 +1073,91 @@ export function PayTab() {
               </div>
             </div>
 
-            {didResult && (
-              <div
-                className={`rounded-xl px-4 py-3 text-xs flex items-center justify-between gap-3 ${
-                  didResult.verified
-                    ? 'bg-[#f3f5f8]'
-                    : 'bg-[#fef2f2] border border-[#fecaca]'
-                }`}
-              >
-                {didResult.verified ? (
-                  <>
-                    <div className="min-w-0">
-                      <p className="font-semibold text-[#0f172a] flex items-center gap-1.5">
-                        <CheckCircle2 className="h-4 w-4 text-[#0f4c81] shrink-0" />
-                        <span className="truncate">{didResult.profile?.displayName}</span>
+            {/* Confirmation of Payee Banner (persistent live region) */}
+            <div role="status" aria-live="polite" aria-atomic="true">
+              {freshDidResult ? (
+                <div
+                  className={`rounded-xl px-4 py-3 text-xs ${
+                    freshDidResult.verified
+                      ? 'bg-[#f3f5f8]'
+                      : isKnownSpoof
+                        ? 'bg-[#fef2f2] border border-[#fecaca]'
+                        : 'bg-amber-50/90 border border-amber-200'
+                  }`}
+                >
+                  {freshDidResult.verified ? (
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[#0f172a] flex items-center gap-1.5">
+                          <CheckCircle2 className="h-4 w-4 text-[#0f4c81] shrink-0" />
+                          <span className="truncate">
+                            {freshDidResult.profile?.handle
+                              ? `@${freshDidResult.profile.handle} · ${freshDidResult.profile.displayName}`
+                              : freshDidResult.profile?.displayName}
+                          </span>
+                        </p>
+                        <p className="mt-0.5 font-mono text-[11px] text-[#525d6d] truncate">
+                          ME ID {freshDidResult.profile?.meId || 'Verified'}
+                          {freshDidResult.verifiedNetwork === 'mainnet'
+                            ? ' · ME Network Mainnet'
+                            : ' · ME Network'}
+                          {freshDidResult.profile?.wallet
+                            ? ` · ${freshDidResult.profile.wallet.slice(0, 8)}…${freshDidResult.profile.wallet.slice(-4)}`
+                            : ''}
+                        </p>
+                      </div>
+                      {typeof freshDidResult.profile?.settledCount === 'number' && (
+                        <span className="shrink-0 text-[11px] font-semibold text-[#525d6d] tabular-nums">
+                          {freshDidResult.profile.settledCount} settled
+                        </span>
+                      )}
+                    </div>
+                  ) : isKnownSpoof ? (
+                    <div>
+                      <p className="font-semibold text-[#991b1b] flex items-center gap-1.5">
+                        <ShieldAlert className="h-4 w-4 shrink-0" />
+                        <span>Spoofed payee — blocked by Scam Guard</span>
                       </p>
-                      <p className="mt-0.5 font-mono text-[11px] text-[#525d6d]">
-                        ME ID #{didResult.profile?.meId}
-                        {didResult.profile?.kycLevel
-                          ? ` · ${didResult.profile.kycLevel}`
-                          : ''}
+                      <p className="mt-0.5 text-[#7f1d1d]">
+                        Known vanity spoof address detected with no verified ME ID on ME Hub.
                       </p>
                     </div>
-                    <span className="shrink-0 text-[11px] font-semibold text-[#525d6d] tabular-nums">
-                      {didResult.profile?.settledCount || 0} settled
-                    </span>
-                  </>
-                ) : (
-                  <div>
-                    <p className="font-semibold text-[#991b1b] flex items-center gap-1.5">
-                      <ShieldAlert className="h-4 w-4 shrink-0" />
-                      <span>Unverified payee — blocked</span>
-                    </p>
-                    <p className="mt-0.5 text-[#7f1d1d]">
-                      No verified ME ID is bound to this address on ME Hub.
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
+                  ) : (
+                    <div className="space-y-2.5">
+                      <div className="flex items-start gap-2">
+                        <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-semibold text-amber-950">
+                            Unverified address — no ME ID found on ME Hub
+                          </p>
+                          <p className="mt-0.5 text-amber-900">
+                            AI auto-pay is blocked for unverified addresses. Double-check the address if you still want to send manually.
+                          </p>
+                        </div>
+                      </div>
+                      {resolvedWallet && (
+                        <label className="flex items-center gap-2 font-medium text-amber-950 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={trustUnverified}
+                            onChange={(e) => setTrustUnverified(e.target.checked)}
+                            className="h-4 w-4 accent-[#0d1117] cursor-pointer"
+                          />
+                          <span>I trust this unverified wallet and want to send manually</span>
+                        </label>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-xl bg-[#f8f9fb] border border-[#e8ecf2] px-4 py-2.5 text-xs text-[#64748b]">
+                  Recipient changed — tap <strong className="text-[#0f172a]">Verify</strong> to check ME ID status before sending.
+                </div>
+              )}
+            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Amount, Asset, and Settlement Mode */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label
                   htmlFor="escrow-amount-input"
@@ -394,19 +1168,21 @@ export function PayTab() {
                 <input
                   id="escrow-amount-input"
                   type="number"
-                  min="1"
+                  min="0.0001"
+                  step="any"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
                 />
               </div>
+
               <div>
                 <span className="block text-xs font-semibold text-[#525d6d]">
                   Asset
                 </span>
                 <div
                   role="group"
-                  aria-label="Escrow payment asset"
+                  aria-label="Payment asset"
                   className="mt-1.5 grid grid-cols-2 rounded-xl bg-[#f3f5f8] p-1"
                 >
                   {(['tUSDT', 'MEC'] as const).map((t) => (
@@ -426,55 +1202,458 @@ export function PayTab() {
                   ))}
                 </div>
               </div>
+
+              <div>
+                <span className="block text-xs font-semibold text-[#525d6d]">
+                  Delivery mode
+                </span>
+                <div
+                  role="group"
+                  aria-label="Transfer delivery mode"
+                  className="mt-1.5 grid grid-cols-2 rounded-xl bg-[#f3f5f8] p-1"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={sendMode === 'direct'}
+                    onClick={() => setSendMode('direct')}
+                    className={`rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                      sendMode === 'direct'
+                        ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                        : 'text-[#525d6d] hover:text-[#0f172a]'
+                    }`}
+                  >
+                    Instant
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={sendMode === 'escrow'}
+                    onClick={() => setSendMode('escrow')}
+                    className={`rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                      sendMode === 'escrow'
+                        ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                        : 'text-[#525d6d] hover:text-[#0f172a]'
+                    }`}
+                  >
+                    Escrow
+                  </button>
+                </div>
+              </div>
             </div>
 
-            <label className="flex items-center justify-between gap-3 pt-4 border-t border-[#f1f3f6] text-xs cursor-pointer">
-              <span className="flex items-center gap-2 min-w-0">
-                <Tag className="h-3.5 w-3.5 text-[#0f4c81] shrink-0" />
-                <span className="truncate font-medium text-[#0f172a]">
-                  {promoClaimed
-                    ? 'HARBOR-WELCOME-15 claimed'
-                    : 'HARBOR-WELCOME-15 (-15% · 1 per ME ID)'}
+            {isMerchantPromoEligible && (
+              <label className="flex items-center justify-between gap-3 pt-4 border-t border-[#f1f3f6] text-xs cursor-pointer">
+                <span className="flex items-center gap-2 min-w-0">
+                  <Tag className="h-3.5 w-3.5 text-[#0f4c81] shrink-0" />
+                  <span className="truncate font-medium text-[#0f172a]">
+                    {promoClaimed
+                      ? 'HARBOR-WELCOME-15 claimed'
+                      : 'HARBOR-WELCOME-15 (-15% · 1 per ME ID)'}
+                  </span>
                 </span>
-              </span>
-              <input
-                type="checkbox"
-                disabled={promoClaimed}
-                checked={usePromo && !promoClaimed}
-                onChange={(e) => setUsePromo(e.target.checked)}
-                className="h-4 w-4 accent-[#0d1117] cursor-pointer"
-              />
-            </label>
+                <input
+                  type="checkbox"
+                  disabled={promoClaimed}
+                  checked={usePromo && !promoClaimed}
+                  onChange={(e) => setUsePromo(e.target.checked)}
+                  className="h-4 w-4 accent-[#0d1117] cursor-pointer"
+                />
+              </label>
+            )}
           </div>
 
           <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-xs text-[#525d6d]">Escrow total</p>
+              <p className="text-xs text-[#525d6d]">
+                {sendMode === 'escrow' ? 'Escrow total' : 'Transfer total'}
+              </p>
               <p className="mt-0.5 text-xl font-bold text-[#0f172a] font-mono tabular-nums">
-                {netAmt.toFixed(2)} {token}{' '}
+                {netAmt.toFixed(token === 'MEC' ? 4 : 2)} {token}{' '}
                 <span className="text-xs font-sans font-normal text-[#525d6d]">
-                  (≈ {formatFiat(netAmt, currency, fx.rates)})
+                  (≈{' '}
+                  {formatFiat(
+                    token === 'MEC' ? netAmt * fx.mecUsdPrice : netAmt,
+                    currency,
+                    fx.rates
+                  )}
+                  )
                 </span>
               </p>
             </div>
             <button
               type="button"
-              onClick={lockEscrowOrder}
-              className="rounded-xl bg-[#0d1117] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+              disabled={sendBusy || isKnownSpoof}
+              aria-busy={sendBusy}
+              onClick={() => void executeSendOrEscrow()}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#0d1117] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer"
             >
-              Lock Escrow
+              {sendBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+              <span>
+                {sendBusy
+                  ? sendStep || 'Submitting…'
+                  : !address || authMode === 'guest'
+                    ? 'Sign in to send'
+                    : sendMode === 'escrow'
+                      ? 'Lock in Escrow'
+                      : `Send ${token}`}
+              </span>
             </button>
           </div>
 
-          {escrowNotice && (
-            <div className="border-t border-[#f1f3f6] px-5 sm:px-6 py-3.5 text-xs text-[#0f172a]">
-              {escrowNotice}
+          {sendError && (
+            <div
+              role="alert"
+              className="border-t border-[#fecaca] bg-[#fef2f2] px-5 sm:px-6 py-3.5 text-xs text-[#991b1b]"
+            >
+              {sendError}
+            </div>
+          )}
+
+          {lastTxHash && (
+            <div className="border-t border-[#f1f3f6] px-5 sm:px-6 py-4 space-y-3 bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span>Confirmed on ME Network</span>
+                </span>
+                <div className="flex items-center gap-3">
+                  {lastReceipt && (
+                    <button
+                      type="button"
+                      onClick={() => setReceiptModalOpen(true)}
+                      className="font-semibold text-[#0f172a] hover:underline cursor-pointer"
+                    >
+                      View receipt
+                    </button>
+                  )}
+                  <a
+                    href={explorerTxUrl(lastTxHash)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
+                  >
+                    <span>ME Explorer</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              </div>
+
+              {/* Save recipient as private @tag if untagged */}
+              {!freshDidResult?.profile?.handle && !postSendSavedTag && resolvedWallet && (
+                <div className="pt-3 border-t border-[#f1f3f6] space-y-2">
+                  <label
+                    htmlFor="post-send-alias-input"
+                    className="block text-xs font-medium text-[#525d6d]"
+                  >
+                    Save <span className="font-mono text-[#0f172a]">{resolvedWallet.slice(0, 8)}…</span> in your contacts as a @tag:
+                  </label>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1 min-w-0">
+                      <AtSign className="h-3.5 w-3.5 text-[#94a3b8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="post-send-alias-input"
+                        type="text"
+                        value={postSendAlias}
+                        onChange={(e) => setPostSendAlias(e.target.value)}
+                        placeholder="friendname"
+                        className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] pl-8 pr-3 py-2 text-xs text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={postSendSaving || !postSendAlias.trim()}
+                      onClick={() => saveRecipientAlias()}
+                      className="rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      {postSendSaving ? 'Saving…' : 'Save @tag'}
+                    </button>
+                  </div>
+                  {postSendErr && (
+                    <p role="alert" className="text-xs text-[#991b1b]">
+                      {postSendErr}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {postSendSavedTag && (
+                <p className="text-xs text-emerald-700 font-medium">
+                  Saved as @{postSendSavedTag}. Next time just type @{postSendSavedTag} in Ask TekPay or Pay &amp; Send.
+                </p>
+              )}
             </div>
           )}
         </section>
       )}
 
-      {/* 2. ALL-OR-NOTHING GROUP SPLIT BILL */}
+      {/* 2. REAL ON-CHAIN CAPPED RECURRING PAYMENTS */}
+      {subTab === 'subs' && (
+        <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+          <div className="px-5 sm:px-6 py-4 border-b border-[#f1f3f6] flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-[#0f172a]">
+                Capped Recurring Payments
+              </h2>
+              <p className="text-xs text-[#64748b] mt-0.5">
+                Shared per-asset on-chain cap in TekPayEscrow. Verified tUSDT payees settle through on-chain policy; revoking zeroes that token&apos;s cap.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setNewSubOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{newSubOpen ? 'Close form' : 'New recurring payment'}</span>
+            </button>
+          </div>
+
+          {newSubOpen && (
+            <div className="px-5 sm:px-6 py-5 border-b border-[#f1f3f6] bg-[#fafbfc] space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label
+                    htmlFor="rec-recipient-input"
+                    className="block text-xs font-semibold text-[#525d6d]"
+                  >
+                    Recipient (@tag or 0x wallet)
+                  </label>
+                  <input
+                    id="rec-recipient-input"
+                    type="text"
+                    value={newSubQuery}
+                    onChange={(e) => setNewSubQuery(e.target.value)}
+                    placeholder="@lagoscloud, @dimka, or 0x…"
+                    className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-xs font-mono text-[#0f172a] focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="rec-label-input"
+                    className="block text-xs font-semibold text-[#525d6d]"
+                  >
+                    Schedule name
+                  </label>
+                  <input
+                    id="rec-label-input"
+                    type="text"
+                    value={newSubLabel}
+                    onChange={(e) => setNewSubLabel(e.target.value)}
+                    placeholder="Monthly savings / Rent / Cloud"
+                    className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-xs text-[#0f172a] focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label
+                    htmlFor="rec-amount-input"
+                    className="block text-xs font-semibold text-[#525d6d]"
+                  >
+                    Amount / cycle
+                  </label>
+                  <input
+                    id="rec-amount-input"
+                    type="number"
+                    min="0.001"
+                    step="any"
+                    value={newSubAmount}
+                    onChange={(e) => setNewSubAmount(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-xs font-mono font-semibold text-[#0f172a] tabular-nums focus:border-[#0d1117] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="rec-cap-input"
+                    className="block text-xs font-semibold text-[#525d6d]"
+                  >
+                    Hard max cap
+                  </label>
+                  <input
+                    id="rec-cap-input"
+                    type="number"
+                    min="0.001"
+                    step="any"
+                    value={newSubCap}
+                    onChange={(e) => setNewSubCap(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-xs font-mono font-semibold text-[#0f172a] tabular-nums focus:border-[#0d1117] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="rec-token-select"
+                    className="block text-xs font-semibold text-[#525d6d]"
+                  >
+                    Asset
+                  </label>
+                  <select
+                    id="rec-token-select"
+                    value={newSubToken}
+                    onChange={(e) =>
+                      setNewSubToken(e.target.value as 'tUSDT' | 'MEC')
+                    }
+                    className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-xs font-semibold text-[#0f172a] focus:border-[#0d1117] focus:outline-none"
+                  >
+                    <option value="tUSDT">tUSDT</option>
+                    <option value="MEC">MEC</option>
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="rec-freq-select"
+                    className="block text-xs font-semibold text-[#525d6d]"
+                  >
+                    Frequency
+                  </label>
+                  <select
+                    id="rec-freq-select"
+                    value={newSubFreq}
+                    onChange={(e) =>
+                      setNewSubFreq(e.target.value as RecurringFrequency)
+                    }
+                    className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-xs font-semibold text-[#0f172a] focus:border-[#0d1117] focus:outline-none"
+                  >
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={subBusyId === 'new'}
+                  aria-busy={subBusyId === 'new'}
+                  onClick={() => void createRecurringSchedule()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {subBusyId === 'new' && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  <span>
+                    {subBusyId === 'new'
+                      ? subStep || 'Authorizing…'
+                      : 'Authorize cap on-chain'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {subError && (
+            <div
+              role="alert"
+              className="border-b border-[#fecaca] bg-[#fef2f2] px-5 sm:px-6 py-3 text-xs text-[#991b1b]"
+            >
+              {subError}
+            </div>
+          )}
+
+          <div className="divide-y divide-[#f1f3f6]">
+            {schedules.map((s) => {
+              const rowBusy = subBusyId === s.id;
+              const anySubBusy = subBusyId !== null;
+              return (
+                <div
+                  key={s.id}
+                  className="px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[#0f172a] flex flex-wrap items-center gap-2">
+                      <Repeat className="h-3.5 w-3.5 text-[#0f4c81] shrink-0" />
+                      <span>
+                        {s.recipientHandle
+                          ? `@${s.recipientHandle}`
+                          : s.recipientName}{' '}
+                        · {s.planLabel}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                          s.active && s.onChainAuthorized
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : s.active
+                              ? 'bg-[#f3f5f8] text-[#525d6d]'
+                              : 'bg-[#fef2f2] text-[#991b1b]'
+                        }`}
+                      >
+                        {s.active && s.onChainAuthorized
+                          ? 'On-chain cap active'
+                          : s.active
+                            ? 'Ready to authorize'
+                            : 'Revoked'}
+                      </span>
+                    </p>
+                    <p className="text-xs text-[#525d6d] mt-1 tabular-nums">
+                      <strong className="font-mono text-[#0f172a]">
+                        {s.amount} {s.token}
+                      </strong>{' '}
+                      · {FREQUENCY_LABELS[s.frequency]} · Max cap{' '}
+                      <strong className="font-mono text-[#0f4c81]">
+                        {s.cap} {s.token}
+                      </strong>
+                      {s.chargeCount > 0 ? ` · ${s.chargeCount} settled` : ''}
+                    </p>
+                    {s.lastChargeTxHash && (
+                      <a
+                        href={explorerTxUrl(s.lastChargeTxHash)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-[#0f4c81] hover:underline"
+                      >
+                        <span>Last cycle on ME Explorer</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {!s.onChainAuthorized ? (
+                      <button
+                        type="button"
+                        disabled={anySubBusy}
+                        aria-busy={rowBusy}
+                        onClick={() => void handleAuthorizeExisting(s)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
+                      >
+                        {rowBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                        <span>
+                          {rowBusy ? subStep || 'Signing…' : 'Authorize on-chain'}
+                        </span>
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled={anySubBusy}
+                          aria-busy={rowBusy}
+                          onClick={() => void handleRunCycle(s)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
+                        >
+                          {rowBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                          <span>
+                            {rowBusy ? subStep || 'Paying…' : 'Run cycle now'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={anySubBusy}
+                          onClick={() => void handleRevokeSchedule(s)}
+                          className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2 text-xs font-semibold text-[#991b1b] hover:bg-red-100/70 disabled:opacity-50 transition-colors cursor-pointer"
+                        >
+                          Revoke {s.token} cap
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* 3. ALL-OR-NOTHING GROUP SPLIT BILL */}
       {subTab === 'split' && (
         <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
           <div className="p-5 sm:p-6 space-y-4">
@@ -554,59 +1733,11 @@ export function PayTab() {
         </section>
       )}
 
-      {/* 3. CAPPED RECURRING SUBSCRIPTIONS */}
-      {subTab === 'subs' && (
-        <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
-          <div className="divide-y divide-[#f1f3f6]">
-            {subs.map((s) => (
-              <div
-                key={s.id}
-                className="px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3"
-              >
-                <div>
-                  <p className="text-sm font-semibold text-[#0f172a]">
-                    {s.merchant} · {s.plan}
-                  </p>
-                  <p className="text-xs text-[#525d6d] mt-1 tabular-nums">
-                    <strong className="font-mono text-[#0f172a]">
-                      {s.amount} {s.token}
-                    </strong>{' '}
-                    / {s.period} · Max cap{' '}
-                    <strong className="font-mono text-[#0f4c81]">
-                      {s.cap} {s.token}
-                    </strong>
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSubs((prev) =>
-                      prev.map((item) =>
-                        item.id === s.id ? { ...item, active: !item.active } : item
-                      )
-                    );
-                    addActivity({
-                      title: `${s.active ? 'Cancelled' : 'Resumed'} ${s.plan}`,
-                      subtitle: `TekPayEscrow.${
-                        s.active ? 'cancelSubscription' : 'subscribe'
-                      }()`,
-                      amountLabel: s.active ? 'Cap Revoked' : `${s.cap} ${s.token} cap`,
-                      direction: 'guard',
-                      status: 'Settled',
-                    });
-                  }}
-                  className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                    s.active
-                      ? 'border border-[#fecaca] bg-[#fef2f2] text-[#991b1b] hover:bg-red-100/70'
-                      : 'bg-[#0d1117] text-white hover:bg-[#1f2937]'
-                  }`}
-                >
-                  {s.active ? 'Revoke cap' : 'Re-authorize'}
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
+      {receiptModalOpen && lastReceipt && (
+        <ReceiptModal
+          receipt={lastReceipt}
+          onClose={() => setReceiptModalOpen(false)}
+        />
       )}
     </div>
   );

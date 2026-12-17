@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   Check,
   CheckCircle2,
@@ -10,6 +11,7 @@ import {
   Loader2,
   RefreshCw,
   Search,
+  ShieldCheck,
 } from 'lucide-react';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import {
@@ -64,6 +66,18 @@ interface TelemetryData {
   live: boolean;
   cosmos: { chainId: string; latestHeight: number | null };
   evm: { chainId: number; latestBlock: number | null };
+  mainnet?: {
+    live: boolean;
+    cosmosChainId: string;
+    cosmosHeight: number | null;
+    evmChainId: number;
+    evmBlock: number | null;
+    assets?: {
+      usdtSupply: string | null;
+      usdcSupply: string | null;
+      mecSupply: string | null;
+    };
+  };
 }
 
 const LIVE_SDK_SNIPPET = `<script src="https://tekpay.up.railway.app/checkout.js" async></script>
@@ -158,9 +172,13 @@ export function ProofTab() {
   async function refreshTelemetry() {
     setLoading(true);
     try {
-      const [didRes, rpcRes] = await Promise.allSettled([
-        fetch('/api/me/did').then((r) => r.json()),
-        fetch('/api/me/rpc', {
+      const didData = await fetch('/api/me/did', { cache: 'no-store' })
+        .then((r) => r.json())
+        .catch(() => null);
+
+      let rpcBlock: number | null = didData?.evm?.latestBlock ?? null;
+      if (rpcBlock === null) {
+        const rpcRes = await fetch('/api/me/rpc', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -169,15 +187,13 @@ export function ProofTab() {
             method: 'eth_blockNumber',
             params: [],
           }),
-        }).then((r) => r.json()),
-      ]);
-
-      const didData = didRes.status === 'fulfilled' ? didRes.value : null;
-      const rpcBlockHex =
-        rpcRes.status === 'fulfilled' && typeof rpcRes.value?.result === 'string'
-          ? rpcRes.value.result
-          : null;
-      const rpcBlock = rpcBlockHex ? Number.parseInt(rpcBlockHex, 16) : null;
+        })
+          .then((r) => r.json())
+          .catch(() => null);
+        if (typeof rpcRes?.result === 'string') {
+          rpcBlock = Number.parseInt(rpcRes.result, 16);
+        }
+      }
 
       setTelemetry({
         live: Boolean(didData?.live || rpcBlock !== null),
@@ -187,8 +203,9 @@ export function ProofTab() {
         },
         evm: {
           chainId: didData?.evm?.chainId || ME_CHAIN_ID,
-          latestBlock: didData?.evm?.latestBlock ?? rpcBlock,
+          latestBlock: rpcBlock,
         },
+        mainnet: didData?.mainnet || undefined,
       });
     } finally {
       setLoading(false);
@@ -257,24 +274,32 @@ export function ProofTab() {
         </div>
       </div>
 
-      {/* Live 3-Metric Telemetry Strip */}
+      {/* Live Dual-Network Telemetry Strip (ME Mainnet + ME Testnet) */}
       <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
-        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#f1f3f6]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#f1f3f6]">
           <div className="px-5 py-4">
-            <p className="text-xs text-[#525d6d]">ME Hub Cosmos</p>
+            <p className="text-xs text-[#525d6d] flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              <span>ME Mainnet · chainId 2404</span>
+            </p>
             <div className="mt-1 font-mono text-sm font-semibold text-[#0f172a] tabular-nums">
               {loading && !telemetry ? (
                 <span className="inline-block h-4 w-24 rounded bg-[#eceef2] animate-pulse" />
-              ) : telemetry?.cosmos.latestHeight ? (
-                `#${telemetry.cosmos.latestHeight.toLocaleString('en-US')}`
+              ) : telemetry?.mainnet?.evmBlock ? (
+                `Block #${telemetry.mainnet.evmBlock.toLocaleString('en-US')}`
               ) : (
-                'mechain_400-1'
+                'me-chain live'
               )}
             </div>
+            {telemetry?.mainnet?.assets?.usdtSupply && (
+              <p className="mt-0.5 text-[11px] font-mono text-[#64748b] tabular-nums">
+                {telemetry.mainnet.assets.usdtSupply} USDT on-chain
+              </p>
+            )}
           </div>
 
           <div className="px-5 py-4">
-            <p className="text-xs text-[#525d6d]">ME EVM · chainId 400</p>
+            <p className="text-xs text-[#525d6d]">ME Testnet · chainId 400</p>
             <div className="mt-1 font-mono text-sm font-semibold text-[#0f172a] tabular-nums">
               {loading && !telemetry ? (
                 <span className="inline-block h-4 w-24 rounded bg-[#eceef2] animate-pulse" />
@@ -284,6 +309,11 @@ export function ProofTab() {
                 'RPC Online'
               )}
             </div>
+            <p className="mt-0.5 text-[11px] font-mono text-[#64748b] tabular-nums">
+              {telemetry?.cosmos.latestHeight
+                ? `Hub #${telemetry.cosmos.latestHeight.toLocaleString('en-US')}`
+                : 'mechain_400-1'}
+            </p>
           </div>
 
           <div className="px-5 py-4">
@@ -292,6 +322,20 @@ export function ProofTab() {
               <CheckCircle2 className="h-4 w-4 text-[#0f4c81] shrink-0" />
               <span>7 / 7 Passing</span>
             </p>
+            <p className="mt-0.5 text-[11px] text-[#64748b]">
+              Escrow · Caps · 1-per-ME-ID
+            </p>
+          </div>
+
+          <div className="px-5 py-4 flex flex-col justify-between">
+            <p className="text-xs text-[#525d6d]">Mainnet ME ID Pilot</p>
+            <Link
+              href="/claim"
+              className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f4c81] hover:underline"
+            >
+              <ShieldCheck className="h-4 w-4 shrink-0" />
+              <span>Open 1-per-ME-ID /claim</span>
+            </Link>
           </div>
         </div>
       </section>
@@ -383,19 +427,37 @@ export function ProofTab() {
         </section>
       )}
 
-      {/* TAB 2: LIVE ME HUB DID INSPECTOR */}
+      {/* TAB 2: LIVE ME HUB DID & @HANDLE INSPECTOR (MAINNET + TESTNET) */}
       {view === 'did' && (
         <section className="rounded-2xl border border-[#e8ecf2] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#525d6d]">
+            <span>Queries ME Network Mainnet (me-chain), Testnet Hub, and TekPay @tags live.</span>
+            <div className="flex items-center gap-3">
+              {['@dimka', '@kola', '2612149475788'].map((sample) => (
+                <button
+                  key={sample}
+                  type="button"
+                  onClick={() => {
+                    setDidQuery(sample);
+                    void queryMeHubDid(sample);
+                  }}
+                  className="font-mono font-medium text-[#0f4c81] hover:underline cursor-pointer"
+                >
+                  {sample}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="flex gap-2">
             <label htmlFor="me-hub-did-input" className="sr-only">
-              ME ID, Cosmos address, or EVM wallet
+              TekPay @tag, ME ID, Cosmos address, or EVM wallet
             </label>
             <input
               id="me-hub-did-input"
               type="text"
               value={didQuery}
               onChange={(e) => setDidQuery(e.target.value)}
-              placeholder="2612149475788 or me1..."
+              placeholder="@dimka, 2612149475788, or real Mainnet me1…"
               className="flex-1 min-w-0 rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm sm:text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
             />
             <button
