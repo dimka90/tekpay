@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownLeft,
+  ArrowRight,
   ArrowUpRight,
   CheckCircle2,
   ExternalLink,
@@ -20,8 +21,10 @@ import { InlineCryptoDepositCard } from '@/components/workspace/ask-bank-cards';
 import { InlineMetaEarthBridgePanel } from '@/components/workspace/me-bridge-panel';
 import type { NigerianBank, NubanResolutionResult } from '@/lib/banks';
 import { formatNgnRate } from '@/lib/fx';
-import { explorerTxUrl } from '@/lib/me-network';
+import { parseMeBridgeDestination } from '@/lib/me-bridge';
+import { explorerTxUrl, isContractsDeployed } from '@/lib/me-network';
 import { lockBankCashoutEscrowOnChain } from '@/lib/onchain-escrow';
+import { sendP2POnChain } from '@/lib/onchain-p2p';
 import { formatWalletError } from '@/lib/wallet-errors';
 import { openPaystackInApp } from '@/lib/paystack-inline';
 
@@ -76,6 +79,8 @@ export function BankTab({
     address,
     email,
     authMode,
+    mecBalance,
+    tUsdtBalance,
     fx,
     connectWithPrivy,
     ensureMeNetwork,
@@ -115,7 +120,8 @@ export function BankTab({
     };
   }, [dropdownOpen]);
 
-  // Withdraw (MEC/tUSDT -> Naira Bank via TekPayEscrow + Paystack)
+  // Withdraw (Nigerian Bank OR Crypto Wallet)
+  const [withdrawRail, setWithdrawRail] = useState<'bank' | 'wallet'>('bank');
   const [accountNumber, setAccountNumber] = useState(prefill?.accountNumber ?? '');
   const [resolving, setResolving] = useState(false);
   const [nubanResult, setNubanResult] = useState<NubanResolutionResult | null>(null);
@@ -127,6 +133,20 @@ export function BankTab({
   const [cashoutReceipt, setCashoutReceipt] = useState<CashoutSettlement | null>(
     null
   );
+
+  // Crypto Wallet withdrawal state
+  const [cryptoDest, setCryptoDest] = useState('');
+  const [cryptoAmount, setCryptoAmount] = useState('10');
+  const [cryptoToken, setCryptoToken] = useState<'tUSDT' | 'MEC'>('tUSDT');
+  const [cryptoBusy, setCryptoBusy] = useState(false);
+  const [cryptoStep, setCryptoStep] = useState('');
+  const [cryptoError, setCryptoError] = useState<string | null>(null);
+  const [cryptoReceipt, setCryptoReceipt] = useState<{
+    txHash: string;
+    amount: string;
+    token: 'tUSDT' | 'MEC';
+    recipient: string;
+  } | null>(null);
 
   // Deposit (Naira via In-App Paystack, Testnet Crypto, OR Live Mainnet Bridge)
   const [depositSource, setDepositSource] = useState<'naira' | 'crypto' | 'bridge'>('naira');
@@ -373,6 +393,76 @@ export function BankTab({
     }
   }
 
+  async function executeCryptoWithdraw() {
+    setCryptoError(null);
+    setCryptoReceipt(null);
+    const parsedDest = parseMeBridgeDestination(cryptoDest);
+    if (!parsedDest.ok) {
+      setCryptoError('Enter a valid destination wallet address (0x… or me1…).');
+      return;
+    }
+    const amt = Number(cryptoAmount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setCryptoError('Enter an amount greater than zero.');
+      return;
+    }
+    if (!address || authMode === 'guest') {
+      connectWithPrivy();
+      return;
+    }
+
+    setCryptoBusy(true);
+    setCryptoStep('Confirm withdrawal in wallet…');
+    try {
+      const canSignOnChain = Boolean(
+        (authMode === 'wallet' || authMode === 'privy') && isContractsDeployed()
+      );
+      if (canSignOnChain) {
+        const onMe = await ensureMeNetwork();
+        if (!onMe) {
+          throw new Error('Switch your wallet to ME Network to withdraw.');
+        }
+      }
+      const walletClient = await getWalletClient();
+      if (!walletClient || !isContractsDeployed()) {
+        throw new Error(
+          'Connect MetaMask or a Privy wallet to withdraw tokens on-chain.'
+        );
+      }
+
+      const res = await sendP2POnChain({
+        walletClient,
+        account: address,
+        recipient: parsedDest.dest.hexAddress,
+        token: cryptoToken,
+        amount: amt,
+        mode: 'direct',
+        onStatus: (s) => setCryptoStep(s),
+      });
+
+      setCryptoReceipt({
+        txHash: res.txHash,
+        amount: amt.toFixed(cryptoToken === 'MEC' ? 4 : 2),
+        token: cryptoToken,
+        recipient: parsedDest.dest.hexAddress,
+      });
+      addActivity({
+        title: `Withdraw ${cryptoToken}`,
+        subtitle: `To ${parsedDest.dest.hexAddress.slice(0, 8)}…${parsedDest.dest.hexAddress.slice(-6)}`,
+        amountLabel: `-${amt.toFixed(2)} ${cryptoToken}`,
+        direction: 'out',
+        status: 'Settled',
+        txHash: res.txHash,
+      });
+      await refreshBalances();
+    } catch (err) {
+      setCryptoError(formatWalletError(err, 'Withdrawal could not be completed.'));
+    } finally {
+      setCryptoBusy(false);
+      setCryptoStep('');
+    }
+  }
+
   const depNgnNum = Math.max(100, Number(depositNgn) || 0);
   const depTokenAmt =
     depositToken === 'MEC'
@@ -496,12 +586,14 @@ export function BankTab({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#0f172a]">
-            {activeDirection === 'deposit' ? 'Deposit' : 'Withdraw to Bank'}
+            {activeDirection === 'deposit' ? 'Deposit' : 'Withdraw'}
           </h1>
           <p className="mt-0.5 text-xs text-[#525d6d] tabular-nums">
             {activeDirection === 'deposit'
               ? `Naira, BNB Chain, TRON, or Testnet · ${formatNgnRate(fx.rates.NGN)} / USD`
-              : `${bankTotal} Nigerian banks · ${formatNgnRate(fx.rates.NGN)} / USD`}
+              : withdrawRail === 'wallet'
+                ? 'Send tUSDT or MEC to any external wallet'
+                : `${bankTotal} Nigerian banks · ${formatNgnRate(fx.rates.NGN)} / USD`}
           </p>
         </div>
 
@@ -545,6 +637,206 @@ export function BankTab({
 
       {/* WITHDRAW FLOW */}
       {activeDirection === 'withdraw' ? (
+        <div className="space-y-4">
+          <div
+            role="tablist"
+            aria-label="Withdraw destination"
+            className="grid grid-cols-2 w-full sm:w-auto sm:inline-flex items-center rounded-xl bg-[#eef1f5] p-1 text-xs gap-0.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={withdrawRail === 'bank'}
+              onClick={() => setWithdrawRail('bank')}
+              className={`rounded-lg px-3.5 py-1.5 font-semibold text-center whitespace-nowrap transition-colors cursor-pointer ${
+                withdrawRail === 'bank'
+                  ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                  : 'text-[#525d6d] hover:text-[#0f172a]'
+              }`}
+            >
+              Nigerian Bank
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={withdrawRail === 'wallet'}
+              onClick={() => setWithdrawRail('wallet')}
+              className={`rounded-lg px-3.5 py-1.5 font-semibold text-center whitespace-nowrap transition-colors cursor-pointer ${
+                withdrawRail === 'wallet'
+                  ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                  : 'text-[#525d6d] hover:text-[#0f172a]'
+              }`}
+            >
+              Crypto Wallet
+            </button>
+          </div>
+
+          {withdrawRail === 'wallet' ? (
+            <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+              <div className="p-5 sm:p-6 space-y-4">
+                <div>
+                  <label
+                    htmlFor="crypto-withdraw-dest"
+                    className="block text-xs font-semibold text-[#525d6d]"
+                  >
+                    Destination wallet (0x… or me1…)
+                  </label>
+                  <input
+                    id="crypto-withdraw-dest"
+                    type="text"
+                    value={cryptoDest}
+                    onChange={(e) => {
+                      setCryptoDest(e.target.value);
+                      setCryptoError(null);
+                    }}
+                    placeholder="0x… or me1… address"
+                    className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <label
+                      htmlFor="crypto-withdraw-amount"
+                      className="font-semibold text-[#525d6d]"
+                    >
+                      Amount
+                    </label>
+                    {address && (
+                      <div className="flex items-center gap-2 text-[11.5px] text-[#64748b] tabular-nums">
+                        <span>
+                          Available:{' '}
+                          <strong className="font-mono font-semibold text-[#0f172a]">
+                            {cryptoToken === 'MEC'
+                              ? `${mecBalance} MEC`
+                              : `${tUsdtBalance} tUSDT`}
+                          </strong>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const max =
+                              cryptoToken === 'MEC'
+                                ? Math.max(0, Number(mecBalance) - 0.001).toFixed(4)
+                                : tUsdtBalance;
+                            setCryptoAmount(max);
+                            setCryptoError(null);
+                          }}
+                          className="font-semibold text-[#0f4c81] hover:underline cursor-pointer"
+                        >
+                          Max
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="mt-1.5 flex items-center rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] p-1.5 focus-within:bg-white focus-within:border-[#0d1117] focus-within:ring-[3px] focus-within:ring-[#0d1117]/[0.07] transition-[border-color,box-shadow,background-color] duration-150">
+                    <input
+                      id="crypto-withdraw-amount"
+                      type="number"
+                      min="0.01"
+                      step="any"
+                      value={cryptoAmount}
+                      onChange={(e) => {
+                        setCryptoAmount(e.target.value);
+                        setCryptoError(null);
+                      }}
+                      placeholder="10.00"
+                      className="flex-1 min-w-0 border-0 bg-transparent px-2.5 py-1.5 text-base font-mono font-bold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums focus:outline-none"
+                    />
+                    <div
+                      role="group"
+                      aria-label="Crypto withdrawal asset"
+                      className="inline-grid grid-cols-2 rounded-lg bg-[#e9edf3] p-0.5 shrink-0"
+                    >
+                      {(['tUSDT', 'MEC'] as const).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          aria-pressed={cryptoToken === t}
+                          onClick={() => {
+                            setCryptoToken(t);
+                            setCryptoError(null);
+                          }}
+                          className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                            cryptoToken === t
+                              ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                              : 'text-[#525d6d] hover:text-[#0f172a]'
+                          }`}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {cryptoError && (
+                  <p
+                    role="alert"
+                    className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-3.5 py-2.5 text-xs text-[#991b1b]"
+                  >
+                    {cryptoError}
+                  </p>
+                )}
+
+                {cryptoReceipt && (
+                  <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 px-4 py-3 text-xs space-y-1.5">
+                    <p className="font-semibold text-emerald-900 flex items-center gap-1.5">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
+                      <span>
+                        Sent {cryptoReceipt.amount} {cryptoReceipt.token} to{' '}
+                        {cryptoReceipt.recipient.slice(0, 8)}…
+                        {cryptoReceipt.recipient.slice(-6)}
+                      </span>
+                    </p>
+                    <a
+                      href={explorerTxUrl(cryptoReceipt.txHash)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
+                    >
+                      <span>View on ME Explorer</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                )}
+              </div>
+
+              <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-[#525d6d]">
+                  Instant direct transfer on ME Network
+                </p>
+                {!hasRealWallet ? (
+                  <button
+                    type="button"
+                    onClick={connectWithPrivy}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+                  >
+                    <Wallet className="h-4 w-4 shrink-0" />
+                    <span>Sign in to withdraw</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={cryptoBusy || !cryptoDest.trim() || Number(cryptoAmount) <= 0}
+                    onClick={() => void executeCryptoWithdraw()}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer"
+                  >
+                    {cryptoBusy ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <ArrowRight className="h-4 w-4 shrink-0" />
+                    )}
+                    <span>
+                      {cryptoBusy
+                        ? cryptoStep || 'Withdrawing…'
+                        : `Withdraw ${Number(cryptoAmount) > 0 ? Number(cryptoAmount).toFixed(2) : ''} ${cryptoToken}`}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </section>
+          ) : (
         <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
           <div className="p-5 sm:p-6 space-y-5">
             {/* Searchable Bank Combobox */}
@@ -553,7 +845,7 @@ export function BankTab({
                 htmlFor="bank-search-input"
                 className="block text-xs font-semibold text-[#525d6d]"
               >
-                Nigerian bank ({bankTotal} supported via Paystack NUBAN)
+                Bank
               </label>
               <div className="mt-1.5 relative">
                 <Search className="h-4 w-4 text-[#525d6d] absolute left-3.5 top-3 pointer-events-none" />
@@ -618,14 +910,14 @@ export function BankTab({
                   htmlFor="nuban-account-input"
                   className="text-xs font-semibold text-[#525d6d]"
                 >
-                  10-digit NUBAN account number
+                  Account number
                 </label>
                 <button
                   type="button"
                   onClick={fillPaystackTestAccount}
                   className="text-xs font-medium text-[#0f4c81] hover:underline cursor-pointer"
                 >
-                  Try Paystack sandbox test account
+                  Use test account
                 </button>
               </div>
               <div className="mt-1.5 flex gap-2">
@@ -690,7 +982,7 @@ export function BankTab({
                   htmlFor="withdraw-amount-input"
                   className="block text-xs font-semibold text-[#525d6d]"
                 >
-                  Amount to cash out
+                  Amount
                 </label>
                 <input
                   id="withdraw-amount-input"
@@ -733,9 +1025,12 @@ export function BankTab({
           {/* Hairline Summary Footer */}
           <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-4 rounded-b-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <p className="text-xs text-[#525d6d]">Recipient receives in bank</p>
+              <p className="text-xs text-[#525d6d]">You receive in bank</p>
               <p className="mt-0.5 text-2xl font-bold text-[#0f172a] tabular-nums">
                 ₦{ngnReceive.toLocaleString('en-US')}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[#64748b]">
+                Auto-refunded if the bank transfer fails.
               </p>
             </div>
             {!hasRealWallet ? (
@@ -745,7 +1040,7 @@ export function BankTab({
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Wallet className="h-4 w-4 shrink-0" />
-                <span>Sign in to withdraw on-chain</span>
+                <span>Sign in to withdraw</span>
               </button>
             ) : (
               <button
@@ -760,7 +1055,9 @@ export function BankTab({
                   <ShieldCheck className="h-4 w-4 shrink-0" />
                 )}
                 <span>
-                  {busy ? cashoutStep || 'Locking escrow…' : 'Lock Escrow & Payout'}
+                  {busy
+                    ? cashoutStep || 'Processing withdrawal…'
+                    : `Withdraw ₦${ngnReceive.toLocaleString('en-US')}`}
                 </span>
               </button>
             )}
@@ -835,6 +1132,8 @@ export function BankTab({
             </div>
           )}
         </section>
+          )}
+        </div>
       ) : (
         /* DEPOSIT FLOW — In-App Paystack Checkout, Testnet Crypto, OR Live BSC Mainnet Bridge */
         <div className="space-y-4">

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -15,6 +15,7 @@ import {
   Loader2,
   Pencil,
   Plus,
+  RefreshCw,
   Store,
   Trash2,
   Wallet,
@@ -28,6 +29,11 @@ import {
   fetchAndSyncMyShops,
   saveCachedShops,
 } from '@/lib/local-shops-cache';
+import {
+  mergeMerchantOrders,
+  readLocalMerchantOrders,
+} from '@/lib/local-orders-cache';
+import type { ShopOrderRecord } from '@/lib/orders';
 
 interface DraftProduct {
   id: string;
@@ -39,7 +45,7 @@ interface DraftProduct {
 }
 
 type SetupStep = 1 | 2 | 3;
-type DashboardTab = 'products' | 'settings' | 'embed';
+type DashboardTab = 'products' | 'orders' | 'settings' | 'embed';
 
 function slugify(raw: string): string {
   return raw
@@ -170,6 +176,42 @@ export default function MyShopPage() {
 
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedEmbed, setCopiedEmbed] = useState(false);
+  const [orders, setOrders] = useState<ShopOrderRecord[]>([]);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+
+  const loadOrders = useCallback(async () => {
+    if (!address || authMode === 'guest') {
+      setOrders([]);
+      return;
+    }
+    setLoadingOrders(true);
+    const local = readLocalMerchantOrders(address);
+    try {
+      const res = await fetch(
+        `/api/orders?wallet=${encodeURIComponent(address)}`,
+        { cache: 'no-store' }
+      );
+      const data = (await res.json()) as {
+        ok?: boolean;
+        orders?: ShopOrderRecord[];
+      };
+      const server = data?.ok && Array.isArray(data.orders) ? data.orders : [];
+      setOrders(mergeMerchantOrders(server, local));
+    } catch {
+      setOrders(local);
+    } finally {
+      setLoadingOrders(false);
+    }
+  }, [address, authMode]);
+
+  useEffect(() => {
+    void loadOrders();
+  }, [loadOrders]);
+
+  const totalRevenueUsd = orders.reduce(
+    (sum, o) => sum + (Number.isFinite(o.amountUsd) ? o.amountUsd : 0),
+    0
+  );
 
   // Auto-dismiss transient success notice after 6s
   useEffect(() => {
@@ -1278,10 +1320,11 @@ export default function MyShopPage() {
             <div
               role="group"
               aria-label="Shop management sections"
-              className="inline-grid grid-cols-3 w-full sm:w-auto rounded-xl bg-[#f3f5f8] p-1"
+              className="grid grid-cols-2 sm:inline-grid sm:grid-cols-4 w-full sm:w-auto rounded-xl bg-[#f3f5f8] p-1 gap-0.5"
             >
               {[
                 { id: 'products' as DashboardTab, label: `Products (${products.length})` },
+                { id: 'orders' as DashboardTab, label: `Orders (${orders.length})` },
                 { id: 'settings' as DashboardTab, label: 'Shop details' },
                 { id: 'embed' as DashboardTab, label: 'Embed button' },
               ].map((t) => (
@@ -1293,8 +1336,9 @@ export default function MyShopPage() {
                     setDashTab(t.id);
                     setSaveError(null);
                     setEditorOpen(false);
+                    if (t.id === 'orders') void loadOrders();
                   }}
-                  className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     dashTab === t.id
                       ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
                       : 'text-[#525d6d] hover:text-[#0f172a]'
@@ -1304,6 +1348,102 @@ export default function MyShopPage() {
                 </button>
               ))}
             </div>
+
+            {/* DASHBOARD TAB 2: ORDERS & INCOMING PAYMENTS */}
+            {dashTab === 'orders' && (
+              <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs text-[#64748b]">Total received</p>
+                    <p className="mt-0.5 text-xl font-bold font-mono text-[#0f172a] tabular-nums">
+                      {formatFiat(totalRevenueUsd, currency, fx.rates)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href="/till"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] transition-colors"
+                    >
+                      <span>Open QR Till</span>
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={loadingOrders}
+                      onClick={() => void loadOrders()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-semibold text-[#525d6d] hover:text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${loadingOrders ? 'animate-spin' : ''}`}
+                      />
+                      <span>{loadingOrders ? 'Syncing…' : 'Refresh'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {orders.length === 0 ? (
+                  <div className="border-t border-[#f1f3f6] py-10 text-center space-y-1.5">
+                    <p className="text-sm font-semibold text-[#0f172a]">
+                      No orders yet
+                    </p>
+                    <p className="text-xs text-[#64748b] max-w-sm mx-auto">
+                      Share your storefront link or QR Till. Every Naira, ME Wallet,
+                      BNB Chain, and TRON payment to your shop shows up here automatically.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#f1f3f6] border-t border-[#f1f3f6]">
+                    {orders.map((ord) => (
+                      <div
+                        key={ord.id}
+                        className="py-3.5 flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-semibold text-[#0f172a] truncate">
+                              {ord.itemName}
+                            </p>
+                            <span className="rounded-md bg-[#f1f5f9] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#475569]">
+                              {ord.method}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-[#64748b]">
+                            <span className="font-mono">{ord.orderId}</span>
+                            {' · '}
+                            {new Date(ord.createdAt).toLocaleString(undefined, {
+                              month: 'short',
+                              day: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                            {ord.explorerUrl && (
+                              <>
+                                {' · '}
+                                <a
+                                  href={ord.explorerUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="font-medium text-[#0f4c81] hover:underline"
+                                >
+                                  {ord.explorerLabel || 'View tx'}
+                                </a>
+                              </>
+                            )}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-sm font-mono font-bold text-emerald-700 tabular-nums">
+                            +{ord.amountLabel}
+                          </p>
+                          <p className="text-[11px] font-medium text-[#525d6d]">
+                            {ord.status}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
 
             {/* DASHBOARD TAB 1: PRODUCTS (ONE AT A TIME) */}
             {dashTab === 'products' && (

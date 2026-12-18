@@ -52,6 +52,12 @@ import {
 import { sendP2POnChain } from '@/lib/onchain-p2p';
 import { openPaystackInApp } from '@/lib/paystack-inline';
 import { formatWalletError } from '@/lib/wallet-errors';
+import { saveLocalMerchantOrder } from '@/lib/local-orders-cache';
+import type {
+  ShopOrderMethod,
+  ShopOrderRecord,
+  ShopOrderStatus,
+} from '@/lib/orders';
 
 const EVM_ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
 
@@ -127,6 +133,7 @@ export default function HostedPayPage({
     getWalletClient,
     getBscWalletClient,
     addActivity,
+    refreshBalances,
   } = useTekPayWallet();
 
   // Auto-open Privy login cleanly once we land in a top-level window from an embedded checkout modal
@@ -222,6 +229,48 @@ export default function HostedPayPage({
     } catch {
       // Ignore storage errors
     }
+  }
+
+  async function recordOrderForMerchant(params: {
+    amountUsd: number;
+    amountLabel: string;
+    method: ShopOrderMethod;
+    channel: string;
+    txHash?: string | null;
+    explorerUrl?: string | null;
+    explorerLabel?: string | null;
+    status: ShopOrderStatus;
+    payerWallet?: string | null;
+  }) {
+    const localRec: ShopOrderRecord = {
+      id: `ord_${Date.now().toString(36)}`,
+      orderId,
+      merchantWallet,
+      shopName: matchedMerchant.name,
+      itemName,
+      amountUsd: Number(params.amountUsd.toFixed(2)),
+      amountLabel: params.amountLabel,
+      method: params.method,
+      channel: params.channel,
+      payerWallet: params.payerWallet || address || null,
+      txHash: params.txHash || null,
+      explorerUrl: params.explorerUrl || null,
+      explorerLabel: params.explorerLabel || null,
+      status: params.status,
+      createdAt: new Date().toISOString(),
+      source: 'recorded',
+    };
+    saveLocalMerchantOrder(localRec);
+    try {
+      await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(localRec),
+      });
+    } catch {
+      // Local mirror still preserved
+    }
+    void refreshBalances();
   }
 
   const matchedMerchant = useMemo(() => {
@@ -354,10 +403,15 @@ export default function HostedPayPage({
               const txRef =
                 verifyData.mintTxHash ||
                 keccak256(stringToHex(`PAYSTACK-${reference}`));
+              const expUrl = verifyData.mintTxHash
+                ? explorerTxUrl(verifyData.mintTxHash)
+                : null;
               setPaidTx(txRef);
               setPaidChannel(
                 `Naira (${verifyData.channel || 'Paystack'}) → ME Network`
               );
+              setPaidExplorerUrl(expUrl);
+              setPaidExplorerLabel('ME Explorer');
               addActivity({
                 title: matchedMerchant.name,
                 subtitle: `${itemName} · Paid ₦${amountNgn.toLocaleString('en-US')}`,
@@ -365,6 +419,16 @@ export default function HostedPayPage({
                 direction: 'out',
                 status: 'Settled',
                 txHash: verifyData.mintTxHash,
+              });
+              await recordOrderForMerchant({
+                amountUsd: rawAmount,
+                amountLabel: `₦${amountNgn.toLocaleString('en-US')}`,
+                method: 'Naira',
+                channel: `Paystack (${verifyData.channel || 'card'})`,
+                txHash: verifyData.mintTxHash || reference,
+                explorerUrl: expUrl,
+                explorerLabel: expUrl ? 'ME Explorer' : null,
+                status: 'Paid',
               });
               resolve();
             } catch (err) {
@@ -409,6 +473,7 @@ export default function HostedPayPage({
       }
       const walletClient = await getWalletClient();
       if (walletClient && isContractsDeployed() && address) {
+        const useEscrow = discountPct > 0;
         const res = await sendP2POnChain({
           walletClient,
           account: address,
@@ -416,13 +481,20 @@ export default function HostedPayPage({
           token: activeToken,
           amount: rawAmount,
           netAmount,
-          mode: 'escrow',
+          mode: useEscrow ? 'escrow' : 'direct',
           promoCode: discountPct > 0 ? initialPromo : undefined,
           payerMeId: meIdLabel,
           memo: `${orderId}:${itemName}`,
         });
+        const expUrl = explorerTxUrl(res.txHash);
         setPaidTx(res.txHash);
-        setPaidChannel(`${activeToken} on ME Network (Buyer Protected)`);
+        setPaidChannel(
+          useEscrow
+            ? `${activeToken} on ME Network (Buyer Protected)`
+            : `${activeToken} on ME Network (Instant)`
+        );
+        setPaidExplorerUrl(expUrl);
+        setPaidExplorerLabel('ME Explorer');
         if (discountPct > 0) setPromoClaimedLocal(true);
         addActivity({
           title: matchedMerchant.name,
@@ -431,6 +503,17 @@ export default function HostedPayPage({
           direction: 'out',
           status: 'Settled',
           txHash: res.txHash,
+        });
+        await recordOrderForMerchant({
+          amountUsd: netAmount,
+          amountLabel: `${netAmount.toFixed(2)} ${activeToken}`,
+          method: activeToken,
+          channel: useEscrow ? 'ME Network (Escrow)' : 'ME Network (Direct)',
+          txHash: res.txHash,
+          explorerUrl: expUrl,
+          explorerLabel: 'ME Explorer',
+          status: useEscrow ? 'Escrow Protected' : 'Paid',
+          payerWallet: address,
         });
       } else {
         const simHash = keccak256(
@@ -447,6 +530,15 @@ export default function HostedPayPage({
           direction: 'out',
           status: 'Sandbox Settled',
           txHash: simHash,
+        });
+        await recordOrderForMerchant({
+          amountUsd: netAmount,
+          amountLabel: `${netAmount.toFixed(2)} ${activeToken}`,
+          method: activeToken,
+          channel: 'Sandbox Preview',
+          txHash: simHash,
+          status: 'Sandbox',
+          payerWallet: address,
         });
       }
     } catch (err) {
@@ -516,6 +608,16 @@ export default function HostedPayPage({
           txHash: res.txHash,
           explorerUrl: res.explorerUrl,
           explorerLabel: 'TronScan',
+        });
+        await recordOrderForMerchant({
+          amountUsd: rawAmount,
+          amountLabel: `${res.amountDisplay} ${res.symbol} (TRON)`,
+          method: 'TRON',
+          channel: `TRON TRC-20 (${res.symbol})`,
+          txHash: res.txHash,
+          explorerUrl: res.explorerUrl,
+          explorerLabel: 'TronScan',
+          status: res.status === 'pending' ? 'Pending' : 'Paid',
         });
         return;
       }
@@ -639,6 +741,17 @@ export default function HostedPayPage({
         txHash: res.txHash,
         explorerUrl: res.explorerUrl,
         explorerLabel: 'BscScan',
+      });
+      await recordOrderForMerchant({
+        amountUsd: rawAmount,
+        amountLabel: `${res.amountDisplay} ${res.symbol} (BNB)`,
+        method: 'BNB',
+        channel: `BNB Chain BEP-20 (${res.symbol})`,
+        txHash: res.txHash,
+        explorerUrl: res.explorerUrl,
+        explorerLabel: 'BscScan',
+        status: res.status === 'pending' ? 'Pending' : 'Paid',
+        payerWallet: payerAccount,
       });
     } catch (err) {
       if (err instanceof BscBridgeTxError) {
@@ -1053,7 +1166,9 @@ export default function HostedPayPage({
                     </span>
                   </button>
                   <p className="text-center text-[11.5px] text-[#64748b]">
-                    Includes TekPay buyer protection (60-min auto-refund).
+                    {discountPct > 0
+                      ? 'Includes 1-per-ME-ID promo & buyer protection (60-min escrow).'
+                      : `Settles directly to ${matchedMerchant.name} on ME Network.`}
                   </p>
                 </div>
               ) : (
