@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   createInitialSwitchOrder,
@@ -106,8 +106,8 @@ export async function POST(req: NextRequest) {
         ? relayer.address
         : parsedDest.dest.hexAddress;
 
-    // 96 bits of cryptographic entropy + timestamp = unguessable capability reference
-    const reference = `tekpay-on-${Date.now()}-${randomBytes(12).toString('hex')}`;
+    // Switch strictly requires a valid UUID/GUID reference (122 bits of entropy)
+    const reference = randomUUID();
     const callbackUrl = getCanonicalSwitchCallbackUrl();
 
     const instructions = await initiateSwitchOnramp({

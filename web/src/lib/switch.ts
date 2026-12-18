@@ -125,11 +125,15 @@ export function isSwitchConfigured(): boolean {
   return Boolean(getSwitchApiKey() && SWITCH_BASE_URL);
 }
 
+const BLOCKED_NAME_WORDS =
+  /\b(test|testing|crypto|usdt|usdc|btc|bitcoin|eth|ethereum|bnb|binance|tron|trx|token|coin|wallet|exchange|defi|web3|blockchain)\b/gi;
+
 export function switchBeneficiaryName(raw: string | null | undefined): string {
   const cleaned = (raw ?? '')
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-zA-Z0-9 ]/g, ' ')
+    .replace(BLOCKED_NAME_WORDS, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   return /[a-zA-Z]/.test(cleaned) ? cleaned.slice(0, 80) : 'TekPay Customer';
@@ -237,6 +241,14 @@ function switchRequest<T>(
             parsed.data !== undefined;
           if (!ok) {
             const rawMsg = String(parsed?.message || '');
+            const safeLogMsg = rawMsg
+              .replace(/\d{7,}/g, '[redacted]')
+              .replace(/\s+/g, ' ')
+              .trim()
+              .slice(0, 240);
+            console.warn(
+              `[switch] ${method} ${path.split('?')[0]} refused (${res.statusCode}): ${safeLogMsg || 'empty'}`
+            );
             const minMatch = rawMsg.match(
               /Minimum amount per transaction is [0-9,.\s]+[A-Z]{3}/i
             );
@@ -248,6 +260,22 @@ function switchRequest<T>(
               finish(
                 new Error(
                   'Amount is below the minimum supported for this payment method.'
+                )
+              );
+              return;
+            }
+            if (/^name\b|crypto related terms/i.test(rawMsg)) {
+              finish(
+                new Error(
+                  'Use a plain alphabetic name (letters and spaces only, no crypto keywords).'
+                )
+              );
+              return;
+            }
+            if (/not enabled|not supported/i.test(rawMsg)) {
+              finish(
+                new Error(
+                  'This country or payout channel is not enabled on the current Switch key.'
                 )
               );
               return;

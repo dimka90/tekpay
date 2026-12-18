@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAddress, isAddress } from 'viem';
 import { normalizeBridgeAmountInput } from '@/lib/me-bridge';
@@ -96,7 +96,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const reference = `tekpay-off-${Date.now()}-${randomBytes(12).toString('hex')}`;
+    // Switch strictly requires a valid UUID/GUID reference (122 bits of entropy)
+    const reference = randomUUID();
     const callbackUrl = getCanonicalSwitchCallbackUrl();
 
     const instructions = await initiateSwitchOfframp({

@@ -12,7 +12,8 @@ import { checkSwitchRateLimit } from '@/lib/switch-guard';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const ONRAMP_REF_RE = /^tekpay-on-[a-zA-Z0-9_-]{8,80}$/;
+const ONRAMP_REF_RE =
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|tekpay-on-[a-zA-Z0-9_-]{8,80})$/i;
 
 export async function GET(req: NextRequest) {
   const limited = checkSwitchRateLimit(req, 'status', 30);
