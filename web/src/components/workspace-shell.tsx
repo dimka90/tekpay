@@ -12,7 +12,6 @@ import {
   LogOut,
   MessageCircle,
   QrCode,
-  ShieldCheck,
   Store,
 } from 'lucide-react';
 import { useTekPayWallet } from '@/components/wallet-provider';
@@ -39,14 +38,13 @@ const PRIMARY_TABS: Array<{
 ];
 
 const MERCHANT_LINKS: Array<{
-  id: 'shop' | 'till' | 'claim';
+  id: 'shop' | 'till';
   href: string;
   label: string;
   icon: typeof Store;
 }> = [
   { id: 'shop', href: '/shop', label: 'My Shop', icon: Store },
   { id: 'till', href: '/till', label: 'QR Till', icon: QrCode },
-  { id: 'claim', href: '/claim', label: 'ME ID Pilot', icon: ShieldCheck },
 ];
 
 interface WorkspaceShellProps {
