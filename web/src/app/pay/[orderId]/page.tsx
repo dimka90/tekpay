@@ -1521,16 +1521,24 @@ export default function HostedPayPage({
                       <span className="font-semibold text-[#0f172a]">
                         Complete {getSwitchCountry(switchSession.country).name} payment
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSwitchSession(null);
-                          persistSwitchSession(null);
-                        }}
-                        className="text-[11px] font-semibold text-[#64748b] hover:text-[#0f172a] cursor-pointer"
-                      >
-                        Cancel
-                      </button>
+                      {(switchSession.switchStatus === 'waiting' ||
+                        switchSession.switchStatus === 'failed' ||
+                        switchSession.switchStatus === 'expired') &&
+                        switchSession.bridgeStatus !== 'bridging' &&
+                        switchSession.bridgeStatus !== 'submitted' &&
+                        switchSession.bridgeStatus !== 'bridged' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSwitchSession(null);
+                              persistSwitchSession(null);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#525d6d] hover:border-[#fecaca] hover:bg-[#fef2f2] hover:text-[#991b1b] transition-colors cursor-pointer"
+                          >
+                            <X className="h-3 w-3" />
+                            <span>Cancel</span>
+                          </button>
+                        )}
                     </div>
 
                     {switchSession.paymentUrl && (
@@ -1551,7 +1559,7 @@ export default function HostedPayPage({
                       <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
                         <span className="text-[#525d6d]">Amount</span>
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono font-bold text-[#0f172a] tabular-nums">
+                          <span className="font-sans font-bold text-[#0f172a] tabular-nums">
                             {formatSwitchCurrency(
                               switchSession.sourceAmount,
                               getSwitchCountry(switchSession.country)

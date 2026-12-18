@@ -20,6 +20,7 @@ import {
   Search,
   ShieldCheck,
   Wallet,
+  X,
 } from 'lucide-react';
 import type { Address } from 'viem';
 import { useTekPayWallet } from '@/components/wallet-provider';
@@ -447,6 +448,7 @@ export function SwitchLiveOnrampCard({
   function resetSession() {
     setSession(null);
     setError(null);
+    setPolling(false);
     writeStoredJson(ONRAMP_STORAGE_KEY, null);
   }
 
@@ -459,6 +461,23 @@ export function SwitchLiveOnrampCard({
   const sessionAmountDisplay = session
     ? formatSwitchCurrency(sessionAmount, sessionCountry)
     : '';
+  const isWaitingForTransfer = Boolean(
+    session &&
+      session.switchStatus === 'waiting' &&
+      session.bridgeStatus !== 'bridging' &&
+      session.bridgeStatus !== 'submitted' &&
+      session.bridgeStatus !== 'bridged'
+  );
+  const isInFlight = Boolean(
+    session &&
+      (session.switchStatus === 'processing' ||
+        session.bridgeStatus === 'bridging' ||
+        session.bridgeStatus === 'submitted' ||
+        (session.switchStatus === 'completed' &&
+          session.deliveryMode === 'auto-bridge' &&
+          session.bridgeStatus !== 'bridged' &&
+          session.bridgeStatus !== 'failed'))
+  );
 
   return (
     <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
@@ -478,13 +497,15 @@ export function SwitchLiveOnrampCard({
                   : `Delivers ≈ ${session.expectedUsdt.toFixed(2)} USDT to BNB Chain for ${shortAddr(session.userDestMe)}`}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={resetSession}
-              className="text-xs font-semibold text-[#525d6d] hover:text-[#0f172a] cursor-pointer"
-            >
-              New deposit
-            </button>
+            {!isWaitingForTransfer && !isInFlight && (
+              <button
+                type="button"
+                onClick={resetSession}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-semibold text-[#525d6d] hover:border-[#cbd5e1] hover:bg-[#f8fafc] hover:text-[#0f172a] transition-colors cursor-pointer"
+              >
+                New deposit
+              </button>
+            )}
           </div>
 
           {session.paymentUrl && (
@@ -503,7 +524,7 @@ export function SwitchLiveOnrampCard({
             <div className="px-4 py-3 flex items-center justify-between gap-3">
               <span className="text-[#525d6d]">Exact amount</span>
               <div className="flex items-center gap-2">
-                <span className="font-mono font-bold text-sm text-[#0f172a] tabular-nums">
+                <span className="font-sans font-bold text-sm text-[#0f172a] tabular-nums">
                   {sessionAmountDisplay}
                 </span>
                 <button
@@ -724,17 +745,29 @@ export function SwitchLiveOnrampCard({
                       : `Waiting for your ${sessionCountry.channelLabel.toLowerCase()}…`}
                 </span>
               </span>
-              <button
-                type="button"
-                disabled={polling}
-                onClick={() => void pollSessionStatus(session.reference)}
-                className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline disabled:opacity-50 cursor-pointer"
-              >
-                <RefreshCw
-                  className={`h-3 w-3 ${polling ? 'animate-spin' : ''}`}
-                />
-                <span>Check now</span>
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled={polling}
+                  onClick={() => void pollSessionStatus(session.reference)}
+                  className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`h-3 w-3 ${polling ? 'animate-spin' : ''}`}
+                  />
+                  <span>Check now</span>
+                </button>
+                {isWaitingForTransfer && (
+                  <button
+                    type="button"
+                    onClick={resetSession}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#525d6d] hover:border-[#fecaca] hover:bg-[#fef2f2] hover:text-[#991b1b] transition-colors cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                    <span>Cancel</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
