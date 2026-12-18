@@ -6,6 +6,7 @@ import Link from 'next/link';
 import {
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   CreditCard,
   ExternalLink,
@@ -17,10 +18,32 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { keccak256, stringToHex, type Address } from 'viem';
+import {
+  createWalletClient,
+  custom,
+  getAddress,
+  keccak256,
+  stringToHex,
+  type Address,
+} from 'viem';
 import { SiteNav } from '@/components/site-nav';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import { formatFiat } from '@/lib/fx';
+import {
+  BSC_EXPLORER_URL,
+  BSC_MAINNET_CHAIN_ID,
+  BSC_MAINNET_RPC_URL,
+  BscBridgeTxError,
+  bscMainnetChain,
+  connectTronLink,
+  executeBscToMeBridgeOnChain,
+  executeTronToMeBridgeOnChain,
+  getTronLinkAddress,
+  isTronLinkInstalled,
+  MIN_BRIDGE_AMOUNT,
+  type BridgeChain,
+  type BridgeTokenSymbol,
+} from '@/lib/me-bridge';
 import {
   explorerTxUrl,
   isContractsDeployed,
@@ -32,7 +55,15 @@ import { formatWalletError } from '@/lib/wallet-errors';
 
 const EVM_ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
 
-type CheckoutMethod = 'NGN' | 'tUSDT' | 'MEC';
+type CheckoutMethod = 'NGN' | 'tUSDT' | 'MEC' | 'CROSSCHAIN';
+
+interface StoredOrderReceipt {
+  txHash: string;
+  channel: string;
+  explorerUrl: string;
+  explorerLabel: string;
+  pending?: boolean;
+}
 
 export default function HostedPayPage({
   params,
@@ -66,7 +97,11 @@ export default function HostedPayPage({
       ? 'MEC'
       : search.get('token') === 'NGN'
         ? 'NGN'
-        : 'tUSDT';
+        : search.get('token') === 'BSC' || search.get('token') === 'TRON'
+          ? 'CROSSCHAIN'
+          : 'tUSDT';
+  const initialCrossChain: BridgeChain =
+    search.get('token') === 'TRON' ? 'tron' : 'bsc';
   const rawPromoParam = search.get('promo');
   const isKolaMerchant =
     !rawMerchantParam ||
@@ -88,7 +123,9 @@ export default function HostedPayPage({
     connectWithPrivy,
     connectInjectedWallet,
     ensureMeNetwork,
+    ensureBscMainnet,
     getWalletClient,
+    getBscWalletClient,
     addActivity,
   } = useTekPayWallet();
 
@@ -132,6 +169,10 @@ export default function HostedPayPage({
   }
 
   const [method, setMethod] = useState<CheckoutMethod>(initialMethod);
+  const [crossChain, setCrossChain] = useState<BridgeChain>(initialCrossChain);
+  const [crossToken, setCrossToken] = useState<BridgeTokenSymbol>('USDT');
+  const [tronInstalled, setTronInstalled] = useState(false);
+  const [tronAddr, setTronAddr] = useState<string | null>(null);
   const [guestEmail, setGuestEmail] = useState('');
   const [applyPromo, setApplyPromo] = useState(Boolean(initialPromo));
   const [promoClaimedLocal, setPromoClaimedLocal] = useState(false);
@@ -139,8 +180,49 @@ export default function HostedPayPage({
   const [payingLabel, setPayingLabel] = useState<string | null>(null);
   const [paidTx, setPaidTx] = useState<string | null>(null);
   const [paidChannel, setPaidChannel] = useState<string | null>(null);
+  const [paidExplorerUrl, setPaidExplorerUrl] = useState<string | null>(null);
+  const [paidExplorerLabel, setPaidExplorerLabel] = useState<string>('Explorer');
+  const [paidPending, setPaidPending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorTxUrl, setErrorTxUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  // Detect TronLink availability on client
+  useEffect(() => {
+    setTronInstalled(isTronLinkInstalled());
+    setTronAddr(getTronLinkAddress());
+  }, [method, crossChain]);
+
+  // Restore any already-submitted order receipt on refresh so shoppers never pay twice
+  useEffect(() => {
+    if (typeof window === 'undefined' || !orderId) return;
+    try {
+      const raw = window.sessionStorage.getItem(`tekpay.pay.order.${orderId}`);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as StoredOrderReceipt;
+      if (saved?.txHash) {
+        setPaidTx(saved.txHash);
+        setPaidChannel(saved.channel || null);
+        setPaidExplorerUrl(saved.explorerUrl || null);
+        setPaidExplorerLabel(saved.explorerLabel || 'Explorer');
+        setPaidPending(Boolean(saved.pending));
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [orderId]);
+
+  function persistOrderReceipt(rec: StoredOrderReceipt) {
+    if (typeof window === 'undefined' || !orderId) return;
+    try {
+      window.sessionStorage.setItem(
+        `tekpay.pay.order.${orderId}`,
+        JSON.stringify(rec)
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
   const matchedMerchant = useMemo(() => {
     const q = rawMerchantParam.toLowerCase();
@@ -205,13 +287,15 @@ export default function HostedPayPage({
     };
   }, [merchantWallet, matchedMerchant.verified, matchedMerchant.meId]);
 
+  const isMeWalletMethod = method === 'tUSDT' || method === 'MEC';
   const discountPct =
-    method !== 'NGN' && applyPromo && Boolean(initialPromo) && !promoClaimedLocal
+    isMeWalletMethod && applyPromo && Boolean(initialPromo) && !promoClaimedLocal
       ? 15
       : 0;
   const netAmount = Number((rawAmount * (1 - discountPct / 100)).toFixed(2));
   const ngnPerUsd = Number((fx.rates.NGN || 1380).toFixed(2));
   const amountNgn = Math.max(100, Math.round(rawAmount * ngnPerUsd));
+  const crossChainBelowMin = rawAmount < MIN_BRIDGE_AMOUNT;
 
   // 1. Guest-friendly Naira checkout (Card / Bank Transfer / USSD / OPay via Paystack)
   async function handlePayWithNaira() {
@@ -375,6 +459,202 @@ export default function HostedPayPage({
     }
   }
 
+  // 3. Direct BNB Chain (BEP-20) or TRON (TRC-20) USDT / USDC checkout -> Merchant ME Mainnet wallet
+  async function handlePayWithCrossChain() {
+    setErrorMsg(null);
+    setErrorTxUrl(null);
+    if (crossChainBelowMin) {
+      setErrorMsg(
+        `Minimum order for BNB Chain / TRON is $${MIN_BRIDGE_AMOUNT.toFixed(2)}. Use Naira or ME Wallet for smaller amounts.`
+      );
+      return;
+    }
+
+    setPaying(true);
+    try {
+      if (crossChain === 'tron') {
+        setPayingLabel('Connecting TronLink…');
+        const conn = await connectTronLink();
+        if (!conn.ok) {
+          throw new Error(conn.error);
+        }
+        setTronAddr(conn.address);
+        const res = await executeTronToMeBridgeOnChain({
+          token: crossToken,
+          amount: rawAmount.toFixed(2),
+          destinationInput: merchantWallet,
+          onStatus: (s) => setPayingLabel(s),
+          onSubmitted: (txHash, explorerUrl) => {
+            persistOrderReceipt({
+              txHash,
+              channel: `${crossToken} on TRON → ME Mainnet`,
+              explorerUrl,
+              explorerLabel: 'TronScan',
+              pending: true,
+            });
+          },
+        });
+        const rec: StoredOrderReceipt = {
+          txHash: res.txHash,
+          channel: `${res.symbol} on TRON → ME Mainnet`,
+          explorerUrl: res.explorerUrl,
+          explorerLabel: 'TronScan',
+          pending: res.status === 'pending',
+        };
+        persistOrderReceipt(rec);
+        setPaidTx(rec.txHash);
+        setPaidChannel(rec.channel);
+        setPaidExplorerUrl(rec.explorerUrl);
+        setPaidExplorerLabel(rec.explorerLabel);
+        setPaidPending(Boolean(rec.pending));
+        addActivity({
+          title: matchedMerchant.name,
+          subtitle: `${itemName} · Paid via TRON`,
+          amountLabel: `-${res.amountDisplay} ${res.symbol} (Mainnet)`,
+          direction: 'out',
+          status: 'Deposit Submitted',
+          txHash: res.txHash,
+          explorerUrl: res.explorerUrl,
+          explorerLabel: 'TronScan',
+        });
+        return;
+      }
+
+      // BNB Smart Chain (BEP-20): works with logged-in wallet OR guest MetaMask
+      setPayingLabel('Switching wallet to BNB Chain…');
+      let bscWalletClient =
+        address && (authMode === 'wallet' || authMode === 'privy')
+          ? await (async () => {
+              const ok = await ensureBscMainnet();
+              if (!ok) {
+                throw new Error(
+                  'Approve switching to BNB Chain (Chain ID 56) to pay.'
+                );
+              }
+              return getBscWalletClient();
+            })()
+          : null;
+      let payerAccount: Address | null =
+        bscWalletClient && address ? address : null;
+
+      if (!bscWalletClient) {
+        const eth =
+          typeof window !== 'undefined'
+            ? (
+                window as unknown as {
+                  ethereum?: {
+                    request: (a: {
+                      method: string;
+                      params?: unknown[];
+                    }) => Promise<unknown>;
+                  };
+                }
+              ).ethereum
+            : undefined;
+        if (!eth) {
+          throw new Error(
+            'Install MetaMask (or switch to Naira / TRON) to pay from BNB Chain.'
+          );
+        }
+        const accounts = (await eth.request({
+          method: 'eth_requestAccounts',
+        })) as string[];
+        if (!accounts?.[0]) {
+          throw new Error('Connect MetaMask to continue.');
+        }
+        payerAccount = getAddress(accounts[0]);
+        const bscHex = `0x${BSC_MAINNET_CHAIN_ID.toString(16)}`;
+        try {
+          await eth.request({
+            method: 'wallet_switchEthereumChain',
+            params: [{ chainId: bscHex }],
+          });
+        } catch (switchErr) {
+          const code = (switchErr as { code?: number })?.code;
+          const msg = String((switchErr as { message?: string })?.message || '');
+          if (code === 4902 || /unrecognized chain|not been added/i.test(msg)) {
+            await eth.request({
+              method: 'wallet_addEthereumChain',
+              params: [
+                {
+                  chainId: bscHex,
+                  chainName: 'BNB Smart Chain',
+                  nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
+                  rpcUrls: [BSC_MAINNET_RPC_URL],
+                  blockExplorerUrls: [BSC_EXPLORER_URL],
+                },
+              ],
+            });
+          } else {
+            throw switchErr;
+          }
+        }
+        bscWalletClient = createWalletClient({
+          account: payerAccount,
+          chain: bscMainnetChain,
+          transport: custom(eth),
+        });
+      }
+
+      if (!payerAccount || !bscWalletClient) {
+        throw new Error('Could not connect a BNB Chain wallet.');
+      }
+
+      const res = await executeBscToMeBridgeOnChain({
+        walletClient: bscWalletClient,
+        account: payerAccount,
+        token: crossToken,
+        amount: rawAmount.toFixed(2),
+        destinationInput: merchantWallet,
+        onStatus: (s) => setPayingLabel(s),
+        onSubmitted: (txHash, explorerUrl) => {
+          persistOrderReceipt({
+            txHash,
+            channel: `${crossToken} on BNB Chain → ME Mainnet`,
+            explorerUrl,
+            explorerLabel: 'BscScan',
+            pending: true,
+          });
+        },
+      });
+      const rec: StoredOrderReceipt = {
+        txHash: res.txHash,
+        channel: `${res.symbol} on BNB Chain → ME Mainnet`,
+        explorerUrl: res.explorerUrl,
+        explorerLabel: 'BscScan',
+        pending: res.status === 'pending',
+      };
+      persistOrderReceipt(rec);
+      setPaidTx(rec.txHash);
+      setPaidChannel(rec.channel);
+      setPaidExplorerUrl(rec.explorerUrl);
+      setPaidExplorerLabel(rec.explorerLabel);
+      setPaidPending(Boolean(rec.pending));
+      addActivity({
+        title: matchedMerchant.name,
+        subtitle: `${itemName} · Paid via BNB Chain`,
+        amountLabel: `-${res.amountDisplay} ${res.symbol} (Mainnet)`,
+        direction: 'out',
+        status: 'Deposit Submitted',
+        txHash: res.txHash,
+        explorerUrl: res.explorerUrl,
+        explorerLabel: 'BscScan',
+      });
+    } catch (err) {
+      if (err instanceof BscBridgeTxError) {
+        setErrorMsg(err.message);
+        setErrorTxUrl(err.explorerUrl || null);
+      } else {
+        setErrorMsg(
+          formatWalletError(err, 'Payment could not be completed.')
+        );
+      }
+    } finally {
+      setPaying(false);
+      setPayingLabel(null);
+    }
+  }
+
   async function copyHash() {
     if (!paidTx) return;
     try {
@@ -451,13 +731,14 @@ export default function HostedPayPage({
                 <div
                   role="group"
                   aria-label="Payment method"
-                  className="mt-2 grid grid-cols-3 rounded-xl bg-[#f3f5f8] p-1"
+                  className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-0.5 rounded-xl bg-[#f3f5f8] p-1"
                 >
                   {(
                     [
                       { id: 'NGN', label: 'Naira (₦)' },
                       { id: 'tUSDT', label: 'tUSDT' },
                       { id: 'MEC', label: 'MEC' },
+                      { id: 'CROSSCHAIN', label: 'BNB / TRON' },
                     ] as const
                   ).map((opt) => (
                     <button
@@ -467,8 +748,9 @@ export default function HostedPayPage({
                       onClick={() => {
                         setMethod(opt.id);
                         setErrorMsg(null);
+                        setErrorTxUrl(null);
                       }}
-                      className={`rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                         method === opt.id
                           ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
                           : 'text-[#525d6d] hover:text-[#0f172a]'
@@ -479,6 +761,76 @@ export default function HostedPayPage({
                   ))}
                 </div>
               </div>
+
+              {method === 'CROSSCHAIN' && (
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <span className="block text-[11px] font-semibold text-[#525d6d]">
+                      Network
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="Network"
+                      className="mt-1.5 grid grid-cols-2 rounded-lg bg-[#f3f5f8] p-0.5"
+                    >
+                      {(
+                        [
+                          { id: 'bsc', label: 'BNB' },
+                          { id: 'tron', label: 'TRON' },
+                        ] as const
+                      ).map((net) => (
+                        <button
+                          key={net.id}
+                          type="button"
+                          aria-pressed={crossChain === net.id}
+                          onClick={() => {
+                            setCrossChain(net.id);
+                            setErrorMsg(null);
+                            setErrorTxUrl(null);
+                          }}
+                          className={`rounded-md py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                            crossChain === net.id
+                              ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                              : 'text-[#525d6d] hover:text-[#0f172a]'
+                          }`}
+                        >
+                          {net.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="block text-[11px] font-semibold text-[#525d6d]">
+                      Token
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="Token"
+                      className="mt-1.5 grid grid-cols-2 rounded-lg bg-[#f3f5f8] p-0.5"
+                    >
+                      {(['USDT', 'USDC'] as const).map((sym) => (
+                        <button
+                          key={sym}
+                          type="button"
+                          aria-pressed={crossToken === sym}
+                          onClick={() => {
+                            setCrossToken(sym);
+                            setErrorMsg(null);
+                            setErrorTxUrl(null);
+                          }}
+                          className={`rounded-md py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                            crossToken === sym
+                              ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                              : 'text-[#525d6d] hover:text-[#0f172a]'
+                          }`}
+                        >
+                          {sym}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {method === 'NGN' && (
                 <div>
@@ -502,7 +854,7 @@ export default function HostedPayPage({
                 </div>
               )}
 
-              {method !== 'NGN' && initialPromo && (
+              {isMeWalletMethod && initialPromo && (
                 <label className="flex items-center justify-between gap-3 pt-3 border-t border-[#f1f3f6] cursor-pointer">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Tag className="h-4 w-4 text-[#0f4c81] shrink-0" />
@@ -533,7 +885,9 @@ export default function HostedPayPage({
               <span className="font-mono tabular-nums">
                 {method === 'NGN'
                   ? `₦${amountNgn.toLocaleString('en-US')}`
-                  : `${rawAmount.toFixed(2)} ${method}`}
+                  : method === 'CROSSCHAIN'
+                    ? `${rawAmount.toFixed(2)} ${crossToken}`
+                    : `${rawAmount.toFixed(2)} ${method}`}
               </span>
             </div>
             {discountPct > 0 && (
@@ -555,7 +909,16 @@ export default function HostedPayPage({
                       ₦{amountNgn.toLocaleString('en-US')}
                     </p>
                     <p className="text-xs text-[#525d6d] tabular-nums">
-                      ≈ ${rawAmount.toFixed(2)} · Settles in tUSDT
+                      ≈ ${rawAmount.toFixed(2)} · Settles on ME Network
+                    </p>
+                  </>
+                ) : method === 'CROSSCHAIN' ? (
+                  <>
+                    <p className="text-base font-bold font-mono text-[#0f172a] tabular-nums">
+                      {rawAmount.toFixed(2)} {crossToken}
+                    </p>
+                    <p className="text-xs text-[#525d6d] tabular-nums">
+                      {crossChain === 'tron' ? 'TRON (TRC-20)' : 'BNB Chain (BEP-20)'} · Mainnet
                     </p>
                   </>
                 ) : (
@@ -576,12 +939,28 @@ export default function HostedPayPage({
             <div className="px-6 pb-2">
               <div
                 role="alert"
-                className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-3.5 py-2.5 text-xs text-[#991b1b] flex items-center justify-between gap-2"
+                className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-3.5 py-2.5 text-xs text-[#991b1b] flex items-start justify-between gap-2"
               >
-                <span>{errorMsg}</span>
+                <div className="space-y-1">
+                  <p>{errorMsg}</p>
+                  {errorTxUrl && (
+                    <a
+                      href={errorTxUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
+                    >
+                      <span>View transaction</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
                 <button
                   type="button"
-                  onClick={() => setErrorMsg(null)}
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setErrorTxUrl(null);
+                  }}
                   aria-label="Dismiss error"
                   className="shrink-0 inline-flex h-5 w-5 items-center justify-center rounded-md hover:bg-black/5 cursor-pointer"
                 >
@@ -615,6 +994,43 @@ export default function HostedPayPage({
                   </button>
                   <p className="text-center text-[11.5px] text-[#64748b]">
                     Pay by Card, Bank Transfer, USSD, or OPay · No TekPay login required.
+                  </p>
+                </div>
+              ) : method === 'CROSSCHAIN' ? (
+                <div className="space-y-2.5">
+                  {crossChain === 'tron' && !tronInstalled && !tronAddr ? (
+                    <a
+                      href="https://www.tronlink.org/"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1f2937] transition-colors"
+                    >
+                      <span>Install TronLink to pay</span>
+                      <ExternalLink className="h-4 w-4" />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={paying || crossChainBelowMin}
+                      onClick={() => void handlePayWithCrossChain()}
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer"
+                    >
+                      {paying ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Wallet className="h-4 w-4" />
+                      )}
+                      <span>
+                        {paying
+                          ? payingLabel || 'Processing…'
+                          : `Pay ${rawAmount.toFixed(2)} ${crossToken} (${crossChain === 'tron' ? 'TRON' : 'BNB'})`}
+                      </span>
+                    </button>
+                  )}
+                  <p className="text-center text-[11.5px] text-[#64748b]">
+                    {crossChainBelowMin
+                      ? `Minimum for BNB / TRON is $${MIN_BRIDGE_AMOUNT.toFixed(2)}. Use Naira or ME Wallet for smaller orders.`
+                      : `Real mainnet ${crossToken} · Settles straight to ${matchedMerchant.name} on ME Mainnet (~1–2 min).`}
                   </p>
                 </div>
               ) : address ? (
@@ -689,13 +1105,35 @@ export default function HostedPayPage({
               )
             ) : (
               <div className="space-y-3">
-                <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 px-4 py-3 text-xs">
-                  <p className="font-semibold text-emerald-800 flex items-center gap-1.5">
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    <span>Payment confirmed on ME Network</span>
+                <div
+                  className={`rounded-xl border px-4 py-3 text-xs ${
+                    paidPending
+                      ? 'bg-amber-50/70 border-amber-200'
+                      : 'bg-emerald-50/70 border-emerald-200'
+                  }`}
+                >
+                  <p
+                    className={`font-semibold flex items-center gap-1.5 ${
+                      paidPending ? 'text-amber-900' : 'text-emerald-800'
+                    }`}
+                  >
+                    {paidPending ? (
+                      <Clock className="h-4 w-4 shrink-0" />
+                    ) : (
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    )}
+                    <span>
+                      {paidPending
+                        ? 'Payment submitted — awaiting confirmation'
+                        : 'Payment confirmed'}
+                    </span>
                   </p>
                   {paidChannel && (
-                    <p className="mt-0.5 text-[11px] text-emerald-700">
+                    <p
+                      className={`mt-0.5 text-[11px] ${
+                        paidPending ? 'text-amber-800' : 'text-emerald-700'
+                      }`}
+                    >
                       {paidChannel}
                     </p>
                   )}
@@ -717,13 +1155,13 @@ export default function HostedPayPage({
                     <span>{copied ? 'Copied' : 'Copy Ref'}</span>
                   </button>
                   <a
-                    href={explorerTxUrl(paidTx)}
+                    href={paidExplorerUrl || explorerTxUrl(paidTx)}
                     target="_blank"
                     rel="noreferrer"
                     className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-3 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb]"
                   >
                     <ExternalLink className="h-3.5 w-3.5 text-[#525d6d]" />
-                    <span>Explorer</span>
+                    <span>{paidExplorerLabel}</span>
                   </a>
                   <button
                     type="button"
