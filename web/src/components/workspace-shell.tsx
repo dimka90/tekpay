@@ -158,7 +158,10 @@ export function WorkspaceShell({
             );
           })}
 
-          <div className="pt-2.5 mt-2.5 border-t border-[#f1f3f6] space-y-0.5">
+          <div className="pt-3 mt-2.5 border-t border-[#f1f3f6] space-y-0.5">
+            <p className="px-3 pb-1 text-[11px] font-medium text-[#94a3b8]">
+              Business
+            </p>
             {MERCHANT_LINKS.map((item) => {
               const Icon = item.icon;
               const active = activeNav === item.id;
