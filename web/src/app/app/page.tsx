@@ -4,12 +4,12 @@ import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
-  ArrowDownLeft,
   ChevronRight,
   CreditCard,
   Eye,
   EyeOff,
   MessageCircle,
+  PlusCircle,
   Sparkles,
   Store,
   Wallet,
@@ -265,7 +265,7 @@ function WorkspaceInner() {
               {
                 title: 'Deposit',
                 sub: 'Naira, BNB & TRON',
-                icon: ArrowDownLeft,
+                icon: PlusCircle,
                 onClick: () => setTab('deposit'),
               },
             ].map((card) => {

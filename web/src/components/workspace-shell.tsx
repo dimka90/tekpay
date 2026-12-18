@@ -3,7 +3,6 @@
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
-  ArrowDownLeft,
   Building2,
   Check,
   Copy,
@@ -11,6 +10,7 @@ import {
   Home,
   LogOut,
   MessageCircle,
+  PlusCircle,
   QrCode,
   Store,
 } from 'lucide-react';
@@ -32,7 +32,7 @@ const PRIMARY_TABS: Array<{
 }> = [
   { id: 'home', href: '/app', label: 'Overview', shortLabel: 'Home', icon: Home },
   { id: 'ai', href: '/app?tab=ai', label: 'Ask TekPay', shortLabel: 'Ask', icon: MessageCircle },
-  { id: 'deposit', href: '/app?tab=deposit', label: 'Deposit', shortLabel: 'Deposit', icon: ArrowDownLeft },
+  { id: 'deposit', href: '/app?tab=deposit', label: 'Deposit', shortLabel: 'Deposit', icon: PlusCircle },
   { id: 'pay', href: '/app?tab=pay', label: 'Pay & Shop', shortLabel: 'Pay', icon: CreditCard },
   { id: 'bank', href: '/app?tab=bank', label: 'Withdraw', shortLabel: 'Withdraw', icon: Building2 },
 ];
