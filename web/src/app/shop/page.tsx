@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -11,6 +11,7 @@ import {
   Code2,
   Copy,
   ExternalLink,
+  ImagePlus,
   Loader2,
   Pencil,
   Plus,
@@ -60,6 +61,54 @@ function emptyDraft(): DraftProduct {
   };
 }
 
+/**
+ * Compresses an uploaded product photo client-side into a crisp JPEG/WebP
+ * data URI (max 800x600, under ~120 KB) so storefronts load fast everywhere.
+ */
+function compressProductPhoto(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+      reject(new Error('Upload a JPG, PNG, or WebP image.'));
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      reject(new Error('Image is too large (max 8 MB).'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read the selected image.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file.'));
+      img.onload = () => {
+        const maxW = 800;
+        const maxH = 600;
+        const scale = Math.min(1, maxW / img.width, maxH / img.height);
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Browser image processing unavailable.'));
+          return;
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        let dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        if (dataUrl.length > 220_000) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+        }
+        resolve(dataUrl);
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function MyShopPage() {
   const {
     address,
@@ -98,7 +147,26 @@ export default function MyShopPage() {
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [itemDraft, setItemDraft] = useState<DraftProduct>(emptyDraft());
   const [showItemExtras, setShowItemExtras] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [itemErr, setItemErr] = useState<string | null>(null);
+
+  async function handlePhotoFileChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setItemErr(null);
+    setUploadingPhoto(true);
+    try {
+      const dataUrl = await compressProductPhoto(file);
+      setItemDraft((d) => ({ ...d, imageUrl: dataUrl }));
+    } catch (err) {
+      setItemErr(
+        err instanceof Error ? err.message : 'Could not process that photo.'
+      );
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
 
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedEmbed, setCopiedEmbed] = useState(false);
@@ -508,6 +576,67 @@ export default function MyShopPage() {
           />
         </div>
 
+        {/* Product Photo Upload (direct from device) */}
+        <div>
+          <span className="block text-xs font-semibold text-[#0f172a]">
+            Product photo{' '}
+            <span className="font-normal text-[#64748b]">(optional)</span>
+          </span>
+          {itemDraft.imageUrl ? (
+            <div className="mt-1.5 flex items-center gap-3.5 rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] p-2.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={itemDraft.imageUrl}
+                alt={itemDraft.name || 'Product preview'}
+                className="h-16 w-20 rounded-lg object-cover bg-white border border-[#e5e9f0] shrink-0"
+              />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <p className="text-xs font-medium text-[#0f172a]">
+                  Photo ready for your storefront
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#0f172a] hover:bg-[#f3f5f8] transition-colors cursor-pointer">
+                    <span>{uploadingPhoto ? 'Processing…' : 'Change photo'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(e) => void handlePhotoFileChange(e)}
+                      className="sr-only"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setItemDraft((d) => ({ ...d, imageUrl: '' }))}
+                    className="text-[11.5px] font-medium text-[#64748b] hover:text-rose-600 cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <label className="mt-1.5 flex items-center justify-center gap-2.5 rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8f9fb] px-4 py-4 text-xs text-[#525d6d] hover:border-[#0d1117] hover:bg-white transition-colors cursor-pointer">
+              {uploadingPhoto ? (
+                <Loader2 className="h-4 w-4 animate-spin text-[#0f4c81]" />
+              ) : (
+                <ImagePlus className="h-4 w-4 text-[#0f4c81]" />
+              )}
+              <span>
+                <strong className="font-semibold text-[#0f172a]">
+                  {uploadingPhoto ? 'Optimizing photo…' : 'Upload product photo'}
+                </strong>{' '}
+                · JPG, PNG, or WebP from your device
+              </span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => void handlePhotoFileChange(e)}
+                className="sr-only"
+              />
+            </label>
+          )}
+        </div>
+
         {/* Progressive disclosure for optional extras */}
         <div>
           <button
@@ -520,7 +649,7 @@ export default function MyShopPage() {
                 showItemExtras ? 'rotate-180' : ''
               }`}
             />
-            <span>Category &amp; photo URL (optional)</span>
+            <span>Category or external photo link (optional)</span>
           </button>
 
           {showItemExtras && (
@@ -548,12 +677,12 @@ export default function MyShopPage() {
                   htmlFor="single-item-img"
                   className="block text-xs font-semibold text-[#525d6d]"
                 >
-                  Photo URL
+                  Or paste photo URL
                 </label>
                 <input
                   id="single-item-img"
                   type="url"
-                  value={itemDraft.imageUrl}
+                  value={itemDraft.imageUrl.startsWith('data:') ? '' : itemDraft.imageUrl}
                   onChange={(e) =>
                     setItemDraft((d) => ({ ...d, imageUrl: e.target.value }))
                   }

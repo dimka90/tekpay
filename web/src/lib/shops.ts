@@ -93,6 +93,13 @@ export function sanitizeImageUrl(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
+  // Allow uploaded raster images (strict base64 JPEG/PNG/WebP only — never SVG/HTML/JS)
+  if (
+    trimmed.length <= 250_000 &&
+    /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)
+  ) {
+    return trimmed;
+  }
   // Allow only HTTPS URLs or safe local public paths (zero javascript:/data: XSS)
   if (/^https:\/\/[^\s"'<>]+$/i.test(trimmed)) return trimmed;
   if (/^\/[a-zA-Z0-9/_\-.]+$/.test(trimmed)) return trimmed;

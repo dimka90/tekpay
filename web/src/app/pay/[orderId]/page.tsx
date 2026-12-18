@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  CreditCard,
   ExternalLink,
   Loader2,
   Printer,
@@ -14,6 +15,7 @@ import {
   Sparkles,
   Tag,
   Wallet,
+  X,
 } from 'lucide-react';
 import { keccak256, stringToHex, type Address } from 'viem';
 import { SiteNav } from '@/components/site-nav';
@@ -25,9 +27,12 @@ import {
   VERIFIED_MERCHANTS,
 } from '@/lib/me-network';
 import { sendP2POnChain } from '@/lib/onchain-p2p';
+import { openPaystackInApp } from '@/lib/paystack-inline';
 import { formatWalletError } from '@/lib/wallet-errors';
 
 const EVM_ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
+
+type CheckoutMethod = 'NGN' | 'tUSDT' | 'MEC';
 
 export default function HostedPayPage({
   params,
@@ -54,9 +59,14 @@ export default function HostedPayPage({
   const rawMerchantParam = (search.get('merchant') || '').trim();
   const rawShopNameParam = (search.get('shopName') || '').trim();
   const rawMeIdParam = (search.get('meid') || '').trim();
-  const itemName = search.get('item') || 'Merchant Escrow Invoice';
+  const itemName = search.get('item') || 'Storefront Order';
   const rawAmount = Math.max(0.5, Number(search.get('amount') || '25') || 25);
-  const initialToken = search.get('token') === 'MEC' ? 'MEC' : 'tUSDT';
+  const initialMethod: CheckoutMethod =
+    search.get('token') === 'MEC'
+      ? 'MEC'
+      : search.get('token') === 'NGN'
+        ? 'NGN'
+        : 'tUSDT';
   const rawPromoParam = search.get('promo');
   const isKolaMerchant =
     !rawMerchantParam ||
@@ -68,6 +78,7 @@ export default function HostedPayPage({
 
   const {
     address,
+    email: userEmail,
     currency,
     fx,
     meIdLabel,
@@ -75,7 +86,6 @@ export default function HostedPayPage({
     privyConfigured,
     connectWithPrivy,
     connectInjectedWallet,
-    enterGuestDemo,
     getWalletClient,
     addActivity,
   } = useTekPayWallet();
@@ -119,11 +129,14 @@ export default function HostedPayPage({
     window.open(target, '_blank', 'noopener,noreferrer');
   }
 
-  const [token, setToken] = useState<'MEC' | 'tUSDT'>(initialToken);
+  const [method, setMethod] = useState<CheckoutMethod>(initialMethod);
+  const [guestEmail, setGuestEmail] = useState('');
   const [applyPromo, setApplyPromo] = useState(Boolean(initialPromo));
   const [promoClaimedLocal, setPromoClaimedLocal] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [payingLabel, setPayingLabel] = useState<string | null>(null);
   const [paidTx, setPaidTx] = useState<string | null>(null);
+  const [paidChannel, setPaidChannel] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -141,9 +154,10 @@ export default function HostedPayPage({
         ...VERIFIED_MERCHANTS[0],
         id: 'custom-merchant',
         handle: '',
-        name: rawShopNameParam || 'TekPay Merchant Storefront',
+        name: rawShopNameParam || 'TekPay Merchant',
         wallet: rawMerchantParam as Address,
-        meId: rawMeIdParam || 'ME Network Merchant',
+        meId: rawMeIdParam || '',
+        verified: false,
       };
     }
     return VERIFIED_MERCHANTS[0];
@@ -152,15 +166,149 @@ export default function HostedPayPage({
   const merchantWallet: Address = EVM_ADDRESS_RE.test(rawMerchantParam)
     ? (rawMerchantParam as Address)
     : matchedMerchant.wallet;
-  const merchantMeId = rawMeIdParam || matchedMerchant.meId;
   const shortMerchantWallet = `${merchantWallet.slice(0, 6)}…${merchantWallet.slice(-4)}`;
 
-  const discountPct = applyPromo && Boolean(initialPromo) && !promoClaimedLocal ? 15 : 0;
-  const netAmount = Number((rawAmount * (1 - discountPct / 100)).toFixed(2));
+  // Live ME ID verification check for custom merchant storefronts
+  const [liveVerified, setLiveVerified] = useState<boolean>(
+    Boolean(matchedMerchant.verified)
+  );
+  const [liveMeId, setLiveMeId] = useState<string | null>(
+    matchedMerchant.verified && matchedMerchant.meId ? matchedMerchant.meId : null
+  );
 
-  async function handleLockEscrow() {
+  useEffect(() => {
+    if (matchedMerchant.verified && matchedMerchant.meId) {
+      setLiveVerified(true);
+      setLiveMeId(matchedMerchant.meId);
+      return;
+    }
+    let alive = true;
+    fetch(`/api/me/did?query=${encodeURIComponent(merchantWallet)}`, {
+      cache: 'no-store',
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (!alive) return;
+        if (data?.verified && data.profile?.meId) {
+          setLiveVerified(true);
+          setLiveMeId(String(data.profile.meId));
+        } else {
+          setLiveVerified(false);
+          setLiveMeId(null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [merchantWallet, matchedMerchant.verified, matchedMerchant.meId]);
+
+  const discountPct =
+    method !== 'NGN' && applyPromo && Boolean(initialPromo) && !promoClaimedLocal
+      ? 15
+      : 0;
+  const netAmount = Number((rawAmount * (1 - discountPct / 100)).toFixed(2));
+  const ngnPerUsd = Number((fx.rates.NGN || 1380).toFixed(2));
+  const amountNgn = Math.max(100, Math.round(rawAmount * ngnPerUsd));
+
+  // 1. Guest-friendly Naira checkout (Card / Bank Transfer / USSD / OPay via Paystack)
+  async function handlePayWithNaira() {
     setErrorMsg(null);
     setPaying(true);
+    setPayingLabel('Opening Paystack checkout…');
+    try {
+      const receiptEmail =
+        guestEmail.trim() || userEmail || 'customer@tekpay.app';
+      const initRes = await fetch('/api/paystack/deposit/init', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amountNgn,
+          token: 'tUSDT',
+          walletAddress: merchantWallet,
+          email: receiptEmail,
+          returnPath: `/pay/${encodeURIComponent(orderId)}`,
+        }),
+      });
+      const initData = await initRes.json();
+      if (!initRes.ok || !initData.ok || !initData.accessCode) {
+        throw new Error(
+          initData.error || 'Could not start Naira checkout right now.'
+        );
+      }
+
+      setPayingLabel('Complete payment in Paystack…');
+
+      await new Promise<void>((resolve, reject) => {
+        void openPaystackInApp({
+          accessCode: initData.accessCode,
+          fallbackUrl: initData.authorizationUrl,
+          onSuccess: async (reference) => {
+            try {
+              setPayingLabel('Settling on ME Network…');
+              const verifyRes = await fetch('/api/paystack/deposit/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  reference,
+                  walletAddress: merchantWallet,
+                  token: 'tUSDT',
+                }),
+              });
+              const verifyData = await verifyRes.json();
+              if (!verifyRes.ok || !verifyData.ok) {
+                reject(
+                  new Error(
+                    verifyData.error ||
+                      'Payment received, but settlement confirmation timed out.'
+                  )
+                );
+                return;
+              }
+              const txRef =
+                verifyData.mintTxHash ||
+                keccak256(stringToHex(`PAYSTACK-${reference}`));
+              setPaidTx(txRef);
+              setPaidChannel(
+                `Naira (${verifyData.channel || 'Paystack'}) → ME Network`
+              );
+              addActivity({
+                title: matchedMerchant.name,
+                subtitle: `${itemName} · Paid ₦${amountNgn.toLocaleString('en-US')}`,
+                amountLabel: `₦${amountNgn.toLocaleString('en-US')}`,
+                direction: 'out',
+                status: 'Settled',
+                txHash: verifyData.mintTxHash,
+              });
+              resolve();
+            } catch (err) {
+              reject(err);
+            }
+          },
+          onCancel: () => {
+            reject(new Error('Payment cancelled. Nothing was charged.'));
+          },
+          onError: (msg) => {
+            reject(new Error(msg || 'Paystack checkout could not be completed.'));
+          },
+        }).catch(reject);
+      });
+    } catch (err) {
+      setErrorMsg(
+        formatWalletError(err, 'Naira payment could not be completed.')
+      );
+    } finally {
+      setPaying(false);
+      setPayingLabel(null);
+    }
+  }
+
+  // 2. Direct ME Network wallet checkout (tUSDT or MEC)
+  async function handlePayWithWallet() {
+    setErrorMsg(null);
+    setPaying(true);
+    const activeToken: 'tUSDT' | 'MEC' = method === 'MEC' ? 'MEC' : 'tUSDT';
+    setPayingLabel(`Confirm ${netAmount.toFixed(2)} ${activeToken} in wallet…`);
     try {
       const walletClient = await getWalletClient();
       if (walletClient && isContractsDeployed() && address) {
@@ -168,7 +316,7 @@ export default function HostedPayPage({
           walletClient,
           account: address,
           recipient: merchantWallet,
-          token,
+          token: activeToken,
           amount: rawAmount,
           netAmount,
           mode: 'escrow',
@@ -177,26 +325,28 @@ export default function HostedPayPage({
           memo: `${orderId}:${itemName}`,
         });
         setPaidTx(res.txHash);
+        setPaidChannel(`${activeToken} on ME Network (Buyer Protected)`);
         if (discountPct > 0) setPromoClaimedLocal(true);
         addActivity({
           title: matchedMerchant.name,
           subtitle: `${itemName} · Order ${orderId}`,
-          amountLabel: `-${netAmount} ${token}`,
+          amountLabel: `-${netAmount} ${activeToken}`,
           direction: 'out',
-          status: 'Escrow Locked',
+          status: 'Settled',
           txHash: res.txHash,
         });
       } else {
         const simHash = keccak256(
-          stringToHex(`TEKPAY-ESCROW-${orderId}-${netAmount}-${Date.now()}`)
+          stringToHex(`TEKPAY-PAY-${orderId}-${netAmount}-${Date.now()}`)
         );
         await new Promise((r) => setTimeout(r, 450));
         setPaidTx(simHash);
+        setPaidChannel(`${activeToken} Sandbox Settlement`);
         if (discountPct > 0) setPromoClaimedLocal(true);
         addActivity({
           title: matchedMerchant.name,
-          subtitle: `${itemName} · Sandbox Escrow Receipt (${orderId})`,
-          amountLabel: `-${netAmount} ${token}`,
+          subtitle: `${itemName} · Order ${orderId}`,
+          amountLabel: `-${netAmount} ${activeToken}`,
           direction: 'out',
           status: 'Sandbox Settled',
           txHash: simHash,
@@ -204,10 +354,11 @@ export default function HostedPayPage({
       }
     } catch (err) {
       setErrorMsg(
-        formatWalletError(err, 'Checkout transaction could not be completed.')
+        formatWalletError(err, 'Payment could not be completed.')
       );
     } finally {
       setPaying(false);
+      setPayingLabel(null);
     }
   }
 
@@ -242,64 +393,103 @@ export default function HostedPayPage({
             <span
               className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
                 paidTx
-                  ? 'bg-[#eff6ff] text-[#0f4c81]'
+                  ? 'bg-emerald-50 text-emerald-700'
                   : 'bg-[#f3f5f8] text-[#525d6d]'
               }`}
             >
-              {paidTx ? 'Escrow locked' : 'Awaiting payment'}
+              {paidTx ? 'Paid' : 'Awaiting payment'}
             </span>
           </div>
 
-          {/* ME ID Confirmation of Payee — Clean Tonal Band, No Duplicate Name */}
+          {/* Merchant Payee Summary */}
           <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-6 py-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f4c81]">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                <span>ME ID confirmed payee</span>
-              </span>
-              <span className="font-mono text-[11px] text-[#525d6d]">
-                ME ID #{merchantMeId}
-              </span>
+              {liveVerified ? (
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>ME ID Verified Merchant</span>
+                </span>
+              ) : (
+                <span className="text-xs font-semibold text-[#525d6d]">
+                  Paying merchant
+                </span>
+              )}
+              {liveVerified && liveMeId && (
+                <span className="font-mono text-[11px] text-[#525d6d]">
+                  ME ID #{liveMeId}
+                </span>
+              )}
             </div>
             <p className="mt-1.5 text-sm font-semibold text-[#0f172a]">
               {matchedMerchant.name}
             </p>
             <p className="mt-0.5 font-mono text-xs text-[#525d6d]">
-              {shortMerchantWallet} · ME Network (chainId 400)
+              {shortMerchantWallet} · ME Network
             </p>
           </div>
 
-          {/* Asset & Promo Controls */}
+          {/* Payment Method Switcher */}
           {!paidTx && (
             <div className="border-t border-[#f1f3f6] px-6 py-4 space-y-4">
               <div>
                 <span className="block text-xs font-semibold text-[#525d6d]">
-                  Pay with asset
+                  Pay with
                 </span>
                 <div
                   role="group"
-                  aria-label="Payment asset"
-                  className="mt-2 grid grid-cols-2 rounded-xl bg-[#f3f5f8] p-1"
+                  aria-label="Payment method"
+                  className="mt-2 grid grid-cols-3 rounded-xl bg-[#f3f5f8] p-1"
                 >
-                  {(['tUSDT', 'MEC'] as const).map((t) => (
+                  {(
+                    [
+                      { id: 'NGN', label: 'Naira (₦)' },
+                      { id: 'tUSDT', label: 'tUSDT' },
+                      { id: 'MEC', label: 'MEC' },
+                    ] as const
+                  ).map((opt) => (
                     <button
-                      key={t}
+                      key={opt.id}
                       type="button"
-                      aria-pressed={token === t}
-                      onClick={() => setToken(t)}
+                      aria-pressed={method === opt.id}
+                      onClick={() => {
+                        setMethod(opt.id);
+                        setErrorMsg(null);
+                      }}
                       className={`rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                        token === t
+                        method === opt.id
                           ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
                           : 'text-[#525d6d] hover:text-[#0f172a]'
                       }`}
                     >
-                      {t}
+                      {opt.label}
                     </button>
                   ))}
                 </div>
               </div>
 
-              {initialPromo && (
+              {method === 'NGN' && (
+                <div>
+                  <label
+                    htmlFor="guest-receipt-email"
+                    className="block text-xs font-semibold text-[#525d6d]"
+                  >
+                    Receipt email{' '}
+                    <span className="font-normal text-[#94a3b8]">
+                      (optional — no account needed)
+                    </span>
+                  </label>
+                  <input
+                    id="guest-receipt-email"
+                    type="email"
+                    value={guestEmail}
+                    onChange={(e) => setGuestEmail(e.target.value)}
+                    placeholder={userEmail || 'you@example.com'}
+                    className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2 text-xs text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:outline-none"
+                  />
+                </div>
+              )}
+
+              {method !== 'NGN' && initialPromo && (
                 <label className="flex items-center justify-between gap-3 pt-3 border-t border-[#f1f3f6] cursor-pointer">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Tag className="h-4 w-4 text-[#0f4c81] shrink-0" />
@@ -308,7 +498,7 @@ export default function HostedPayPage({
                         {initialPromo} (-15%)
                       </p>
                       <p className="text-[11px] text-[#525d6d]">
-                        1-per-ME-ID Sybil-proof merchant discount
+                        1-per-ME-ID welcome discount
                       </p>
                     </div>
                   </div>
@@ -328,61 +518,115 @@ export default function HostedPayPage({
             <div className="flex items-center justify-between text-[#525d6d]">
               <span>Subtotal</span>
               <span className="font-mono tabular-nums">
-                {rawAmount.toFixed(2)} {token}
+                {method === 'NGN'
+                  ? `₦${amountNgn.toLocaleString('en-US')}`
+                  : `${rawAmount.toFixed(2)} ${method}`}
               </span>
             </div>
             {discountPct > 0 && (
               <div className="flex items-center justify-between text-[#0f4c81]">
                 <span>ME ID promo ({initialPromo})</span>
                 <span className="font-mono tabular-nums">
-                  -{(rawAmount - netAmount).toFixed(2)} {token}
+                  -{(rawAmount - netAmount).toFixed(2)} {method}
                 </span>
               </div>
             )}
             <div className="flex items-baseline justify-between pt-2.5 border-t border-[#f1f3f6]">
               <span className="text-sm font-semibold text-[#0f172a]">
-                Total in escrow
+                Total to pay
               </span>
               <div className="text-right">
-                <p className="text-base font-bold font-mono text-[#0f172a] tabular-nums">
-                  {netAmount.toFixed(2)} {token}
-                </p>
-                <p className="text-xs text-[#525d6d] tabular-nums">
-                  ≈ {formatFiat(netAmount, currency, fx.rates)}
-                </p>
+                {method === 'NGN' ? (
+                  <>
+                    <p className="text-base font-bold font-mono text-[#0f172a] tabular-nums">
+                      ₦{amountNgn.toLocaleString('en-US')}
+                    </p>
+                    <p className="text-xs text-[#525d6d] tabular-nums">
+                      ≈ ${rawAmount.toFixed(2)} · Settles in tUSDT
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-base font-bold font-mono text-[#0f172a] tabular-nums">
+                      {netAmount.toFixed(2)} {method}
+                    </p>
+                    <p className="text-xs text-[#525d6d] tabular-nums">
+                      ≈ {formatFiat(netAmount, currency, fx.rates)}
+                    </p>
+                  </>
+                )}
               </div>
             </div>
           </div>
 
           {errorMsg && (
             <div className="px-6 pb-2">
-              <p className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-3.5 py-2.5 text-xs text-[#991b1b]">
-                {errorMsg}
-              </p>
+              <div
+                role="alert"
+                className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-3.5 py-2.5 text-xs text-[#991b1b] flex items-center justify-between gap-2"
+              >
+                <span>{errorMsg}</span>
+                <button
+                  type="button"
+                  onClick={() => setErrorMsg(null)}
+                  aria-label="Dismiss error"
+                  className="shrink-0 inline-flex h-5 w-5 items-center justify-center rounded-md hover:bg-black/5 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
           )}
 
           {/* Action or Receipt */}
           <div className="border-t border-[#f1f3f6] px-6 py-5">
             {!paidTx ? (
-              address ? (
-                <button
-                  type="button"
-                  disabled={paying}
-                  onClick={() => void handleLockEscrow()}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1f2937] disabled:opacity-60 transition-colors cursor-pointer"
-                >
-                  {paying ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <ShieldCheck className="h-4 w-4" />
-                  )}
-                  <span>
-                    {paying
-                      ? 'Locking in TekPayEscrow…'
-                      : `Lock ${netAmount.toFixed(2)} ${token} in Escrow`}
-                  </span>
-                </button>
+              method === 'NGN' ? (
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    disabled={paying}
+                    onClick={() => void handlePayWithNaira()}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1f2937] disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    {paying ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <CreditCard className="h-4 w-4" />
+                    )}
+                    <span>
+                      {paying
+                        ? payingLabel || 'Processing…'
+                        : `Pay ₦${amountNgn.toLocaleString('en-US')}`}
+                    </span>
+                  </button>
+                  <p className="text-center text-[11.5px] text-[#64748b]">
+                    Pay by Card, Bank Transfer, USSD, or OPay · No TekPay login required.
+                  </p>
+                </div>
+              ) : address ? (
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    disabled={paying}
+                    onClick={() => void handlePayWithWallet()}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1f2937] disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    {paying ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <ShieldCheck className="h-4 w-4" />
+                    )}
+                    <span>
+                      {paying
+                        ? payingLabel || 'Processing payment…'
+                        : `Pay ${netAmount.toFixed(2)} ${method}`}
+                    </span>
+                  </button>
+                  <p className="text-center text-[11.5px] text-[#64748b]">
+                    Includes TekPay buyer protection (60-min auto-refund).
+                  </p>
+                </div>
               ) : (
                 <div className="space-y-2.5">
                   <button
@@ -399,7 +643,7 @@ export default function HostedPayPage({
                     className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
                   >
                     <Sparkles className="h-4 w-4" />
-                    <span>Sign in to pay</span>
+                    <span>Connect wallet to pay with {method}</span>
                   </button>
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -418,21 +662,31 @@ export default function HostedPayPage({
                     </button>
                     <button
                       type="button"
-                      onClick={() => void enterGuestDemo()}
-                      className="inline-flex items-center justify-center rounded-xl border border-[#e5e9f0] bg-white px-3 py-2 text-xs font-semibold text-[#525d6d] hover:text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
+                      onClick={() => setMethod('NGN')}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-3 py-2 text-xs font-semibold text-[#0f4c81] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
                     >
-                      Sandbox Demo
+                      <CreditCard className="h-3.5 w-3.5" />
+                      <span>Pay with Naira</span>
                     </button>
                   </div>
+                  <p className="text-center text-[11px] text-[#64748b]">
+                    No crypto wallet? Tap <button type="button" onClick={() => setMethod('NGN')} className="font-semibold text-[#0f4c81] hover:underline cursor-pointer">Pay with Naira</button> to check out as a guest.
+                  </p>
                 </div>
               )
             ) : (
               <div className="space-y-3">
-                <div className="rounded-xl bg-[#f3f5f8] px-4 py-3 text-xs">
-                  <p className="font-semibold text-[#0f4c81]">
-                    Escrow receipt recorded
+                <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 px-4 py-3 text-xs">
+                  <p className="font-semibold text-emerald-800 flex items-center gap-1.5">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span>Payment confirmed on ME Network</span>
                   </p>
-                  <p className="mt-1 font-mono text-[11px] text-[#334155] break-all">
+                  {paidChannel && (
+                    <p className="mt-0.5 text-[11px] text-emerald-700">
+                      {paidChannel}
+                    </p>
+                  )}
+                  <p className="mt-1.5 font-mono text-[11px] text-[#334155] break-all">
                     {paidTx}
                   </p>
                 </div>
@@ -477,7 +731,7 @@ export default function HostedPayPage({
                 href="/app"
                 className="text-xs font-medium text-[#525d6d] hover:text-[#0f172a] transition-colors"
               >
-                ← Back to TekPay Workspace
+                ← Back to TekPay
               </Link>
             </div>
           )}
