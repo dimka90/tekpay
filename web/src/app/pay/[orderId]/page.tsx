@@ -58,6 +58,7 @@ import {
   type SwitchCountryCode,
 } from '@/lib/switch-countries';
 import { SwitchCountryPicker } from '@/components/workspace/switch-country-picker';
+import { SwitchExpiryCountdown } from '@/components/workspace/switch-rails';
 import { formatWalletError } from '@/lib/wallet-errors';
 import { saveLocalMerchantOrder } from '@/lib/local-orders-cache';
 import type {
@@ -639,7 +640,9 @@ export default function HostedPayPage({
         accountName: data.order.accountName || 'Switch Escrow',
         paymentUrl: data.order.paymentUrl || null,
         note: Array.isArray(data.order.note) ? data.order.note : [],
-        expiresAt: data.order.expiresAt || null,
+        expiresAt:
+          data.order.expiresAt ||
+          new Date(Date.now() + 30 * 60_000).toISOString(),
         deliveryMode: data.order.deliveryMode || 'direct-bsc',
         switchStatus: data.order.switchStatus || 'waiting',
         bridgeStatus: data.order.bridgeStatus || 'idle',
@@ -1635,6 +1638,19 @@ export default function HostedPayPage({
                           ))}
                         </div>
                       )}
+                      {switchSession.switchStatus === 'waiting' &&
+                        switchSession.bridgeStatus !== 'bridging' &&
+                        switchSession.bridgeStatus !== 'submitted' &&
+                        switchSession.bridgeStatus !== 'bridged' &&
+                        switchSession.expiresAt && (
+                          <SwitchExpiryCountdown
+                            expiresAt={switchSession.expiresAt}
+                            compact
+                            onExpired={() =>
+                              void pollSwitchCheckout(switchSession.reference)
+                            }
+                          />
+                        )}
                     </div>
 
                     <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f3f5f8] px-3.5 py-2.5 text-[#334155]">

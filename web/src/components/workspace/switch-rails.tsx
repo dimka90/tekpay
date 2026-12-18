@@ -13,6 +13,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   ExternalLink,
   Loader2,
@@ -137,6 +138,100 @@ function formatExpiry(iso: string | null): string | null {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+function formatCountdown(totalSec: number): string {
+  const clamped = Math.max(0, Math.floor(totalSec));
+  const hrs = Math.floor(clamped / 3600);
+  const mins = Math.floor((clamped % 3600) / 60);
+  const secs = clamped % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+}
+
+export function SwitchExpiryCountdown({
+  expiresAt,
+  stopped = false,
+  compact = false,
+  onExpired,
+}: {
+  expiresAt: string | null;
+  stopped?: boolean;
+  compact?: boolean;
+  onExpired?: () => void;
+}) {
+  const targetMs = expiresAt ? Date.parse(expiresAt) : Number.NaN;
+  const validTarget = Number.isFinite(targetMs);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const expiredNotifiedRef = useRef(false);
+  const onExpiredRef = useRef(onExpired);
+  onExpiredRef.current = onExpired;
+
+  useEffect(() => {
+    expiredNotifiedRef.current = false;
+    setNowMs(Date.now());
+  }, [expiresAt]);
+
+  useEffect(() => {
+    if (!validTarget || stopped) return;
+    if (Date.now() >= targetMs) {
+      if (!expiredNotifiedRef.current) {
+        expiredNotifiedRef.current = true;
+        onExpiredRef.current?.();
+      }
+      return;
+    }
+    const id = setInterval(() => {
+      const now = Date.now();
+      setNowMs(now);
+      if (now >= targetMs) {
+        clearInterval(id);
+        if (!expiredNotifiedRef.current) {
+          expiredNotifiedRef.current = true;
+          onExpiredRef.current?.();
+        }
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [validTarget, targetMs, stopped]);
+
+  if (!validTarget) return null;
+
+  const remainingSec = Math.max(0, Math.ceil((targetMs - nowMs) / 1000));
+  const isExpired = remainingSec <= 0;
+  const isUrgent = !isExpired && remainingSec <= 300;
+  const clockLabel = formatExpiry(expiresAt);
+
+  return (
+    <div
+      className={`${compact ? 'px-3.5 py-2.5' : 'px-4 py-3'} flex items-center justify-between gap-3 text-xs`}
+    >
+      <span className="text-[#525d6d]">Time remaining</span>
+      <div className="flex items-center gap-2">
+        {clockLabel && !isExpired && (
+          <span className="text-[11px] text-[#94a3b8] tabular-nums">
+            until {clockLabel}
+          </span>
+        )}
+        {isExpired ? (
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#fecaca] bg-[#fef2f2] px-2.5 py-0.5 text-[11px] font-semibold text-[#991b1b] tabular-nums">
+            <Clock className="h-3 w-3" />
+            <span>Expired</span>
+          </span>
+        ) : isUrgent ? (
+          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 tabular-nums">
+            <Clock className="h-3 w-3" />
+            <span>{formatCountdown(remainingSec)}</span>
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 font-sans font-semibold text-xs text-[#0f172a] tabular-nums">
+            <Clock className="h-3.5 w-3.5 text-[#64748b]" />
+            <span>{formatCountdown(remainingSec)}</span>
+          </span>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function shortAddr(addr: string): string {
@@ -431,7 +526,12 @@ export function SwitchLiveOnrampCard({
         throw new Error(data.error || 'Could not generate payment instructions.');
       }
 
-      const ord = data.order as ActiveOnrampSession;
+      const rawOrd = data.order as ActiveOnrampSession;
+      const ord: ActiveOnrampSession = {
+        ...rawOrd,
+        expiresAt:
+          rawOrd.expiresAt || new Date(Date.now() + 30 * 60_000).toISOString(),
+      };
       setSession(ord);
       writeStoredJson(ONRAMP_STORAGE_KEY, ord);
     } catch (err) {
@@ -606,11 +706,12 @@ export function SwitchLiveOnrampCard({
               </div>
             )}
 
-            {formatExpiry(session.expiresAt) && (
-              <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-[11.5px] text-[#64748b]">
-                <span>Complete before</span>
-                <span className="font-mono">{formatExpiry(session.expiresAt)}</span>
-              </div>
+            {isWaitingForTransfer && session.expiresAt && (
+              <SwitchExpiryCountdown
+                expiresAt={session.expiresAt}
+                stopped={!isWaitingForTransfer}
+                onExpired={() => void pollSessionStatus(session.reference)}
+              />
             )}
           </div>
 
