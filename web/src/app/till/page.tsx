@@ -327,7 +327,7 @@ export default function MerchantTillPage() {
                 >
                   {myShops.map((shop) => (
                     <option key={shop.id} value={shop.id}>
-                      {shop.name} (/shop/{shop.slug})
+                      {shop.name}
                     </option>
                   ))}
                   <option value="personal">
