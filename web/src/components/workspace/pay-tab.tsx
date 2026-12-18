@@ -1733,11 +1733,11 @@ export function PayTab() {
                     </div>
                   )}
                 </div>
-              ) : (
+              ) : payeeQuery.trim() ? (
                 <div className="rounded-xl bg-[#f8f9fb] border border-[#e8ecf2] px-4 py-2.5 text-xs text-[#64748b]">
-                  Recipient changed — tap <strong className="text-[#0f172a]">Verify</strong> to check ME ID status before sending.
+                  Tap <strong className="text-[#0f172a]">Verify</strong> or pick a match to check ME ID status before sending.
                 </div>
-              )}
+              ) : null}
             </div>
 
             {/* Amount, Asset, and Settlement Mode */}
