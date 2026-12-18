@@ -120,8 +120,8 @@ export function SwitchCountryPicker({
           compact ? 'px-3 py-2' : 'px-3.5 py-2.5'
         } ${
           open
-            ? 'border-[#0d1117] bg-white ring-[3px] ring-[#0d1117]/[0.07]'
-            : 'border-[#e2e8f0] bg-[#f8f9fb] hover:border-[#cfd7e3] hover:bg-white focus:border-[#0d1117] focus:bg-white focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none'
+            ? 'border-[#0d1117] bg-white ring-[3px] ring-[#0d1117]/[0.06]'
+            : 'border-[#dfe5ee] bg-white hover:border-[#c7d1df] focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.06] focus:outline-none'
         }`}
       >
         <div className="flex items-center gap-3 min-w-0">

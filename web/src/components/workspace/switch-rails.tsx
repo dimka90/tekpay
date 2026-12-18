@@ -783,10 +783,10 @@ export function SwitchLiveOnrampCard({
                 className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 transition-[border-color,box-shadow,background-color] duration-150 ${
                   belowMin
                     ? 'border-[#fca5a5] bg-[#fffafb] focus-within:border-[#991b1b] focus-within:ring-[3px] focus-within:ring-[#991b1b]/10'
-                    : 'border-[#e2e8f0] bg-[#f8f9fb] hover:border-[#cfd7e3] focus-within:bg-white focus-within:border-[#0d1117] focus-within:ring-[3px] focus-within:ring-[#0d1117]/[0.07]'
+                    : 'border-[#dfe5ee] bg-white hover:border-[#c7d1df] focus-within:border-[#0d1117] focus-within:ring-[3px] focus-within:ring-[#0d1117]/[0.06]'
                 }`}
               >
-                <span className="shrink-0 font-mono text-sm font-semibold text-[#64748b] select-none">
+                <span className="shrink-0 text-base font-semibold text-[#64748b] select-none">
                   {countryCfg.symbol.trim()}
                 </span>
                 <input
@@ -801,14 +801,14 @@ export function SwitchLiveOnrampCard({
                     setError(null);
                   }}
                   placeholder={String(countryCfg.defaultAmount)}
-                  className="w-full min-w-0 bg-transparent text-xl font-bold font-mono text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  className="w-full min-w-0 bg-transparent text-[22px] font-bold tracking-[-0.025em] text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
-                <span className="shrink-0 rounded-md bg-[#eef1f5] px-2 py-1 font-mono text-[11px] font-semibold text-[#334155]">
+                <span className="shrink-0 rounded-md bg-[#f1f4f8] px-2 py-1 font-mono text-[11px] font-semibold text-[#475569]">
                   {countryCfg.currency}
                 </span>
               </div>
 
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                 {quickAmounts.map((preset) => {
                   const active = fiatNum === preset;
                   return (
@@ -819,10 +819,10 @@ export function SwitchLiveOnrampCard({
                         setAmountFiat(String(preset));
                         setError(null);
                       }}
-                      className={`rounded-lg px-2.5 py-1 text-[11.5px] font-mono font-semibold tabular-nums transition-colors cursor-pointer ${
+                      className={`rounded-lg px-2.5 py-1 text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
                         active
                           ? 'bg-[#0d1117] text-white'
-                          : 'border border-[#e8ecf2] bg-white text-[#525d6d] hover:border-[#cfd7e3] hover:text-[#0f172a]'
+                          : 'border border-[#e8ecf2] bg-white text-[#525d6d] hover:border-[#c7d1df] hover:text-[#0f172a]'
                       }`}
                     >
                       {formatSwitchCurrency(preset, countryCfg)}
@@ -833,7 +833,7 @@ export function SwitchLiveOnrampCard({
             </div>
 
             {/* 3. Live Quote Conversion Summary */}
-            <div className="rounded-xl border border-[#e8ecf2] bg-[#f8f9fb] px-4 py-3.5 space-y-2.5">
+            <div className="rounded-xl border border-[#eef1f5] bg-[#f8f9fb] px-4 py-3.5 space-y-2.5">
               <div className="flex items-baseline justify-between gap-3">
                 <div>
                   <p className="text-xs font-medium text-[#525d6d]">
@@ -845,9 +845,9 @@ export function SwitchLiveOnrampCard({
                       : 'BNB Smart Chain · USDT'}
                   </p>
                 </div>
-                <p className="text-xl sm:text-2xl font-bold font-mono text-[#0f172a] tabular-nums text-right">
+                <p className="text-[22px] font-bold tracking-[-0.025em] text-[#0f172a] tabular-nums text-right">
                   {quoteLoading ? (
-                    <span className="inline-flex items-center gap-1.5 text-sm font-sans font-medium text-[#64748b]">
+                    <span className="inline-flex items-center gap-1.5 text-sm font-medium tracking-normal text-[#64748b]">
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       <span>Fetching rate…</span>
                     </span>
@@ -1048,6 +1048,7 @@ export function SwitchLiveOfframpCard({
   initialAmountUsdt?: string;
   initialAccountNumber?: string;
 }) {
+  const uid = useId();
   const {
     address,
     authMode,
@@ -1408,23 +1409,23 @@ export function SwitchLiveOfframpCard({
     <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
       {headerSlot}
 
-      <div className="p-5 sm:p-6 space-y-5">
+      <div className="p-5 sm:p-6 space-y-4">
         {/* Searchable Switch Bank Combobox */}
         <div className="relative" ref={bankBoxRef}>
           <label
-            htmlFor="switch-bank-search"
+            htmlFor={`switch-bank-search-${uid}`}
             className="block text-xs font-semibold text-[#525d6d]"
           >
             Bank
           </label>
           <div className="mt-1.5 relative">
-            <Search className="h-4 w-4 text-[#525d6d] absolute left-3.5 top-3 pointer-events-none" />
+            <Search className="h-4 w-4 text-[#94a3b8] absolute left-3.5 top-3.5 pointer-events-none" />
             <input
-              id="switch-bank-search"
+              id={`switch-bank-search-${uid}`}
               type="text"
               role="combobox"
               aria-expanded={dropdownOpen}
-              aria-controls="switch-bank-listbox"
+              aria-controls={`switch-bank-listbox-${uid}`}
               value={dropdownOpen ? bankSearch : selectedBank?.name || bankSearch}
               onFocus={() => {
                 setDropdownOpen(true);
@@ -1435,40 +1436,49 @@ export function SwitchLiveOfframpCard({
                 setDropdownOpen(true);
               }}
               placeholder="Search OPay, GTBank, Kuda, Moniepoint, Access…"
-              className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] pl-10 pr-3.5 py-2.5 text-sm text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+              className="h-11 w-full rounded-xl border border-[#dfe5ee] bg-white pl-10 pr-3.5 text-sm text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#c7d1df] focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.06] focus:outline-none transition-[border-color,box-shadow] duration-150"
             />
           </div>
 
           {dropdownOpen && (
             <div
-              id="switch-bank-listbox"
+              id={`switch-bank-listbox-${uid}`}
               role="listbox"
-              className="absolute z-30 mt-1.5 max-h-60 w-full overflow-y-auto rounded-xl border border-[#e5e9f0] bg-white shadow-[0_10px_28px_rgba(15,23,42,0.08)] divide-y divide-[#f1f3f6]"
+              className="absolute z-40 mt-2 max-h-60 w-full overflow-y-auto rounded-2xl border border-[#e2e8f0] bg-white p-1.5 shadow-[0_16px_38px_rgba(15,23,42,0.12)] space-y-0.5"
             >
               {filteredBanks.length === 0 ? (
-                <p className="px-4 py-3 text-xs text-[#525d6d]">
+                <p className="px-3 py-4 text-center text-xs text-[#64748b]">
                   No matching bank found.
                 </p>
               ) : (
-                filteredBanks.map((b) => (
-                  <button
-                    key={`${b.code}-${b.name}`}
-                    type="button"
-                    role="option"
-                    aria-selected={selectedBank?.code === b.code}
-                    onClick={() => {
-                      setSelectedBank(b);
-                      setBankSearch(b.name);
-                      setDropdownOpen(false);
-                      setVerifiedName(null);
-                      setLookupError(null);
-                    }}
-                    className="w-full flex items-center justify-between px-4 py-2.5 text-left text-xs hover:bg-[#f8f9fb] cursor-pointer"
-                  >
-                    <span className="font-medium text-[#0f172a]">{b.name}</span>
-                    <span className="font-mono text-[#525d6d]">{b.code}</span>
-                  </button>
-                ))
+                filteredBanks.map((b) => {
+                  const isSel = selectedBank?.code === b.code;
+                  return (
+                    <button
+                      key={`${b.code}-${b.name}`}
+                      type="button"
+                      role="option"
+                      aria-selected={isSel}
+                      onClick={() => {
+                        setSelectedBank(b);
+                        setBankSearch(b.name);
+                        setDropdownOpen(false);
+                        setVerifiedName(null);
+                        setLookupError(null);
+                      }}
+                      className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                        isSel
+                          ? 'bg-[#f1f5f9] font-semibold text-[#0f172a]'
+                          : 'text-[#0f172a] hover:bg-[#f8f9fb]'
+                      }`}
+                    >
+                      <span className="font-medium truncate">{b.name}</span>
+                      <span className="font-mono text-[11px] text-[#64748b] shrink-0 ml-2">
+                        {b.code}
+                      </span>
+                    </button>
+                  );
+                })
               )}
             </div>
           )}
@@ -1477,14 +1487,14 @@ export function SwitchLiveOfframpCard({
         {/* 10-Digit Account Verification */}
         <div>
           <label
-            htmlFor="switch-account-input"
+            htmlFor={`switch-account-input-${uid}`}
             className="block text-xs font-semibold text-[#525d6d]"
           >
             Account number
           </label>
           <div className="mt-1.5 flex gap-2">
             <input
-              id="switch-account-input"
+              id={`switch-account-input-${uid}`}
               type="text"
               inputMode="numeric"
               maxLength={10}
@@ -1495,13 +1505,13 @@ export function SwitchLiveOfframpCard({
                 setLookupError(null);
               }}
               placeholder="0123456789"
-              className="flex-1 min-w-0 rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+              className="h-11 flex-1 min-w-0 rounded-xl border border-[#dfe5ee] bg-white px-3.5 text-sm font-mono tracking-wide text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#c7d1df] focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.06] focus:outline-none transition-[border-color,box-shadow] duration-150"
             />
             <button
               type="button"
               disabled={accountNumber.length !== 10 || !selectedBank || resolving}
               onClick={() => void verifyAccount()}
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer"
+              className="h-11 shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer"
             >
               {resolving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>{resolving ? 'Verifying…' : 'Verify Name'}</span>
@@ -1510,25 +1520,25 @@ export function SwitchLiveOfframpCard({
         </div>
 
         {lookupError && (
-          <p className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-4 py-3 text-xs text-[#991b1b]">
+          <p className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-3.5 py-2.5 text-xs text-[#991b1b]">
             {lookupError}
           </p>
         )}
 
         {verifiedName && selectedBank && (
-          <div className="rounded-xl bg-[#f3f5f8] px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 px-3.5 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <p className="font-semibold text-[#0f4c81] flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <p className="font-semibold text-emerald-900 flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
                 <span>{verifiedName}</span>
               </p>
-              <p className="mt-0.5 text-[#525d6d]">
+              <p className="mt-0.5 text-emerald-900/75">
                 {selectedBank.name} ·{' '}
-                <span className="font-mono text-[#0f172a]">{accountNumber}</span>
+                <span className="font-mono">{accountNumber}</span>
               </p>
             </div>
-            <span className="text-[11px] font-medium text-[#525d6d]">
-              Verified live via Switch
+            <span className="text-[11px] font-medium text-emerald-800/80">
+              Verified via Switch
             </span>
           </div>
         )}
@@ -1537,16 +1547,16 @@ export function SwitchLiveOfframpCard({
         <div>
           <div className="flex items-center justify-between gap-2 text-xs">
             <label
-              htmlFor="switch-offramp-usdt"
+              htmlFor={`switch-offramp-usdt-${uid}`}
               className="font-semibold text-[#525d6d]"
             >
-              Amount (USDT on BNB Chain)
+              You send
             </label>
             {bscUsdtBal !== null && (
               <div className="flex items-center gap-2 text-[11.5px] text-[#64748b] tabular-nums">
                 <span>
                   Available:{' '}
-                  <strong className="font-mono font-semibold text-[#0f172a]">
+                  <strong className="font-semibold text-[#0f172a]">
                     {bscUsdtBal} USDT
                   </strong>
                 </span>
@@ -1554,7 +1564,7 @@ export function SwitchLiveOfframpCard({
                   <button
                     type="button"
                     onClick={() => setAmountUsdt(bscUsdtMax)}
-                    className="font-semibold text-[#0f4c81] hover:underline cursor-pointer"
+                    className="rounded-md bg-[#f1f4f8] px-1.5 py-0.5 text-[11px] font-semibold text-[#0f4c81] hover:bg-[#e2e8f0] cursor-pointer"
                   >
                     Max
                   </button>
@@ -1562,18 +1572,24 @@ export function SwitchLiveOfframpCard({
               </div>
             )}
           </div>
-          <input
-            id="switch-offramp-usdt"
-            type="number"
-            min="1"
-            step="any"
-            value={amountUsdt}
-            onChange={(e) => {
-              setAmountUsdt(e.target.value);
-              setError(null);
-            }}
-            className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
-          />
+          <div className="mt-1.5 flex items-center gap-2.5 rounded-xl border border-[#dfe5ee] bg-white px-3.5 py-2.5 hover:border-[#c7d1df] focus-within:border-[#0d1117] focus-within:ring-[3px] focus-within:ring-[#0d1117]/[0.06] transition-[border-color,box-shadow] duration-150">
+            <input
+              id={`switch-offramp-usdt-${uid}`}
+              type="number"
+              inputMode="decimal"
+              min="1"
+              step="any"
+              value={amountUsdt}
+              onChange={(e) => {
+                setAmountUsdt(e.target.value);
+                setError(null);
+              }}
+              className="w-full min-w-0 bg-transparent text-[22px] font-bold tracking-[-0.025em] text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums focus:outline-none"
+            />
+            <span className="shrink-0 rounded-md bg-[#f1f4f8] px-2 py-1 font-mono text-[11px] font-semibold text-[#475569]">
+              USDT · BSC
+            </span>
+          </div>
           {quoteError && (
             <p className="mt-1.5 text-xs text-[#991b1b]">{quoteError}</p>
           )}
@@ -1583,9 +1599,9 @@ export function SwitchLiveOfframpCard({
       <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-4 rounded-b-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <p className="text-xs text-[#525d6d]">You receive in bank</p>
-          <p className="mt-0.5 text-2xl font-bold text-[#0f172a] tabular-nums">
+          <p className="mt-0.5 text-[22px] font-bold tracking-[-0.025em] text-[#0f172a] tabular-nums">
             {quoteLoading ? (
-              <span className="inline-flex items-center gap-2 text-base font-medium text-[#64748b]">
+              <span className="inline-flex items-center gap-2 text-sm font-medium tracking-normal text-[#64748b]">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 <span>Calculating…</span>
               </span>
@@ -1595,9 +1611,9 @@ export function SwitchLiveOfframpCard({
               '—'
             )}
           </p>
-          <p className="mt-0.5 text-[11px] text-[#64748b] tabular-nums">
+          <p className="mt-0.5 text-[11.5px] text-[#64748b] tabular-nums">
             {quote
-              ? `₦${Math.round(quote.rate).toLocaleString('en-US')} / USD · ${quote.settlement}`
+              ? `₦${Math.round(quote.rate).toLocaleString('en-US')} / USDT · ${quote.settlement}`
               : 'Real Nigerian bank payout via Switch'}
           </p>
         </div>

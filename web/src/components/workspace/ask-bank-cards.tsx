@@ -95,9 +95,11 @@ export async function fetchBanksCached(): Promise<NigerianBank[]> {
 export function InlineCryptoDepositCard({
   initialAsset = 'tUSDT',
   initialBridgeChain = 'bsc',
+  embedded = false,
 }: {
   initialAsset?: 'tUSDT' | 'MEC' | 'BRIDGE';
   initialBridgeChain?: 'bsc' | 'tron';
+  embedded?: boolean;
 }) {
   const {
     address,
@@ -224,7 +226,13 @@ export function InlineCryptoDepositCard({
 
   if (!hasRealWallet && asset !== 'BRIDGE') {
     return (
-      <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-3.5">
+      <div
+        className={
+          embedded
+            ? 'p-5 space-y-3.5'
+            : 'rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-3.5'
+        }
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-semibold text-[#0f172a]">
             Deposit crypto
@@ -255,7 +263,13 @@ export function InlineCryptoDepositCard({
 
   return (
     <>
-      <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4">
+      <div
+        className={
+          embedded
+            ? 'p-5 space-y-4'
+            : 'rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4'
+        }
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-sm font-semibold text-[#0f172a]">
@@ -400,6 +414,7 @@ export function InlineBankDepositCard({
   receipt: initialReceipt,
   onSessionChange,
   onSettled,
+  embedded = false,
 }: {
   amountNgn: number;
   ngnPerUsd: number;
@@ -407,6 +422,7 @@ export function InlineBankDepositCard({
   receipt?: InlineBankReceipt | null;
   onSessionChange?: (session: InlinePaystackDepositSession) => void;
   onSettled?: (receipt: InlineBankReceipt) => void;
+  embedded?: boolean;
 }) {
   const {
     address,
@@ -774,7 +790,13 @@ export function InlineBankDepositCard({
 
   if (!hasRealWallet) {
     return (
-      <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-3.5">
+      <div
+        className={
+          embedded
+            ? 'p-5 space-y-3.5'
+            : 'rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-3.5'
+        }
+      >
         <div className="flex items-baseline gap-6">
           <div>
             <p className="text-[11.5px] text-[#64748b]">Deposit via Paystack</p>
@@ -807,38 +829,46 @@ export function InlineBankDepositCard({
   }
 
   return (
-    <div className="space-y-2.5">
+    <div className={embedded ? '' : 'space-y-2.5'}>
       {/* Method Toggle: Naira (Paystack) vs Crypto (MEC / tUSDT) */}
-      <div className="inline-flex items-center rounded-xl bg-[#eef1f5] p-0.5 text-[11.5px]">
-        <button
-          type="button"
-          onClick={() => setDepositMethod('naira')}
-          className="rounded-lg bg-white px-3 py-1 font-semibold text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)] cursor-pointer"
-        >
-          Naira (Paystack)
-        </button>
-        <button
-          type="button"
-          onClick={() => setDepositMethod('crypto')}
-          className="rounded-lg px-3 py-1 font-medium text-[#525d6d] hover:text-[#0f172a] cursor-pointer"
-        >
-          Crypto (MEC / tUSDT)
-        </button>
-      </div>
+      {!embedded && (
+        <div className="inline-flex items-center rounded-xl bg-[#eef1f5] p-0.5 text-[11.5px]">
+          <button
+            type="button"
+            onClick={() => setDepositMethod('naira')}
+            className="rounded-lg bg-white px-3 py-1 font-semibold text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)] cursor-pointer"
+          >
+            Naira (Paystack)
+          </button>
+          <button
+            type="button"
+            onClick={() => setDepositMethod('crypto')}
+            className="rounded-lg px-3 py-1 font-medium text-[#525d6d] hover:text-[#0f172a] cursor-pointer"
+          >
+            Crypto (MEC / tUSDT)
+          </button>
+        </div>
+      )}
 
-      <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4">
+      <div
+        className={
+          embedded
+            ? 'p-5 space-y-4'
+            : 'rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4'
+        }
+      >
         {/* Top Amount + Receive Token Switcher */}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-baseline gap-6">
             <div>
               <p className="text-[11.5px] text-[#64748b]">Pay in-app</p>
-              <p className="mt-0.5 text-lg font-bold text-[#0f172a] tabular-nums">
+              <p className="mt-0.5 text-lg font-bold tracking-[-0.02em] text-[#0f172a] tabular-nums">
                 ₦{amountNgn.toLocaleString('en-US')}
               </p>
             </div>
             <div>
               <p className="text-[11.5px] text-[#64748b]">Minted on ME Network</p>
-              <p className="mt-0.5 text-lg font-bold font-mono text-[#0f172a] tabular-nums">
+              <p className="mt-0.5 text-lg font-bold tracking-[-0.02em] text-[#0f172a] tabular-nums">
                 ~{estimatedDisplay} {token}
               </p>
             </div>
@@ -936,6 +966,7 @@ export function InlineBankCashoutCard({
   initialBankHint,
   receipt: initialReceipt,
   onSettled,
+  embedded = false,
 }: {
   amountNgn: number;
   tokenAmount: string;
@@ -945,6 +976,7 @@ export function InlineBankCashoutCard({
   initialBankHint?: string;
   receipt?: InlineBankReceipt | null;
   onSettled?: (receipt: InlineBankReceipt) => void;
+  embedded?: boolean;
 }) {
   const {
     address,
@@ -1293,13 +1325,19 @@ export function InlineBankCashoutCard({
   }
 
   return (
-    <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4">
+    <div
+      className={
+        embedded
+          ? 'p-5 space-y-4'
+          : 'rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4'
+      }
+    >
       {/* Top Conversion Summary */}
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div className="flex items-baseline gap-6">
           <div>
             <p className="text-[11.5px] text-[#64748b]">Locked on ME Network</p>
-            <p className="mt-0.5 text-lg font-bold font-mono text-[#0f172a] tabular-nums">
+            <p className="mt-0.5 text-lg font-bold tracking-[-0.02em] text-[#0f172a] tabular-nums">
               {tokenAmount} {token}
             </p>
           </div>

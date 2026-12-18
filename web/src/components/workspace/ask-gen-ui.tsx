@@ -82,7 +82,7 @@ export function GenUiDepositWidget({
       <div
         role="group"
         aria-label="Deposit rail"
-        className="inline-flex items-center rounded-lg bg-[#eef1f5] p-0.5 text-[11px]"
+        className="inline-flex items-center rounded-lg bg-[#f1f4f8] p-0.5 text-[11px]"
       >
         {tabs.map((t) => (
           <button
@@ -119,32 +119,29 @@ export function GenUiDepositWidget({
 
   if (activeTab === 'crypto') {
     return (
-      <div className="tekpay-gen-ui-enter space-y-2">
-        <div className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
-          {headerSlot}
-          <div className="p-1">
-            <InlineCryptoDepositCard initialAsset="BRIDGE" />
-          </div>
-        </div>
+      <div className="tekpay-gen-ui-enter rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+        {headerSlot}
+        <InlineCryptoDepositCard initialAsset="BRIDGE" embedded />
       </div>
     );
   }
 
   return (
-    <div className="tekpay-gen-ui-enter">
-      <div className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
-        {headerSlot}
-        <div className="p-2">
-          <InlineBankDepositCard
-            amountNgn={initialAmount && initialAmount >= 100 ? Math.round(initialAmount) : 5000}
-            ngnPerUsd={ngnPerUsd}
-            session={session}
-            receipt={receipt}
-            onSessionChange={onSessionChange}
-            onSettled={onSettled}
-          />
-        </div>
-      </div>
+    <div className="tekpay-gen-ui-enter rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+      {headerSlot}
+      <InlineBankDepositCard
+        amountNgn={
+          initialAmount && initialAmount >= 100
+            ? Math.round(initialAmount)
+            : 5000
+        }
+        ngnPerUsd={ngnPerUsd}
+        session={session}
+        receipt={receipt}
+        onSessionChange={onSessionChange}
+        onSettled={onSettled}
+        embedded
+      />
     </div>
   );
 }
@@ -197,7 +194,7 @@ export function GenUiWithdrawWidget({
       <div
         role="group"
         aria-label="Withdraw mode"
-        className="inline-grid grid-cols-2 rounded-lg bg-[#eef1f5] p-0.5 text-[11px]"
+        className="inline-grid grid-cols-2 rounded-lg bg-[#f1f4f8] p-0.5 text-[11px]"
       >
         <button
           type="button"
@@ -242,18 +239,17 @@ export function GenUiWithdrawWidget({
   return (
     <div className="tekpay-gen-ui-enter rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
       {headerSlot}
-      <div className="p-2">
-        <InlineBankCashoutCard
-          amountNgn={computedNgn}
-          tokenAmount={computedUsdt}
-          token="tUSDT"
-          ngnPerUsd={ngnPerUsd}
-          initialAccountNumber={initialAccountNumber}
-          initialBankHint={initialBankHint}
-          receipt={receipt}
-          onSettled={onSettled}
-        />
-      </div>
+      <InlineBankCashoutCard
+        amountNgn={computedNgn}
+        tokenAmount={computedUsdt}
+        token="tUSDT"
+        ngnPerUsd={ngnPerUsd}
+        initialAccountNumber={initialAccountNumber}
+        initialBankHint={initialBankHint}
+        receipt={receipt}
+        onSettled={onSettled}
+        embedded
+      />
     </div>
   );
 }
@@ -317,17 +313,17 @@ export function GenUiCapabilitiesWidget({
             key={item.title}
             type="button"
             onClick={() => onTriggerPrompt(item.prompt)}
-            className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#f8f9fb] transition-colors cursor-pointer group"
+            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f8f9fb] transition-colors cursor-pointer group"
           >
             <div className="flex items-center gap-3 min-w-0">
               <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#f3f5f8] text-[#0f172a] group-hover:bg-[#0d1117] group-hover:text-white transition-colors">
                 <Icon className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#0f172a] truncate">
+                <p className="text-[13px] font-semibold text-[#0f172a] truncate">
                   {item.title}
                 </p>
-                <p className="mt-0.5 text-[11.5px] text-[#64748b] truncate">
+                <p className="mt-0.5 text-xs text-[#64748b] truncate">
                   {item.detail}
                 </p>
               </div>
@@ -341,7 +337,7 @@ export function GenUiCapabilitiesWidget({
 }
 
 // ---------------------------------------------------------------------------
-// 4. Generative UI: Interactive Live Switch FX Rate & Mini Converter
+// 4. Generative UI: Interactive Live Switch FX Rate & Balanced Converter
 // ---------------------------------------------------------------------------
 
 export function GenUiLiveRateWidget({
@@ -357,54 +353,51 @@ export function GenUiLiveRateWidget({
   const [usdtInput, setUsdtInput] = useState('10');
   const usdtNum = Math.max(0, Number(usdtInput) || 0);
   const depositNgn = Math.round(usdtNum * depositRate);
-  const withdrawNgn = Math.round(usdtNum * (withdrawRate || depositRate));
   const ngMinNgn = Math.ceil(depositRate);
 
   return (
     <div className="tekpay-gen-ui-enter rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+      {/* Live Buy / Sell Rate Strip */}
       <div className="grid grid-cols-2 divide-x divide-[#f1f3f6] border-b border-[#f1f3f6]">
-        <div className="px-4 py-3.5">
-          <p className="text-[11px] font-medium text-[#64748b]">
-            Live deposit rate
-          </p>
-          <p className="mt-1 text-lg font-bold font-mono text-[#0f172a] tabular-nums">
+        <div className="px-5 py-4">
+          <p className="text-xs font-medium text-[#64748b]">Deposit rate</p>
+          <p className="mt-1 text-[22px] font-bold tracking-[-0.025em] text-[#0f172a] tabular-nums leading-tight">
             {formatNgnRate(depositRate)}
           </p>
-          <p className="mt-0.5 text-[11px] text-[#64748b]">
+          <p className="mt-1 text-[11.5px] text-[#64748b] tabular-nums">
             per 1 USDT · Min $1 (₦{ngMinNgn.toLocaleString('en-US')})
           </p>
         </div>
-        <div className="px-4 py-3.5">
-          <p className="text-[11px] font-medium text-[#64748b]">
-            Live withdraw rate
-          </p>
-          <p className="mt-1 text-lg font-bold font-mono text-[#0f172a] tabular-nums">
+        <div className="px-5 py-4">
+          <p className="text-xs font-medium text-[#64748b]">Withdraw rate</p>
+          <p className="mt-1 text-[22px] font-bold tracking-[-0.025em] text-[#0f172a] tabular-nums leading-tight">
             {withdrawRate ? formatNgnRate(withdrawRate) : '—'}
           </p>
-          <p className="mt-0.5 text-[11px] text-[#64748b]">
+          <p className="mt-1 text-[11.5px] text-[#64748b]">
             per 1 USDT · 300+ NG banks
           </p>
         </div>
       </div>
 
-      <div className="p-4 space-y-3 bg-[#fafbfc]">
+      {/* Balanced 2-Column Converter */}
+      <div className="p-5 space-y-4 bg-[#fafbfc]">
         <div className="flex items-center justify-between gap-3">
           <label
             htmlFor={`rate-calc-${uid}`}
             className="text-xs font-semibold text-[#525d6d]"
           >
-            Quick estimate
+            Quick converter
           </label>
-          <div className="flex items-center gap-1.5">
+          <div className="inline-flex items-center rounded-lg bg-[#eef1f5] p-0.5">
             {[1, 10, 50, 100].map((v) => (
               <button
                 key={v}
                 type="button"
                 onClick={() => setUsdtInput(String(v))}
-                className={`rounded-md px-2 py-0.5 text-[11px] font-mono font-semibold cursor-pointer transition-colors ${
+                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold tabular-nums cursor-pointer transition-colors ${
                   usdtNum === v
-                    ? 'bg-[#0d1117] text-white'
-                    : 'border border-[#e2e8f0] bg-white text-[#525d6d] hover:text-[#0f172a]'
+                    ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                    : 'text-[#525d6d] hover:text-[#0f172a]'
                 }`}
               >
                 ${v}
@@ -413,30 +406,46 @@ export function GenUiLiveRateWidget({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2">
-          <input
-            id={`rate-calc-${uid}`}
-            type="number"
-            min="1"
-            step="1"
-            value={usdtInput}
-            onChange={(e) => setUsdtInput(e.target.value)}
-            className="w-24 bg-transparent text-base font-bold font-mono text-[#0f172a] tabular-nums focus:outline-none"
-          />
-          <span className="rounded-md bg-[#eef1f5] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#334155]">
-            USDT
+        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-2.5">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#dfe5ee] bg-white px-3.5 py-2.5 hover:border-[#c7d1df] focus-within:border-[#0d1117] focus-within:ring-[3px] focus-within:ring-[#0d1117]/[0.06] transition-[border-color,box-shadow] duration-150">
+            <input
+              id={`rate-calc-${uid}`}
+              type="number"
+              inputMode="decimal"
+              min="1"
+              step="1"
+              value={usdtInput}
+              onChange={(e) => setUsdtInput(e.target.value)}
+              className="w-full min-w-0 bg-transparent text-lg font-semibold tracking-[-0.015em] text-[#0f172a] tabular-nums focus:outline-none"
+            />
+            <span className="shrink-0 rounded-md bg-[#f1f4f8] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#475569]">
+              USDT
+            </span>
+          </div>
+
+          <span
+            aria-hidden="true"
+            className="hidden sm:inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#e8ecf2] bg-white text-[#94a3b8]"
+          >
+            <ArrowRight className="h-3.5 w-3.5" />
           </span>
-          <span className="ml-auto text-right font-mono text-sm font-bold text-[#0f172a] tabular-nums">
-            ≈ ₦{depositNgn.toLocaleString('en-US')}
-          </span>
+
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#e8ecf2] bg-white/75 px-3.5 py-2.5">
+            <span className="text-lg font-semibold tracking-[-0.015em] text-[#0f172a] tabular-nums truncate">
+              ₦{depositNgn.toLocaleString('en-US')}
+            </span>
+            <span className="shrink-0 rounded-md bg-[#f1f4f8] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#475569]">
+              NGN
+            </span>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-0.5">
           <button
             type="button"
             disabled={depositNgn < ngMinNgn}
             onClick={() => onTriggerPrompt(`Deposit ₦${depositNgn}`)}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer"
+            className="h-10 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer"
           >
             <span>Deposit ₦{depositNgn.toLocaleString('en-US')}</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -444,12 +453,8 @@ export function GenUiLiveRateWidget({
           <button
             type="button"
             disabled={usdtNum < 1}
-            onClick={() =>
-              onTriggerPrompt(
-                `Withdraw ${usdtNum} USDT (≈ ₦${withdrawNgn.toLocaleString('en-US')}) to bank`
-              )
-            }
-            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] disabled:opacity-45 transition-colors cursor-pointer"
+            onClick={() => onTriggerPrompt(`Withdraw ${usdtNum} USDT to bank`)}
+            className="h-10 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#dfe5ee] bg-white px-4 text-xs font-semibold text-[#0f172a] hover:border-[#c7d1df] hover:bg-[#f8f9fb] disabled:opacity-45 transition-colors cursor-pointer"
           >
             <span>Withdraw {usdtNum} USDT</span>
           </button>
@@ -460,7 +465,7 @@ export function GenUiLiveRateWidget({
 }
 
 // ---------------------------------------------------------------------------
-// 5. Generative UI: Interactive Quick Send Form (when amount or recipient missing)
+// 5. Generative UI: Interactive Quick Send Form
 // ---------------------------------------------------------------------------
 
 export function GenUiQuickSendWidget({
@@ -484,85 +489,94 @@ export function GenUiQuickSendWidget({
   const canSubmit = recipient.trim().length >= 2 && Number(amount) > 0;
 
   return (
-    <div className="tekpay-gen-ui-enter rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4">
-      <div>
-        <label
-          htmlFor={`quick-send-to-${uid}`}
-          className="block text-xs font-semibold text-[#525d6d]"
-        >
-          Recipient (@tag, ME Pass, or 0x wallet)
-        </label>
-        <input
-          id={`quick-send-to-${uid}`}
-          type="text"
-          value={recipient}
-          onChange={(e) => setRecipient(e.target.value)}
-          placeholder="@kola, me1…, or 0x…"
-          className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
-        />
-        {suggestedHandles.length > 0 && (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            {suggestedHandles.slice(0, 5).map((h) => (
-              <button
-                key={h.handle}
-                type="button"
-                onClick={() => setRecipient(`@${h.handle}`)}
-                className="rounded-lg border border-[#e8ecf2] bg-[#f8f9fb] px-2.5 py-1 text-[11px] font-mono font-semibold text-[#334155] hover:border-[#cfd7e3] hover:text-[#0f172a] cursor-pointer"
-              >
-                @{h.handle}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <div className="tekpay-gen-ui-enter rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+      <div className="p-5 space-y-4">
         <div>
           <label
-            htmlFor={`quick-send-amt-${uid}`}
+            htmlFor={`quick-send-to-${uid}`}
             className="block text-xs font-semibold text-[#525d6d]"
           >
-            Amount
+            Recipient
           </label>
           <input
-            id={`quick-send-amt-${uid}`}
-            type="number"
-            min="0.01"
-            step="any"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none"
+            id={`quick-send-to-${uid}`}
+            type="text"
+            value={recipient}
+            onChange={(e) => setRecipient(e.target.value)}
+            placeholder="@tag, me1… address, or 0x… wallet"
+            className="mt-1.5 h-11 w-full rounded-xl border border-[#dfe5ee] bg-white px-3.5 text-sm text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#c7d1df] focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.06] focus:outline-none transition-[border-color,box-shadow] duration-150"
           />
+          {suggestedHandles.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {suggestedHandles.slice(0, 5).map((h) => (
+                <button
+                  key={h.handle}
+                  type="button"
+                  onClick={() => setRecipient(`@${h.handle}`)}
+                  className="rounded-lg border border-[#e8ecf2] bg-[#f8f9fb] px-2.5 py-1 text-[11.5px] font-medium text-[#334155] hover:border-[#c7d1df] hover:bg-white hover:text-[#0f172a] transition-colors cursor-pointer"
+                >
+                  @{h.handle}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        <div>
-          <span className="block text-xs font-semibold text-[#525d6d]">
-            Token
-          </span>
-          <div
-            role="group"
-            aria-label="Send token"
-            className="mt-1.5 grid grid-cols-2 rounded-xl bg-[#f3f5f8] p-1"
-          >
-            {(['tUSDT', 'MEC'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={token === t}
-                onClick={() => setToken(t)}
-                className={`rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                  token === t
-                    ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
-                    : 'text-[#525d6d] hover:text-[#0f172a]'
-                }`}
-              >
-                {t}
-              </button>
-            ))}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label
+              htmlFor={`quick-send-amt-${uid}`}
+              className="block text-xs font-semibold text-[#525d6d]"
+            >
+              Amount
+            </label>
+            <div className="mt-1.5 h-11 flex items-center gap-2 rounded-xl border border-[#dfe5ee] bg-white px-3.5 hover:border-[#c7d1df] focus-within:border-[#0d1117] focus-within:ring-[3px] focus-within:ring-[#0d1117]/[0.06] transition-[border-color,box-shadow] duration-150">
+              <input
+                id={`quick-send-amt-${uid}`}
+                type="number"
+                inputMode="decimal"
+                min="0.01"
+                step="any"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="w-full min-w-0 bg-transparent text-base font-semibold tracking-[-0.015em] text-[#0f172a] tabular-nums focus:outline-none"
+              />
+              <span className="shrink-0 rounded-md bg-[#f1f4f8] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#475569]">
+                {token}
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <span className="block text-xs font-semibold text-[#525d6d]">
+              Token
+            </span>
+            <div
+              role="group"
+              aria-label="Send token"
+              className="mt-1.5 h-11 grid grid-cols-2 items-center rounded-xl bg-[#f1f4f8] p-1"
+            >
+              {(['tUSDT', 'MEC'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={token === t}
+                  onClick={() => setToken(t)}
+                  className={`h-full rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    token === t
+                      ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                      : 'text-[#525d6d] hover:text-[#0f172a]'
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>
 
-      <div className="pt-3 border-t border-[#f1f3f6] flex flex-wrap items-center justify-between gap-3">
+      <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[#64748b]">
           <ShieldCheck className="h-3.5 w-3.5 text-[#0f4c81]" />
           <span>Verified against ME ID before sending</span>
@@ -573,7 +587,7 @@ export function GenUiQuickSendWidget({
           onClick={() =>
             onSubmitSend(`Send ${amount} ${token} to ${recipient.trim()}`)
           }
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer"
+          className="h-10 inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer"
         >
           <span>Review &amp; check ME ID</span>
           <ArrowRight className="h-3.5 w-3.5" />
