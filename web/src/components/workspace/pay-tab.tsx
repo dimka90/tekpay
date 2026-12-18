@@ -1740,15 +1740,25 @@ export function PayTab() {
               ) : null}
             </div>
 
-            {/* Amount, Asset, and Settlement Mode */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
+            {/* Step 2: Unified Amount + Asset Input */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="escrow-amount-input"
-                  className="block text-xs font-semibold text-[#525d6d]"
+                  className="text-xs font-semibold text-[#525d6d]"
                 >
-                  Amount
+                  Amount to send
                 </label>
+                <span className="text-xs text-[#64748b] tabular-nums">
+                  ≈{' '}
+                  {formatFiat(
+                    token === 'MEC' ? numericAmt * fx.mecUsdPrice : numericAmt,
+                    currency,
+                    fx.rates
+                  )}
+                </span>
+              </div>
+              <div className="flex items-center rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] p-1.5 focus-within:bg-white focus-within:border-[#0d1117] focus-within:ring-[3px] focus-within:ring-[#0d1117]/[0.07] transition-[border-color,box-shadow,background-color] duration-150">
                 <input
                   id="escrow-amount-input"
                   type="number"
@@ -1756,18 +1766,13 @@ export function PayTab() {
                   step="any"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+                  placeholder="0.00"
+                  className="flex-1 min-w-0 border-0 bg-transparent px-2.5 py-1.5 text-base font-mono font-bold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums focus:outline-none"
                 />
-              </div>
-
-              <div>
-                <span className="block text-xs font-semibold text-[#525d6d]">
-                  Asset
-                </span>
                 <div
                   role="group"
                   aria-label="Payment asset"
-                  className="mt-1.5 grid grid-cols-2 rounded-xl bg-[#f3f5f8] p-1"
+                  className="inline-grid grid-cols-2 rounded-lg bg-[#e9edf3] p-0.5 shrink-0"
                 >
                   {(['tUSDT', 'MEC'] as const).map((t) => (
                     <button
@@ -1775,9 +1780,9 @@ export function PayTab() {
                       type="button"
                       aria-pressed={token === t}
                       onClick={() => setToken(t)}
-                      className={`rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                         token === t
-                          ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                          ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
                           : 'text-[#525d6d] hover:text-[#0f172a]'
                       }`}
                     >
@@ -1786,41 +1791,67 @@ export function PayTab() {
                   ))}
                 </div>
               </div>
+            </div>
 
-              <div>
-                <span className="block text-xs font-semibold text-[#525d6d]">
-                  Delivery mode
-                </span>
-                <div
-                  role="group"
-                  aria-label="Transfer delivery mode"
-                  className="mt-1.5 grid grid-cols-2 rounded-xl bg-[#f3f5f8] p-1"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={sendMode === 'direct'}
-                    onClick={() => setSendMode('direct')}
-                    className={`rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                      sendMode === 'direct'
-                        ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
-                        : 'text-[#525d6d] hover:text-[#0f172a]'
-                    }`}
-                  >
-                    Instant
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={sendMode === 'escrow'}
-                    onClick={() => setSendMode('escrow')}
-                    className={`rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                      sendMode === 'escrow'
-                        ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
-                        : 'text-[#525d6d] hover:text-[#0f172a]'
-                    }`}
-                  >
-                    Escrow
-                  </button>
-                </div>
+            {/* Step 3: Delivery Mode (clear plain-English choices) */}
+            <div className="space-y-1.5">
+              <span className="block text-xs font-semibold text-[#525d6d]">
+                How should this arrive?
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="Transfer delivery mode"
+                className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+              >
+                {[
+                  {
+                    id: 'direct' as const,
+                    title: 'Instant send',
+                    desc: 'Arrives straight in their wallet in seconds.',
+                  },
+                  {
+                    id: 'escrow' as const,
+                    title: 'Escrow protection',
+                    desc: 'Held safely until confirmed (60-min auto-refund).',
+                  },
+                ].map((opt) => {
+                  const selected = sendMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setSendMode(opt.id)}
+                      className={`rounded-xl border px-4 py-3 text-left transition-colors cursor-pointer flex items-start justify-between gap-3 ${
+                        selected
+                          ? 'border-[#0d1117] bg-white ring-1 ring-[#0d1117]'
+                          : 'border-[#e5e9f0] bg-[#fafbfc] hover:bg-white hover:border-[#cfd7e3]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#0f172a]">
+                          {opt.title}
+                        </p>
+                        <p className="mt-0.5 text-[11.5px] text-[#64748b] leading-snug">
+                          {opt.desc}
+                        </p>
+                      </div>
+                      <span
+                        aria-hidden="true"
+                        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                          selected
+                            ? 'border-[#0d1117] bg-[#0d1117]'
+                            : 'border-[#cbd5e1] bg-white'
+                        }`}
+                      >
+                        {selected && (
+                          <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
