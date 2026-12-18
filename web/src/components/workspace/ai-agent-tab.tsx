@@ -21,7 +21,6 @@ import {
 } from 'lucide-react';
 import { createPublicClient, formatUnits, http, parseUnits } from 'viem';
 import { useTekPayWallet } from '@/components/wallet-provider';
-import { TekPayMark } from '@/components/tekpay-logo';
 import {
   fetchBanksCached,
   InlineBankCashoutCard,
@@ -1146,12 +1145,8 @@ export function AiAgentTab({
               }
 
               return (
-                <div key={msg.id} className="flex items-start gap-3">
-                  <div className="mt-0.5 shrink-0">
-                    <TekPayMark className="h-6 w-6" />
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-3">
-                    <FormattedChatText text={msg.text} />
+                <div key={msg.id} className="space-y-3">
+                  <FormattedChatText text={msg.text} />
 
                     {msg.card?.type === 'capabilities' && (
                       <GenUiCapabilitiesWidget
@@ -1577,18 +1572,16 @@ export function AiAgentTab({
                         </div>
                       );
                     })()}
-                  </div>
                 </div>
               );
             })}
 
             {busy && (
               <div
-                className="flex items-center gap-3"
+                className="flex items-center"
                 role="status"
                 aria-label="TekPay is thinking"
               >
-                <TekPayMark className="h-6 w-6 shrink-0" />
                 <div className="inline-flex items-center gap-1.5 rounded-2xl rounded-bl-sm border border-[#e8ecf2] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                   <span
                     aria-hidden="true"
