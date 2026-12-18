@@ -403,17 +403,33 @@ async function fetchBridgePoolTelemetryFresh(): Promise<BridgePoolTelemetry> {
 
   const hasHub = Boolean(bscTokens?.bridge_tokens?.length || hubEventNonce !== null);
   const hasRpc = rpcUsdt !== null || rpcUsdc !== null || rpcEventNonce !== null;
-  const activeRelayers = bscRelayers?.relayer_set?.members?.length || 0;
-  const tronActiveRelayers = tronRelayers?.relayer_set?.members?.length || 0;
+  const prev = cachedPool?.data;
+
+  const bscRelayersKnown = Boolean(
+    bscRelayers?.relayer_set && Array.isArray(bscRelayers.relayer_set.members)
+  );
+  const tronRelayersKnown = Boolean(
+    tronRelayers?.relayer_set && Array.isArray(tronRelayers.relayer_set.members)
+  );
+
+  const activeRelayers = bscRelayersKnown
+    ? bscRelayers!.relayer_set!.members!.length
+    : (prev?.activeRelayers ?? 0);
+  const tronActiveRelayers = tronRelayersKnown
+    ? tronRelayers!.relayer_set!.members!.length
+    : (prev?.tronActiveRelayers ?? 0);
 
   const nonceLag =
     rpcEventNonce !== null && hubEventNonce !== null
       ? Math.max(0, rpcEventNonce - hubEventNonce)
       : null;
 
+  // Only flag unhealthy when relayers genuinely report 0 members or lag > 10 events —
+  // never trigger a false-positive warning on a transient hub-api timeout.
   const relayerHealthy =
-    (hasHub ? activeRelayers > 0 : hasRpc) && (nonceLag === null || nonceLag <= 5);
-  const tronRelayerHealthy = tronActiveRelayers > 0 || tronHubNonce !== null;
+    (!bscRelayersKnown || activeRelayers > 0) &&
+    (nonceLag === null || nonceLag <= 10);
+  const tronRelayerHealthy = !tronRelayersKnown || tronActiveRelayers > 0;
 
   const source: BridgePoolTelemetry['source'] =
     hasHub && hasRpc
