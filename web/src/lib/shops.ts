@@ -105,16 +105,42 @@ export function getShopBySlug(slug: string): MerchantShop | null {
   return ensureLoaded().get(norm) || null;
 }
 
-export function getShopByOwner(ownerWallet: string): MerchantShop | null {
+export function listShopsByOwner(ownerWallet: string): MerchantShop[] {
   const lower = ownerWallet.trim().toLowerCase();
-  if (!lower) return null;
+  if (!lower) return [];
+  const results: MerchantShop[] = [];
   for (const shop of ensureLoaded().values()) {
-    if (shop.ownerWallet.toLowerCase() === lower) return shop;
+    if (shop.ownerWallet.toLowerCase() === lower) {
+      results.push(shop);
+    }
   }
-  return null;
+  return results.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export function getShopByOwner(ownerWallet: string): MerchantShop | null {
+  return listShopsByOwner(ownerWallet)[0] || null;
+}
+
+export function deleteMerchantShop(
+  ownerWallet: string,
+  slugRaw: string
+): { ok: true } | { ok: false; error: string; status: number } {
+  const slug = normalizeSlug(slugRaw);
+  const map = ensureLoaded();
+  const existing = map.get(slug);
+  if (!existing) {
+    return { ok: false, error: 'Shop not found.', status: 404 };
+  }
+  if (existing.ownerWallet.toLowerCase() !== ownerWallet.trim().toLowerCase()) {
+    return { ok: false, error: 'You do not own this shop.', status: 403 };
+  }
+  map.delete(slug);
+  persist(map);
+  return { ok: true };
 }
 
 export function upsertMerchantShop(input: {
+  shopId?: string;
   slug: string;
   name: string;
   tagline?: string;
@@ -214,15 +240,42 @@ export function upsertMerchantShop(input: {
     });
   }
 
-  // If this merchant previously used a different slug, migrate cleanly so they own 1 active storefront
-  const previousOwn = getShopByOwner(input.ownerWallet);
-  if (previousOwn && previousOwn.slug !== slug) {
-    map.delete(previousOwn.slug);
+  const ownShops = listShopsByOwner(input.ownerWallet);
+  const matchedById = input.shopId
+    ? ownShops.find((s) => s.id === input.shopId) || null
+    : null;
+  const matchedBySlug =
+    existing &&
+    existing.ownerWallet.toLowerCase() === input.ownerWallet.toLowerCase()
+      ? existing
+      : null;
+
+  // Prevent colliding with a different shop owned by the same user when renaming
+  if (matchedById && matchedBySlug && matchedBySlug.id !== matchedById.id) {
+    return {
+      ok: false,
+      error: `You already have another shop using "/shop/${slug}". Choose a different URL.`,
+      status: 409,
+    };
+  }
+
+  const targetExisting = matchedById || matchedBySlug;
+  if (!targetExisting && ownShops.length >= 5) {
+    return {
+      ok: false,
+      error: 'You can create up to 5 active shops per wallet.',
+      status: 400,
+    };
+  }
+
+  // If renaming an existing shop's slug, migrate its key cleanly without deleting other shops
+  if (targetExisting && targetExisting.slug !== slug) {
+    map.delete(targetExisting.slug);
   }
 
   const now = new Date().toISOString();
   const shop: MerchantShop = {
-    id: existing?.id || previousOwn?.id || `shop_${crypto.randomUUID().slice(0, 8)}`,
+    id: targetExisting?.id || `shop_${crypto.randomUUID().slice(0, 8)}`,
     slug,
     name,
     tagline:
@@ -230,10 +283,10 @@ export function upsertMerchantShop(input: {
       'Verified ME Network storefront powered by TekPay.',
     category: (input.category || 'Commerce').trim().slice(0, 32) || 'Commerce',
     ownerWallet: input.ownerWallet,
-    ownerHandle: input.ownerHandle || existing?.ownerHandle || null,
+    ownerHandle: input.ownerHandle || targetExisting?.ownerHandle || null,
     defaultToken: input.defaultToken === 'MEC' ? 'MEC' : 'tUSDT',
     products: cleanProducts,
-    createdAt: existing?.createdAt || previousOwn?.createdAt || now,
+    createdAt: targetExisting?.createdAt || now,
     updatedAt: now,
   };
 

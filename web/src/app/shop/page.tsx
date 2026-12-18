@@ -67,7 +67,9 @@ export default function MyShopPage() {
   } = useTekPayWallet();
 
   const [loading, setLoading] = useState(true);
+  const [myShops, setMyShops] = useState<MerchantShop[]>([]);
   const [savedShop, setSavedShop] = useState<MerchantShop | null>(null);
+  const [creatingNew, setCreatingNew] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
@@ -104,10 +106,51 @@ export default function MyShopPage() {
     return () => clearTimeout(t);
   }, [saveNotice]);
 
-  // Load merchant's existing shop if signed in
+  function selectShop(s: MerchantShop) {
+    setSavedShop(s);
+    setCreatingNew(false);
+    setName(s.name);
+    setSlug(s.slug);
+    setSlugTouched(true);
+    setEditingSlug(false);
+    setTagline(s.tagline);
+    setCategory(s.category);
+    setDefaultToken(s.defaultToken);
+    setProducts(
+      s.products.map((p: ShopProductItem) => ({
+        id: p.id,
+        name: p.name,
+        description: p.description || '',
+        usdPrice: String(p.usdPrice),
+        category: p.category || 'General',
+        imageUrl: p.imageUrl || '',
+      }))
+    );
+    setEditorOpen(false);
+    setSaveError(null);
+  }
+
+  function startNewShopWizard() {
+    setCreatingNew(true);
+    setSavedShop(null);
+    setStep(1);
+    setName('');
+    setSlug('');
+    setSlugTouched(false);
+    setEditingSlug(false);
+    setTagline('');
+    setCategory('Retail & Goods');
+    setDefaultToken('tUSDT');
+    setProducts([]);
+    setEditorOpen(false);
+    setSaveError(null);
+  }
+
+  // Load merchant's existing shops if signed in
   useEffect(() => {
     if (!address || authMode === 'guest') {
       setLoading(false);
+      setMyShops([]);
       setSavedShop(null);
       return;
     }
@@ -117,27 +160,16 @@ export default function MyShopPage() {
       .then((r) => r.json())
       .then((data) => {
         if (!alive) return;
-        if (data?.ok && data.shop) {
-          const s = data.shop as MerchantShop;
-          setSavedShop(s);
-          setName(s.name);
-          setSlug(s.slug);
-          setSlugTouched(true);
-          setTagline(s.tagline);
-          setCategory(s.category);
-          setDefaultToken(s.defaultToken);
-          setProducts(
-            s.products.map((p: ShopProductItem) => ({
-              id: p.id,
-              name: p.name,
-              description: p.description || '',
-              usdPrice: String(p.usdPrice),
-              category: p.category || 'General',
-              imageUrl: p.imageUrl || '',
-            }))
-          );
-          setEditorOpen(false);
+        const list: MerchantShop[] = Array.isArray(data?.shops)
+          ? data.shops
+          : data?.shop
+            ? [data.shop]
+            : [];
+        setMyShops(list);
+        if (list.length > 0) {
+          selectShop(list[0]);
         } else {
+          setSavedShop(null);
           const base = email ? `${email.split('@')[0]}'s Shop` : '';
           if (base) {
             setName((prev) => prev || base);
@@ -196,6 +228,7 @@ export default function MyShopPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          shopId: savedShop?.id,
           name: cleanName,
           slug: cleanSlug,
           tagline: tagline.trim() || 'Pay with ME Network — instant on-chain receipts.',
@@ -210,19 +243,11 @@ export default function MyShopPage() {
         return false;
       }
       const published = data.shop as MerchantShop;
-      setSavedShop(published);
-      setSlug(published.slug);
-      setSlugTouched(true);
-      setProducts(
-        published.products.map((p) => ({
-          id: p.id,
-          name: p.name,
-          description: p.description || '',
-          usdPrice: String(p.usdPrice),
-          category: p.category || 'Featured',
-          imageUrl: p.imageUrl || '',
-        }))
-      );
+      const updatedList: MerchantShop[] = Array.isArray(data.shops)
+        ? data.shops
+        : [published];
+      setMyShops(updatedList);
+      selectShop(published);
       setSaveNotice(successMsg);
       return true;
     } catch {
@@ -673,11 +698,21 @@ export default function MyShopPage() {
             <Loader2 className="h-4 w-4 animate-spin" />
             <span>Loading your storefront…</span>
           </div>
-        ) : !savedShop ? (
+        ) : !savedShop || creatingNew ? (
           /* =============================================================
-             FIRST-TIME SETUP: 3 CALM STEPS (ONE TASK AT A TIME)
+             FIRST-TIME OR NEW SHOP SETUP: 3 CALM STEPS (ONE TASK AT A TIME)
              ============================================================= */
           <div className="max-w-[580px] mx-auto space-y-5">
+            {myShops.length > 0 && (
+              <button
+                type="button"
+                onClick={() => selectShop(myShops[0])}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#525d6d] hover:text-[#0f172a] transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Back to my shops ({myShops.length})</span>
+              </button>
+            )}
             {/* Step Progress Bar */}
             <nav aria-label="Shop setup steps" className="grid grid-cols-3 gap-2">
               {[
@@ -1036,9 +1071,42 @@ export default function MyShopPage() {
           </div>
         ) : (
           /* =============================================================
-             PUBLISHED MERCHANT DASHBOARD (FOCUSED ONE-TAB-AT-A-TIME)
+             PUBLISHED MERCHANT DASHBOARD (MULTI-SHOP + ONE-TAB-AT-A-TIME)
              ============================================================= */
           <div className="space-y-5">
+            {/* Multi-Shop Switcher + New Shop Trigger */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {myShops.map((s) => {
+                  const active = s.id === savedShop.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => selectShop(s)}
+                      className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#0d1117] text-white'
+                          : 'border border-[#e2e8f0] bg-white text-[#525d6d] hover:text-[#0f172a] hover:bg-[#f8f9fb]'
+                      }`}
+                    >
+                      {s.name}
+                    </button>
+                  );
+                })}
+              </div>
+              {myShops.length < 5 && (
+                <button
+                  type="button"
+                  onClick={startNewShopWizard}
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0f4c81] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>New shop</span>
+                </button>
+              )}
+            </div>
+
             {/* Live Storefront Share Strip */}
             <section className="rounded-2xl border border-[#e8ecf2] bg-white px-5 py-4 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
