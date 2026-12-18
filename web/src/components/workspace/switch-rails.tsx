@@ -37,7 +37,7 @@ import { formatWalletError } from '@/lib/wallet-errors';
 import { SwitchCountryPicker } from './switch-country-picker';
 
 const COUNTRY_QUICK_AMOUNTS: Record<SwitchCountryCode, readonly number[]> = {
-  NG: [5000, 15000, 50000, 100000],
+  NG: [2000, 5000, 15000, 50000],
   KE: [2000, 5000, 10000, 25000],
   GH: [200, 500, 1000, 2500],
   UG: [50000, 100000, 250000, 500000],
@@ -155,12 +155,23 @@ export function SwitchLiveOnrampCard({
   onOpenBscDeposit: () => void;
   headerSlot?: ReactNode;
 }) {
-  const { address, authMode, connectWithPrivy, addActivity } =
+  const { address, authMode, fx, connectWithPrivy, addActivity } =
     useTekPayWallet();
   const hasRealWallet = Boolean(address && authMode !== 'guest');
 
   const [countryCode, setCountryCode] = useState<SwitchCountryCode>('NG');
   const countryCfg = useMemo(() => getSwitchCountry(countryCode), [countryCode]);
+  const liveNgRate = fx.switchOnrampRate || fx.rates.NGN || 1515;
+  const effectiveMinAmount = useMemo(() => {
+    if (countryCfg.code === 'NG') {
+      return Math.max(countryCfg.minAmount, Math.ceil(liveNgRate));
+    }
+    return countryCfg.minAmount;
+  }, [countryCfg, liveNgRate]);
+  const minAmountLabel =
+    countryCfg.minUsdExact === 1
+      ? `$1 (≈ ${formatSwitchCurrency(effectiveMinAmount, countryCfg)})`
+      : formatSwitchCurrency(effectiveMinAmount, countryCfg);
   const [amountFiat, setAmountFiat] = useState('5000');
   const [destinationInput, setDestinationInput] = useState('');
   const [holderName, setHolderName] = useState('');
@@ -197,11 +208,11 @@ export function SwitchLiveOnrampCard({
   useEffect(() => {
     if (session) return;
     const num = Number(amountFiat) || 0;
-    if (num < countryCfg.minAmount) {
+    if (num < effectiveMinAmount) {
       setQuote(null);
       setQuoteError(
         num > 0
-          ? `Minimum live deposit for ${countryCfg.name} is ${formatSwitchCurrency(countryCfg.minAmount, countryCfg)}.`
+          ? `Minimum live deposit for ${countryCfg.name} is ${minAmountLabel}.`
           : null
       );
       return;
@@ -246,7 +257,7 @@ export function SwitchLiveOnrampCard({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [amountFiat, countryCfg, session]);
+  }, [amountFiat, countryCfg, effectiveMinAmount, minAmountLabel, session]);
 
   const pollSessionStatus = useCallback(
     async (refToPoll: string) => {
@@ -378,9 +389,9 @@ export function SwitchLiveOnrampCard({
   async function startLiveDeposit() {
     setError(null);
     const num = Number(amountFiat) || 0;
-    if (num < countryCfg.minAmount) {
+    if (num < effectiveMinAmount) {
       setError(
-        `Minimum live deposit for ${countryCfg.name} is ${formatSwitchCurrency(countryCfg.minAmount, countryCfg)}.`
+        `Minimum live deposit for ${countryCfg.name} is ${minAmountLabel}.`
       );
       return;
     }
@@ -428,7 +439,7 @@ export function SwitchLiveOnrampCard({
   }
 
   const fiatNum = Number(amountFiat) || 0;
-  const belowMin = fiatNum > 0 && fiatNum < countryCfg.minAmount;
+  const belowMin = fiatNum > 0 && fiatNum < effectiveMinAmount;
   const quickAmounts = COUNTRY_QUICK_AMOUNTS[countryCfg.code];
   const needsDestinationInput = showDetails || !destValidation?.ok;
   const sessionCountry = getSwitchCountry(session?.country || 'NG');
@@ -752,7 +763,7 @@ export function SwitchLiveOnrampCard({
                     belowMin ? 'text-[#991b1b]' : 'text-[#64748b]'
                   }`}
                 >
-                  Min {formatSwitchCurrency(countryCfg.minAmount, countryCfg)}
+                  Min {minAmountLabel}
                 </span>
               </div>
 
@@ -770,7 +781,7 @@ export function SwitchLiveOnrampCard({
                   id="switch-onramp-amount"
                   type="number"
                   inputMode="decimal"
-                  min={countryCfg.minAmount}
+                  min={effectiveMinAmount}
                   step={countryCfg.step}
                   value={amountFiat}
                   onChange={(e) => {
@@ -985,7 +996,7 @@ export function SwitchLiveOnrampCard({
                 disabled={
                   busy ||
                   quoteLoading ||
-                  fiatNum < countryCfg.minAmount ||
+                  fiatNum < effectiveMinAmount ||
                   !destValidation?.ok
                 }
                 onClick={() => void startLiveDeposit()}
