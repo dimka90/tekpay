@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
-  Building2,
+  ArrowDownLeft,
   ChevronRight,
   CreditCard,
   Eye,
@@ -26,28 +26,40 @@ import { AiAgentTab } from '@/components/workspace/ai-agent-tab';
 import { formatFiat, formatNgnRate, type DisplayCurrency } from '@/lib/fx';
 
 const CURRENCIES: DisplayCurrency[] = ['USD', 'EUR', 'NGN'];
-const VALID_TABS: WorkspaceTabId[] = ['home', 'pay', 'bank', 'ai'];
+const VALID_TABS: WorkspaceTabId[] = ['home', 'ai', 'deposit', 'pay', 'bank'];
+
+function resolveInitialTab(search: URLSearchParams): WorkspaceTabId {
+  const raw = search.get('tab');
+  const wantsDeposit =
+    raw === 'deposit' ||
+    search.get('rail') === 'bridge' ||
+    search.get('rail') === 'crypto' ||
+    search.get('direction') === 'deposit' ||
+    Boolean(search.get('reference') || search.get('trxref'));
+  if (wantsDeposit) return 'deposit';
+  if (raw === 'withdraw') return 'bank';
+  if (raw && VALID_TABS.includes(raw as WorkspaceTabId)) {
+    return raw as WorkspaceTabId;
+  }
+  return 'home';
+}
 
 function WorkspaceInner() {
   const router = useRouter();
   const search = useSearchParams();
   const rawTabParam = search.get('tab');
-  const initialTabParam = rawTabParam as WorkspaceTabId | null;
-  const [tab, setTab] = useState<WorkspaceTabId>(
-    initialTabParam && VALID_TABS.includes(initialTabParam)
-      ? initialTabParam
-      : 'home'
-  );
+  const [tab, setTab] = useState<WorkspaceTabId>(() => resolveInitialTab(search));
 
   useEffect(() => {
     if (rawTabParam === 'proof') {
       router.replace('/proof');
       return;
     }
-    if (initialTabParam && VALID_TABS.includes(initialTabParam)) {
-      setTab(initialTabParam);
+    const next = resolveInitialTab(search);
+    if (rawTabParam || next === 'deposit') {
+      setTab(next);
     }
-  }, [rawTabParam, initialTabParam, router]);
+  }, [rawTabParam, search, router]);
 
   const {
     address,
@@ -76,7 +88,7 @@ function WorkspaceInner() {
 
   function openBankWith(prefill: BankTabPrefill) {
     setBankPrefill(prefill);
-    setTab('bank');
+    setTab(prefill.direction === 'deposit' ? 'deposit' : 'bank');
   }
 
   return (
@@ -251,10 +263,10 @@ function WorkspaceInner() {
                 onClick: () => setTab('pay'),
               },
               {
-                title: 'Bank Bridge',
-                sub: '300+ Nigerian banks',
-                icon: Building2,
-                onClick: () => setTab('bank'),
+                title: 'Deposit',
+                sub: 'Naira, BNB & TRON',
+                icon: ArrowDownLeft,
+                onClick: () => setTab('deposit'),
               },
             ].map((card) => {
               const Icon = card.icon;
@@ -369,7 +381,8 @@ function WorkspaceInner() {
       )}
 
       {tab === 'pay' && <PayTab />}
-      {tab === 'bank' && <BankTab prefill={bankPrefill} />}
+      {tab === 'deposit' && <BankTab key="deposit" mode="deposit" prefill={bankPrefill} />}
+      {tab === 'bank' && <BankTab key="withdraw" mode="withdraw" prefill={bankPrefill} />}
       {tab === 'ai' && (
         <AiAgentTab
           activeThreadId={activeChatId}

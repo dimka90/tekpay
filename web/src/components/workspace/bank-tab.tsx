@@ -65,7 +65,13 @@ export interface BankTabPrefill {
   accountNumber?: string;
 }
 
-export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
+export function BankTab({
+  mode,
+  prefill,
+}: {
+  mode?: 'withdraw' | 'deposit';
+  prefill?: BankTabPrefill | null;
+} = {}) {
   const {
     address,
     email,
@@ -78,8 +84,9 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
     refreshBalances,
   } = useTekPayWallet();
   const [direction, setDirection] = useState<'withdraw' | 'deposit'>(
-    prefill?.direction ?? 'withdraw'
+    mode ?? prefill?.direction ?? 'withdraw'
   );
+  const activeDirection: 'withdraw' | 'deposit' = mode ?? direction;
   const hasRealWallet = Boolean(address && authMode !== 'guest');
 
   // Banks directory
@@ -442,7 +449,7 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
           token: depositToken,
           walletAddress: address,
           email: email || undefined,
-          returnPath: '/app?tab=bank',
+          returnPath: '/app?tab=deposit',
         }),
       });
       const data = await res.json();
@@ -485,55 +492,59 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
 
   return (
     <div className="space-y-5">
-      {/* Clean Single-Row Header + Inline Direction Switcher */}
+      {/* Clean Single-Purpose Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#0f172a]">
-            Bank Bridge
+            {activeDirection === 'deposit' ? 'Deposit' : 'Withdraw to Bank'}
           </h1>
           <p className="mt-0.5 text-xs text-[#525d6d] tabular-nums">
-            {bankTotal} Nigerian banks · {formatNgnRate(fx.rates.NGN)} / USD
+            {activeDirection === 'deposit'
+              ? `Naira, BNB Chain, TRON, or Testnet · ${formatNgnRate(fx.rates.NGN)} / USD`
+              : `${bankTotal} Nigerian banks · ${formatNgnRate(fx.rates.NGN)} / USD`}
           </p>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Bank bridge direction"
-          className="inline-grid grid-cols-2 w-full sm:w-auto rounded-xl bg-[#f3f5f8] p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={direction === 'withdraw'}
-            onClick={() => setDirection('withdraw')}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              direction === 'withdraw'
-                ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
-                : 'text-[#525d6d] hover:text-[#0f172a]'
-            }`}
+        {!mode && (
+          <div
+            role="tablist"
+            aria-label="Bank bridge direction"
+            className="inline-grid grid-cols-2 w-full sm:w-auto rounded-xl bg-[#f3f5f8] p-1"
           >
-            <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-            <span className="whitespace-nowrap">Withdraw to Bank</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={direction === 'deposit'}
-            onClick={() => setDirection('deposit')}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              direction === 'deposit'
-                ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
-                : 'text-[#525d6d] hover:text-[#0f172a]'
-            }`}
-          >
-            <ArrowDownLeft className="h-3.5 w-3.5 shrink-0" />
-            <span className="whitespace-nowrap">Deposit</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeDirection === 'withdraw'}
+              onClick={() => setDirection('withdraw')}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                activeDirection === 'withdraw'
+                  ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                  : 'text-[#525d6d] hover:text-[#0f172a]'
+              }`}
+            >
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+              <span className="whitespace-nowrap">Withdraw to Bank</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeDirection === 'deposit'}
+              onClick={() => setDirection('deposit')}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                activeDirection === 'deposit'
+                  ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                  : 'text-[#525d6d] hover:text-[#0f172a]'
+              }`}
+            >
+              <ArrowDownLeft className="h-3.5 w-3.5 shrink-0" />
+              <span className="whitespace-nowrap">Deposit</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* WITHDRAW FLOW */}
-      {direction === 'withdraw' ? (
+      {activeDirection === 'withdraw' ? (
         <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
           <div className="p-5 sm:p-6 space-y-5">
             {/* Searchable Bank Combobox */}

@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
+  ArrowDownLeft,
   Building2,
   Check,
   Copy,
@@ -18,7 +19,7 @@ import { useTekPayWallet } from '@/components/wallet-provider';
 import { TekPayLogo } from '@/components/tekpay-logo';
 import type { DisplayCurrency } from '@/lib/fx';
 
-export type WorkspaceTabId = 'home' | 'pay' | 'bank' | 'ai';
+export type WorkspaceTabId = 'home' | 'ai' | 'deposit' | 'pay' | 'bank';
 export type WorkspaceNavId = WorkspaceTabId | 'shop' | 'demo-shop' | 'till' | 'claim';
 
 const CURRENCIES: DisplayCurrency[] = ['USD', 'EUR', 'NGN'];
@@ -32,8 +33,9 @@ const PRIMARY_TABS: Array<{
 }> = [
   { id: 'home', href: '/app', label: 'Overview', shortLabel: 'Home', icon: Home },
   { id: 'ai', href: '/app?tab=ai', label: 'Ask TekPay', shortLabel: 'Ask', icon: MessageCircle },
+  { id: 'deposit', href: '/app?tab=deposit', label: 'Deposit', shortLabel: 'Deposit', icon: ArrowDownLeft },
   { id: 'pay', href: '/app?tab=pay', label: 'Pay & Shop', shortLabel: 'Pay', icon: CreditCard },
-  { id: 'bank', href: '/app?tab=bank', label: 'Bank Bridge', shortLabel: 'Bank', icon: Building2 },
+  { id: 'bank', href: '/app?tab=bank', label: 'Withdraw', shortLabel: 'Withdraw', icon: Building2 },
 ];
 
 const MERCHANT_LINKS: Array<{
@@ -258,6 +260,18 @@ export function WorkspaceShell({
 
         <div className="flex items-center gap-2">
           <Link
+            href="/shop"
+            title="My Shop"
+            aria-label="Open My Shop"
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
+              activeNav === 'shop'
+                ? 'border-[#0d1117] bg-[#0d1117] text-white'
+                : 'border-[#e5e9f0] bg-white text-[#525d6d] hover:text-[#0f172a]'
+            }`}
+          >
+            <Store className="h-3.5 w-3.5" />
+          </Link>
+          <Link
             href="/till"
             title="QR Till"
             aria-label="Open QR Till"
@@ -333,7 +347,7 @@ export function WorkspaceShell({
         </div>
       </main>
 
-      {/* Mobile Fixed Bottom Navigation Bar (5 thumb-friendly tabs matching ME Pass mobile ergonomics) */}
+      {/* Mobile Fixed Bottom Navigation Bar (5 thumb-friendly primary workspace tabs) */}
       <nav
         aria-label="Mobile workspace navigation"
         className="no-print lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[#eceef2] bg-white/95 backdrop-blur-md px-2 py-2"
@@ -365,15 +379,6 @@ export function WorkspaceShell({
               </Link>
             );
           })}
-          <Link
-            href="/shop"
-            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium ${
-              activeNav === 'shop' ? 'text-[#0f172a] font-semibold' : 'text-[#64748b]'
-            }`}
-          >
-            <Store className="h-4 w-4" />
-            <span>Shop</span>
-          </Link>
         </div>
       </nav>
     </div>
