@@ -10,12 +10,15 @@ import {
   ExternalLink,
   QrCode,
   RefreshCw,
+  Store,
+  Wallet,
 } from 'lucide-react';
 import { SiteNav } from '@/components/site-nav';
 import { WorkspaceShell } from '@/components/workspace-shell';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import { formatFiat, type DisplayCurrency } from '@/lib/fx';
 import { VERIFIED_MERCHANTS } from '@/lib/me-network';
+import type { MerchantShop } from '@/lib/shops';
 
 const CURRENCIES: DisplayCurrency[] = ['USD', 'EUR', 'NGN'];
 
@@ -70,8 +73,24 @@ function ScannableQrCode({ value }: { value: string }) {
 }
 
 export default function MerchantTillPage() {
-  const { address, currency, setCurrency, fx } = useTekPayWallet();
-  const merchant = VERIFIED_MERCHANTS[0];
+  const {
+    address,
+    email,
+    authMode,
+    currency,
+    setCurrency,
+    fx,
+    connectWithPrivy,
+  } = useTekPayWallet();
+
+  const demoMerchant = VERIFIED_MERCHANTS[0];
+  const isSignedInUser = Boolean(address && authMode !== 'guest');
+
+  // Signed-in user's shop, @tag, and live ME ID verification
+  const [myShop, setMyShop] = useState<MerchantShop | null>(null);
+  const [myHandle, setMyHandle] = useState<string | null>(null);
+  const [myMeId, setMyMeId] = useState<string | null>(null);
+  const [myVerified, setMyVerified] = useState(false);
 
   const [origin, setOrigin] = useState(CANONICAL_ORIGIN);
   const [item, setItem] = useState('In-Store Counter Purchase');
@@ -87,17 +106,88 @@ export default function MerchantTillPage() {
     }
   }, []);
 
+  useEffect(() => {
+    if (!isSignedInUser || !address) {
+      setMyShop(null);
+      setMyHandle(null);
+      setMyMeId(null);
+      setMyVerified(false);
+      return;
+    }
+
+    let alive = true;
+
+    Promise.all([
+      fetch('/api/shops?mine=1', { cache: 'no-store' })
+        .then((r) => r.json())
+        .catch(() => null),
+      fetch(`/api/handles?wallet=${encodeURIComponent(address)}`, {
+        cache: 'no-store',
+      })
+        .then((r) => r.json())
+        .catch(() => null),
+      fetch(`/api/me/did?query=${encodeURIComponent(address)}`, {
+        cache: 'no-store',
+      })
+        .then((r) => r.json())
+        .catch(() => null),
+    ]).then(([shopData, handleData, didData]) => {
+      if (!alive) return;
+      if (shopData?.ok && shopData.shop) {
+        const s = shopData.shop as MerchantShop;
+        setMyShop(s);
+        setToken(s.defaultToken);
+      } else {
+        setMyShop(null);
+      }
+      if (handleData?.found && handleData.record?.handle) {
+        setMyHandle(handleData.record.handle);
+      } else {
+        setMyHandle(null);
+      }
+      if (didData?.verified && didData.profile?.meId) {
+        setMyVerified(true);
+        setMyMeId(String(didData.profile.meId));
+      } else {
+        setMyVerified(false);
+        setMyMeId(null);
+      }
+    });
+
+    return () => {
+      alive = false;
+    };
+  }, [isSignedInUser, address]);
+
+  // Active receiving profile: signed-in user's own shop/wallet, or Kola demo for signed-out visitors
+  const receiverWallet = isSignedInUser && address ? address : demoMerchant.wallet;
+  const isKolaWallet =
+    receiverWallet.toLowerCase() === demoMerchant.wallet.toLowerCase();
+
+  const receiverName = isSignedInUser
+    ? myShop?.name ||
+      (myHandle ? `@${myHandle}` : email ? email.split('@')[0] : 'Your TekPay Wallet')
+    : demoMerchant.name;
+
+  const receiverMeId = isSignedInUser ? myMeId : demoMerchant.meId;
+  const receiverVerified = isSignedInUser ? myVerified : true;
+
   const numericAmount = Math.max(0.5, Number(amountInput) || 0);
   const orderId = `TILL-${orderSeq}`;
 
-  const payPath = `/pay/${orderId}?merchant=${encodeURIComponent(
-    merchant.wallet
-  )}&meid=${encodeURIComponent(merchant.meId)}&amount=${encodeURIComponent(
-    numericAmount.toFixed(2)
-  )}&token=${token}&item=${encodeURIComponent(item)}${
-    includePromo ? '&promo=HARBOR-WELCOME-15' : ''
-  }`;
+  const queryParams = new URLSearchParams({
+    merchant: receiverWallet,
+    shopName: receiverName,
+    amount: numericAmount.toFixed(2),
+    token,
+    item: item.trim() || 'In-Person Payment',
+    promo: isKolaWallet && includePromo ? 'HARBOR-WELCOME-15' : 'none',
+  });
+  if (receiverMeId) {
+    queryParams.set('meid', receiverMeId);
+  }
 
+  const payPath = `/pay/${orderId}?${queryParams.toString()}`;
   const fullPayUrl = `${origin}${payPath}`;
 
   async function copyShareLink() {
@@ -112,133 +202,171 @@ export default function MerchantTillPage() {
 
   const content = (
     <>
-      <div className="mb-7 flex flex-wrap items-end justify-between gap-3">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#0f172a]">
             QR Till
           </h1>
           <p className="mt-1 text-sm text-[#525d6d]">
-            Accept ME ID–verified counter payments with a live scannable QR code.
+            {isSignedInUser
+              ? myShop
+                ? `Accept in-person counter payments straight into ${myShop.name}.`
+                : 'Request an in-person payment by QR code straight into your own wallet.'
+              : 'Try a live scannable ME Network counter QR code — sign in to receive into your own wallet.'}
           </p>
         </div>
 
-        {address && (
-          <div
-            className="hidden sm:flex items-center rounded-lg bg-[#f3f5f8] p-0.5"
-            role="group"
-            aria-label="Display currency"
-          >
-            {CURRENCIES.map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-pressed={currency === c}
-                onClick={() => setCurrency(c)}
-                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                  currency === c
-                    ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
-                    : 'text-[#64748b] hover:text-[#0f172a]'
-                }`}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="flex items-center gap-2.5">
+          {isSignedInUser && !myShop && (
+            <Link
+              href="/shop"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f4c81] hover:underline"
+            >
+              <Store className="h-3.5 w-3.5" />
+              <span>Create My Shop</span>
+            </Link>
+          )}
+          {address && (
+            <div
+              className="hidden sm:flex items-center rounded-lg bg-[#f3f5f8] p-0.5"
+              role="group"
+              aria-label="Display currency"
+            >
+              {CURRENCIES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={currency === c}
+                  onClick={() => setCurrency(c)}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    currency === c
+                      ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                      : 'text-[#64748b] hover:text-[#0f172a]'
+                  }`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
-          {/* Counter Controls */}
-          <section className="md:col-span-7 rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col justify-between overflow-hidden">
-            <div className="p-5 sm:p-6 space-y-5">
+      {/* Signed-out / Guest clarity banner */}
+      {!isSignedInUser && (
+        <div className="mb-5 rounded-2xl border border-[#e8ecf2] bg-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[#0f172a]">
+              Viewing live demo till ({demoMerchant.name})
+            </p>
+            <p className="text-xs text-[#64748b]">
+              Sign in so QR codes pay directly into your own wallet or My Shop.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={connectWithPrivy}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer shrink-0"
+          >
+            <Wallet className="h-3.5 w-3.5" />
+            <span>Sign in to use my wallet</span>
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
+        {/* Counter Controls */}
+        <section className="md:col-span-7 rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col justify-between overflow-hidden">
+          <div className="p-5 sm:p-6 space-y-5">
+            <div>
+              <label
+                htmlFor="till-item-input"
+                className="block text-xs font-semibold text-[#525d6d]"
+              >
+                Item or payment note
+              </label>
+              <input
+                id="till-item-input"
+                type="text"
+                value={item}
+                onChange={(e) => setItem(e.target.value)}
+                placeholder="e.g. Coffee & Pastry Counter Order"
+                className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label
-                  htmlFor="till-item-input"
+                  htmlFor="till-amount-input"
                   className="block text-xs font-semibold text-[#525d6d]"
                 >
-                  Item or invoice note
+                  Amount ({token})
                 </label>
                 <input
-                  id="till-item-input"
-                  type="text"
-                  value={item}
-                  onChange={(e) => setItem(e.target.value)}
-                  placeholder="e.g. Coffee & Pastry Counter Order"
-                  className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+                  id="till-amount-input"
+                  type="number"
+                  min="0.5"
+                  step="0.5"
+                  value={amountInput}
+                  onChange={(e) => setAmountInput(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
                 />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="till-amount-input"
-                    className="block text-xs font-semibold text-[#525d6d]"
-                  >
-                    Amount ({token})
-                  </label>
-                  <input
-                    id="till-amount-input"
-                    type="number"
-                    min="0.5"
-                    step="0.5"
-                    value={amountInput}
-                    onChange={(e) => setAmountInput(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
-                  />
-                  <div className="mt-2 flex items-center gap-1.5">
-                    {PRESET_AMOUNTS.map((preset) => {
-                      const active = amountInput === preset;
-                      return (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => setAmountInput(preset)}
-                          className={`rounded-lg px-2.5 py-1 text-xs font-semibold font-mono tabular-nums transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-[#0d1117] text-white'
-                              : 'bg-[#f3f5f8] text-[#525d6d] hover:text-[#0f172a]'
-                          }`}
-                        >
-                          {preset}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <span className="block text-xs font-semibold text-[#525d6d]">
-                    Settlement asset
-                  </span>
-                  <div
-                    role="group"
-                    aria-label="Settlement asset"
-                    className="mt-1.5 grid grid-cols-2 rounded-xl bg-[#f3f5f8] p-1"
-                  >
-                    {(['tUSDT', 'MEC'] as const).map((t) => (
+                <div className="mt-2 flex items-center gap-1.5">
+                  {PRESET_AMOUNTS.map((preset) => {
+                    const active = amountInput === preset;
+                    return (
                       <button
-                        key={t}
+                        key={preset}
                         type="button"
-                        aria-pressed={token === t}
-                        onClick={() => setToken(t)}
-                        className={`rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                          token === t
-                            ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
-                            : 'text-[#525d6d] hover:text-[#0f172a]'
+                        onClick={() => setAmountInput(preset)}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold font-mono tabular-nums transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#0d1117] text-white'
+                            : 'bg-[#f3f5f8] text-[#525d6d] hover:text-[#0f172a]'
                         }`}
                       >
-                        {t}
+                        {preset}
                       </button>
-                    ))}
-                  </div>
-                  <p className="mt-2 text-xs text-[#525d6d]">
-                    Settled via <code className="font-mono text-[11px]">TekPayEscrow</code>
-                  </p>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* Counter Promo & Settlement Rules */}
-              <div className="pt-4 border-t border-[#f1f3f6] space-y-3 text-xs">
+              <div>
+                <span className="block text-xs font-semibold text-[#525d6d]">
+                  Settlement asset
+                </span>
+                <div
+                  role="group"
+                  aria-label="Settlement asset"
+                  className="mt-1.5 grid grid-cols-2 rounded-xl bg-[#f3f5f8] p-1"
+                >
+                  {(['tUSDT', 'MEC'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={token === t}
+                      onClick={() => setToken(t)}
+                      className={`rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                        token === t
+                          ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                          : 'text-[#525d6d] hover:text-[#0f172a]'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-[#525d6d]">
+                  Settled via <code className="font-mono text-[11px]">TekPayEscrow</code>
+                </p>
+              </div>
+            </div>
+
+            {/* Counter Settlement Rules */}
+            <div className="pt-4 border-t border-[#f1f3f6] space-y-3 text-xs">
+              {isKolaWallet && (
                 <label className="flex items-center justify-between gap-3 cursor-pointer">
                   <div>
                     <p className="font-semibold text-[#0f172a]">
@@ -255,97 +383,106 @@ export default function MerchantTillPage() {
                     className="h-4 w-4 accent-[#0d1117] cursor-pointer shrink-0"
                   />
                 </label>
+              )}
 
-                <div className="pt-3 border-t border-[#f1f3f6] grid grid-cols-2 gap-3">
-                  <div>
-                    <p className="text-[#525d6d]">Verified merchant wallet</p>
-                    <p className="mt-0.5 font-mono font-semibold text-[#0f172a]">
-                      {merchant.wallet.slice(0, 6)}…{merchant.wallet.slice(-4)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[#525d6d]">Escrow protection</p>
-                    <p className="mt-0.5 font-semibold text-[#0f172a]">
-                      60-min auto-refund
-                    </p>
-                  </div>
+              <div
+                className={`${
+                  isKolaWallet ? 'pt-3 border-t border-[#f1f3f6]' : ''
+                } grid grid-cols-2 gap-3`}
+              >
+                <div>
+                  <p className="text-[#525d6d]">
+                    {isSignedInUser ? 'Receiving wallet (yours)' : 'Demo merchant wallet'}
+                  </p>
+                  <p className="mt-0.5 font-mono font-semibold text-[#0f172a]">
+                    {receiverWallet.slice(0, 6)}…{receiverWallet.slice(-4)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[#525d6d]">Escrow protection</p>
+                  <p className="mt-0.5 font-semibold text-[#0f172a]">
+                    60-min auto-refund
+                  </p>
                 </div>
               </div>
             </div>
+          </div>
 
-            {/* Quiet Hairline Summary Footer */}
-            <div className="border-t border-[#f1f3f6] px-5 sm:px-6 py-4 bg-[#fafbfc] flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-xs text-[#525d6d]">
-                  Customer sees ({currency})
-                </p>
-                <p className="mt-0.5 text-lg font-bold text-[#0f172a] tabular-nums">
-                  {formatFiat(numericAmount, currency, fx.rates)}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setOrderSeq((n) => n + 1)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f3f5f8] transition-colors cursor-pointer"
-              >
-                <RefreshCw className="h-3.5 w-3.5 text-[#525d6d]" />
-                <span>New Order ({orderId})</span>
-              </button>
-            </div>
-          </section>
-
-          {/* Live Scannable QR Sheet */}
-          <section className="md:col-span-5 rounded-2xl border border-[#e8ecf2] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col items-center justify-between text-center">
-            <div className="w-full flex flex-col items-center">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f4c81]">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                <span>{merchant.name}</span>
-              </div>
-              <p className="mt-0.5 font-mono text-[11px] text-[#525d6d]">
-                ME ID #{merchant.meId}
+          {/* Quiet Hairline Summary Footer */}
+          <div className="border-t border-[#f1f3f6] px-5 sm:px-6 py-4 bg-[#fafbfc] flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs text-[#525d6d]">
+                Payer sees ({currency})
               </p>
-
-              <div className="mt-4">
-                <ScannableQrCode value={fullPayUrl} />
-              </div>
-
-              <p className="mt-4 text-xl font-bold text-[#0f172a] font-mono tabular-nums">
-                {numericAmount.toFixed(2)} {token}
-              </p>
-              <p className="mt-0.5 text-xs text-[#525d6d] tabular-nums">
-                ≈ {formatFiat(numericAmount, currency, fx.rates)} · {orderId}
+              <p className="mt-0.5 text-lg font-bold text-[#0f172a] tabular-nums">
+                {formatFiat(numericAmount, currency, fx.rates)}
               </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setOrderSeq((n) => n + 1)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f3f5f8] transition-colors cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5 text-[#525d6d]" />
+              <span>New Order ({orderId})</span>
+            </button>
+          </div>
+        </section>
 
-            <div className="mt-5 w-full flex flex-col gap-2">
-              <Link
-                href={payPath}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors"
-              >
-                <QrCode className="h-3.5 w-3.5" />
-                <span>Open Customer Checkout</span>
-                <ExternalLink className="h-3.5 w-3.5" />
-              </Link>
-              <button
-                type="button"
-                onClick={() => void copyShareLink()}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-4 py-2.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
-              >
-                {copied ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-emerald-700" />
-                    <span>Payment Link Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5 text-[#525d6d]" />
-                    <span>Copy Shareable Link</span>
-                  </>
-                )}
-              </button>
+        {/* Live Scannable QR Sheet */}
+        <section className="md:col-span-5 rounded-2xl border border-[#e8ecf2] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col items-center justify-between text-center">
+          <div className="w-full flex flex-col items-center">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f4c81]">
+              {receiverVerified && <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />}
+              <span>{receiverName}</span>
             </div>
-          </section>
-        </div>
+            <p className="mt-0.5 font-mono text-[11px] text-[#525d6d]">
+              {receiverMeId
+                ? `ME ID #${receiverMeId}`
+                : `${receiverWallet.slice(0, 6)}…${receiverWallet.slice(-4)} · ME Network`}
+            </p>
+
+            <div className="mt-4">
+              <ScannableQrCode value={fullPayUrl} />
+            </div>
+
+            <p className="mt-4 text-xl font-bold text-[#0f172a] font-mono tabular-nums">
+              {numericAmount.toFixed(2)} {token}
+            </p>
+            <p className="mt-0.5 text-xs text-[#525d6d] tabular-nums">
+              ≈ {formatFiat(numericAmount, currency, fx.rates)} · {orderId}
+            </p>
+          </div>
+
+          <div className="mt-5 w-full flex flex-col gap-2">
+            <Link
+              href={payPath}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors"
+            >
+              <QrCode className="h-3.5 w-3.5" />
+              <span>Open Payer Checkout</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => void copyShareLink()}
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-4 py-2.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-700" />
+                  <span>Payment Link Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5 text-[#525d6d]" />
+                  <span>Copy Shareable Link</span>
+                </>
+              )}
+            </button>
+          </div>
+        </section>
+      </div>
     </>
   );
 
