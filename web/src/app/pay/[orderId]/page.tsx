@@ -93,7 +93,7 @@ interface SwitchCheckoutSession {
   expiresAt: string | null;
   deliveryMode: 'auto-bridge' | 'direct-bsc';
   switchStatus: 'waiting' | 'processing' | 'completed' | 'failed' | 'expired';
-  bridgeStatus: 'idle' | 'bridging' | 'bridged' | 'failed' | 'manual';
+  bridgeStatus: 'idle' | 'bridging' | 'submitted' | 'bridged' | 'failed' | 'manual';
   bridgeTxHash: string | null;
   bridgeExplorerUrl: string | null;
 }
@@ -500,6 +500,8 @@ export default function HostedPayPage({
   }
 
   async function pollSwitchCheckout(refToPoll: string) {
+    const currentSess = switchSession;
+    if (!currentSess || currentSess.reference !== refToPoll) return;
     setSwitchPolling(true);
     try {
       const res = await fetch(
@@ -509,68 +511,69 @@ export default function HostedPayPage({
       const data = await res.json();
       if (!res.ok || !data.ok) return;
 
-      setSwitchSession((prev) => {
-        if (!prev || prev.reference !== refToPoll) return prev;
-        const ord = data.order as Partial<SwitchCheckoutSession> | null;
-        const nextSwitch =
-          (data.status?.normalized as SwitchCheckoutSession['switchStatus']) ||
-          prev.switchStatus;
-        const next: SwitchCheckoutSession = {
-          ...prev,
-          switchStatus: nextSwitch,
-          bridgeStatus: ord?.bridgeStatus ?? prev.bridgeStatus,
-          bridgeTxHash: ord?.bridgeTxHash ?? prev.bridgeTxHash,
-          bridgeExplorerUrl: ord?.bridgeExplorerUrl ?? prev.bridgeExplorerUrl,
-        };
-        persistSwitchSession(next);
+      const ord = data.order as Partial<SwitchCheckoutSession> | null;
+      const nextSwitch =
+        (data.status?.normalized as SwitchCheckoutSession['switchStatus']) ||
+        currentSess.switchStatus;
+      const next: SwitchCheckoutSession = {
+        ...currentSess,
+        switchStatus: nextSwitch,
+        bridgeStatus: ord?.bridgeStatus ?? currentSess.bridgeStatus,
+        bridgeTxHash: ord?.bridgeTxHash ?? currentSess.bridgeTxHash,
+        bridgeExplorerUrl:
+          ord?.bridgeExplorerUrl ?? currentSess.bridgeExplorerUrl,
+      };
 
-        const done =
-          next.bridgeStatus === 'bridged' ||
-          (next.deliveryMode === 'direct-bsc' && next.switchStatus === 'completed');
-        if (done && !switchSettledRef.current) {
-          switchSettledRef.current = true;
-          const cfg = getSwitchCountry(next.country);
-          const localLabel = formatSwitchCurrency(next.sourceAmount, cfg);
-          const txRef = next.bridgeTxHash || next.reference;
-          const expUrl = next.bridgeExplorerUrl || null;
-          const rec: StoredOrderReceipt = {
-            txHash: txRef,
-            channel: `${cfg.name} ${cfg.channelLabel} (${localLabel}) → ${
-              next.bridgeStatus === 'bridged' ? 'ME Mainnet' : 'BNB Chain'
-            }`,
-            explorerUrl: expUrl || '',
-            explorerLabel: expUrl ? 'BscScan' : 'Switch Ref',
-          };
-          persistOrderReceipt(rec);
-          persistSwitchSession(null);
-          setPaidTx(rec.txHash);
-          setPaidChannel(rec.channel);
-          setPaidExplorerUrl(expUrl);
-          setPaidExplorerLabel(rec.explorerLabel);
-          addActivity({
-            title: matchedMerchant.name,
-            subtitle: `${itemName} · Paid ${localLabel} (${cfg.name})`,
-            amountLabel: localLabel,
-            direction: 'out',
-            status: 'Settled',
-            txHash: next.bridgeTxHash || undefined,
-            explorerUrl: expUrl || undefined,
-            explorerLabel: expUrl ? 'BscScan' : undefined,
-          });
-          void recordOrderForMerchant({
-            amountUsd: rawAmount,
-            amountLabel: localLabel,
-            method: cfg.channel === 'MOBILEMONEY' ? 'Mobile Money' : 'Naira',
-            channel: `${cfg.name} ${cfg.channelLabel} (Switch)`,
-            txHash: txRef,
-            explorerUrl: expUrl,
-            explorerLabel: expUrl ? 'BscScan' : null,
-            status: 'Paid',
-          });
-          return null;
-        }
-        return next;
-      });
+      const done =
+        next.bridgeStatus === 'bridged' ||
+        (next.deliveryMode === 'direct-bsc' && next.switchStatus === 'completed');
+
+      if (done && !switchSettledRef.current) {
+        switchSettledRef.current = true;
+        const cfg = getSwitchCountry(next.country);
+        const localLabel = formatSwitchCurrency(next.sourceAmount, cfg);
+        const txRef = next.bridgeTxHash || next.reference;
+        const expUrl = next.bridgeExplorerUrl || null;
+        const rec: StoredOrderReceipt = {
+          txHash: txRef,
+          channel: `${cfg.name} ${cfg.channelLabel} (${localLabel}) → ${
+            next.bridgeStatus === 'bridged' ? 'ME Mainnet' : 'BNB Chain'
+          }`,
+          explorerUrl: expUrl || '',
+          explorerLabel: expUrl ? 'BscScan' : 'Switch Ref',
+        };
+        persistOrderReceipt(rec);
+        persistSwitchSession(null);
+        setSwitchSession(null);
+        setPaidTx(rec.txHash);
+        setPaidChannel(rec.channel);
+        setPaidExplorerUrl(expUrl);
+        setPaidExplorerLabel(rec.explorerLabel);
+        addActivity({
+          title: matchedMerchant.name,
+          subtitle: `${itemName} · Paid ${localLabel} (${cfg.name})`,
+          amountLabel: localLabel,
+          direction: 'out',
+          status: 'Settled',
+          txHash: next.bridgeTxHash || undefined,
+          explorerUrl: expUrl || undefined,
+          explorerLabel: expUrl ? 'BscScan' : undefined,
+        });
+        await recordOrderForMerchant({
+          amountUsd: rawAmount,
+          amountLabel: localLabel,
+          method: cfg.channel === 'MOBILEMONEY' ? 'Mobile Money' : 'Naira',
+          channel: `${cfg.name} ${cfg.channelLabel} (Switch)`,
+          txHash: txRef,
+          explorerUrl: expUrl,
+          explorerLabel: expUrl ? 'BscScan' : null,
+          status: 'Paid',
+        });
+        return;
+      }
+
+      persistSwitchSession(next);
+      setSwitchSession(next);
     } catch {
       // Retry on next poll
     } finally {
@@ -1634,11 +1637,13 @@ export default function HostedPayPage({
                       <span className="inline-flex items-center gap-1.5 font-medium">
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0f4c81] shrink-0" />
                         <span>
-                          {switchSession.switchStatus === 'completed'
-                            ? 'Settling to merchant…'
-                            : switchSession.switchStatus === 'processing'
-                              ? 'Payment detected…'
-                              : 'Waiting for payment…'}
+                          {switchSession.bridgeStatus === 'submitted'
+                            ? 'Bridge tx submitted — confirming…'
+                            : switchSession.switchStatus === 'completed'
+                              ? 'Settling to merchant…'
+                              : switchSession.switchStatus === 'processing'
+                                ? 'Payment detected…'
+                                : 'Waiting for payment…'}
                         </span>
                       </span>
                       <button

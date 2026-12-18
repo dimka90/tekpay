@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import https from 'node:https';
-import { isAddress } from 'viem';
+import { getAddress, isAddress } from 'viem';
 import {
   getSwitchCountry,
   type SwitchChannel,
@@ -8,9 +8,20 @@ import {
   type SwitchCurrencyCode,
 } from './switch-countries';
 
-const SWITCH_BASE_URL = (
-  process.env.SWITCH_BASE_URL || 'https://api.onswitch.xyz'
-).replace(/\/+$/, '');
+function resolveSwitchBaseUrl(): string | null {
+  const raw = (process.env.SWITCH_BASE_URL || 'https://api.onswitch.xyz')
+    .trim()
+    .replace(/\/+$/, '');
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:' || !parsed.hostname) return null;
+    return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return null;
+  }
+}
+
+const SWITCH_BASE_URL = resolveSwitchBaseUrl();
 const SWITCH_ASSET = 'bsc:usdt';
 const DEFAULT_COUNTRY = 'NG';
 const DEFAULT_CURRENCY = 'NGN';
@@ -111,7 +122,7 @@ function getSwitchApiKey(): string {
 }
 
 export function isSwitchConfigured(): boolean {
-  return Boolean(getSwitchApiKey());
+  return Boolean(getSwitchApiKey() && SWITCH_BASE_URL);
 }
 
 export function switchBeneficiaryName(raw: string | null | undefined): string {
@@ -145,14 +156,16 @@ export function withinSwitchReplayWindow(
   now = Date.now()
 ): boolean {
   if (!timestamp) return true;
-  const asNum = Number(timestamp);
+  const trimmed = timestamp.trim();
+  if (!trimmed) return true;
+  const asNum = Number(trimmed);
   const sent =
     Number.isFinite(asNum) && asNum > 0
       ? asNum < SECONDS_CEILING
         ? asNum * 1000
         : asNum
-      : Date.parse(timestamp);
-  if (!Number.isFinite(sent)) return true;
+      : Date.parse(trimmed);
+  if (!Number.isFinite(sent)) return false;
   return Math.abs(now - sent) <= REPLAY_WINDOW_MS;
 }
 
@@ -162,7 +175,7 @@ function switchRequest<T>(
   body?: unknown
 ): Promise<T> {
   const apiKey = getSwitchApiKey();
-  if (!apiKey) {
+  if (!apiKey || !SWITCH_BASE_URL) {
     return Promise.reject(new Error('Switch live service is not configured.'));
   }
 
@@ -507,7 +520,7 @@ export async function initiateSwitchOfframp(params: {
     usdtAmount: Number(data.source?.amount || params.amountUsdt),
     amountNgn: Number(data.destination?.amount || 0),
     rate: Number(data.rate || 0),
-    depositAddress: dep.address,
+    depositAddress: getAddress(dep.address.toLowerCase()),
     expiresAt: dep.expires_at || null,
   };
 }

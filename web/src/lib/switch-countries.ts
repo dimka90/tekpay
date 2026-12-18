@@ -180,14 +180,18 @@ export const SWITCH_AFRICAN_COUNTRIES: readonly SwitchCountryConfig[] = [
   },
 ] as const;
 
+export function findSwitchCountry(
+  code?: string | null
+): SwitchCountryConfig | null {
+  if (!code || !String(code).trim()) return SWITCH_AFRICAN_COUNTRIES[0];
+  const upper = String(code).trim().toUpperCase();
+  return SWITCH_AFRICAN_COUNTRIES.find((c) => c.code === upper) || null;
+}
+
 export function getSwitchCountry(
   code?: string | null
 ): SwitchCountryConfig {
-  const upper = String(code || 'NG').trim().toUpperCase();
-  return (
-    SWITCH_AFRICAN_COUNTRIES.find((c) => c.code === upper) ||
-    SWITCH_AFRICAN_COUNTRIES[0]
-  );
+  return findSwitchCountry(code) || SWITCH_AFRICAN_COUNTRIES[0];
 }
 
 export function formatSwitchCurrency(

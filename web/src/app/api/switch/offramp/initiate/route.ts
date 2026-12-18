@@ -2,28 +2,23 @@ import { randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAddress, isAddress } from 'viem';
 import { normalizeBridgeAmountInput } from '@/lib/me-bridge';
-import { initiateSwitchOfframp, isSwitchConfigured } from '@/lib/switch';
+import {
+  initiateSwitchOfframp,
+  isSwitchConfigured,
+  lookupSwitchAccountName,
+} from '@/lib/switch';
+import {
+  checkSwitchRateLimit,
+  getCanonicalSwitchCallbackUrl,
+} from '@/lib/switch-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-function buildPublicCallbackUrl(req: NextRequest): string | undefined {
-  const host = (
-    req.headers.get('x-forwarded-host') ||
-    req.headers.get('host') ||
-    ''
-  ).trim();
-  if (!host || /^(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i.test(host)) {
-    return undefined;
-  }
-  const proto = (req.headers.get('x-forwarded-proto') || 'https')
-    .split(',')[0]
-    .trim();
-  if (proto !== 'https') return undefined;
-  return `https://${host}/api/switch/webhook`;
-}
-
 export async function POST(req: NextRequest) {
+  const limited = checkSwitchRateLimit(req, 'initiate', 8);
+  if (limited) return limited;
+
   if (!isSwitchConfigured()) {
     return NextResponse.json(
       { ok: false, error: 'Live Switch service is not configured.' },
@@ -55,14 +50,13 @@ export async function POST(req: NextRequest) {
 
     const bankCode = String(body.bankCode || '').trim();
     const accountNumber = String(body.accountNumber || '').replace(/\D/g, '');
-    const accountName = String(body.accountName || '').trim();
     const refundRaw = String(body.refundAddress || '').trim();
 
-    if (!bankCode || accountNumber.length !== 10 || !accountName) {
+    if (!bankCode || accountNumber.length !== 10) {
       return NextResponse.json(
         {
           ok: false,
-          error: 'Verify the recipient bank and 10-digit account number first.',
+          error: 'Select a bank and enter a 10-digit account number first.',
         },
         { status: 400 }
       );
@@ -75,15 +69,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const reference = `tekpay-off-${Date.now()}-${randomBytes(4).toString('hex')}`;
-    const callbackUrl = buildPublicCallbackUrl(req);
+    // Re-verify beneficiary name server-side via Switch so client cannot spoof accountName
+    const verifiedAccountName = await lookupSwitchAccountName(
+      bankCode,
+      accountNumber
+    );
+    if (!verifiedAccountName) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            'Could not verify that bank account. Check the bank and 10-digit number.',
+        },
+        { status: 400 }
+      );
+    }
+
+    const reference = `tekpay-off-${Date.now()}-${randomBytes(12).toString('hex')}`;
+    const callbackUrl = getCanonicalSwitchCallbackUrl();
 
     const instructions = await initiateSwitchOfframp({
       reference,
       amountUsdt: parsedAmt.numeric,
       bankCode,
       accountNumber,
-      accountName,
+      accountName: verifiedAccountName,
       refundAddress: getAddress(refundRaw),
       callbackUrl,
     });
@@ -91,6 +101,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       instructions,
+      verifiedAccountName,
     });
   } catch (err) {
     return NextResponse.json(

@@ -3,31 +3,26 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   createInitialSwitchOrder,
   getBscAutoBridgeRelayerStatus,
+  sanitizeOrderForClient,
 } from '@/lib/bsc-auto-bridge';
 import { parseMeBridgeDestination } from '@/lib/me-bridge';
 import { initiateSwitchOnramp, isSwitchConfigured } from '@/lib/switch';
-import { formatSwitchCurrency, getSwitchCountry } from '@/lib/switch-countries';
+import {
+  findSwitchCountry,
+  formatSwitchCurrency,
+} from '@/lib/switch-countries';
+import {
+  checkSwitchRateLimit,
+  getCanonicalSwitchCallbackUrl,
+} from '@/lib/switch-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-function buildPublicCallbackUrl(req: NextRequest): string | undefined {
-  const host = (
-    req.headers.get('x-forwarded-host') ||
-    req.headers.get('host') ||
-    ''
-  ).trim();
-  if (!host || /^(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i.test(host)) {
-    return undefined;
-  }
-  const proto = (req.headers.get('x-forwarded-proto') || 'https')
-    .split(',')[0]
-    .trim();
-  if (proto !== 'https') return undefined;
-  return `https://${host}/api/switch/webhook`;
-}
-
 export async function POST(req: NextRequest) {
+  const limited = checkSwitchRateLimit(req, 'initiate', 8);
+  if (limited) return limited;
+
   if (!isSwitchConfigured()) {
     return NextResponse.json(
       { ok: false, error: 'Live Switch service is not configured.' },
@@ -45,7 +40,14 @@ export async function POST(req: NextRequest) {
       holderName?: string;
     };
 
-    const cfg = getSwitchCountry(body.country);
+    const cfg = findSwitchCountry(body.country);
+    if (!cfg) {
+      return NextResponse.json(
+        { ok: false, error: 'Unsupported country code for live Switch deposit.' },
+        { status: 400 }
+      );
+    }
+
     const exactOutput = Boolean(body.exactOutput);
     const rawAmount = Number(body.amount ?? body.amountNgn ?? 0);
 
@@ -93,14 +95,13 @@ export async function POST(req: NextRequest) {
         ? relayer.address
         : parsedDest.dest.hexAddress;
 
-    const reference = `tekpay-on-${Date.now()}-${randomBytes(4).toString('hex')}`;
-    const callbackUrl = buildPublicCallbackUrl(req);
+    // 96 bits of cryptographic entropy + timestamp = unguessable capability reference
+    const reference = `tekpay-on-${Date.now()}-${randomBytes(12).toString('hex')}`;
+    const callbackUrl = getCanonicalSwitchCallbackUrl();
 
     const instructions = await initiateSwitchOnramp({
       reference,
-      amount: exactOutput
-        ? Number(rawAmount.toFixed(2))
-        : Number(rawAmount.toFixed(2)),
+      amount: Number(rawAmount.toFixed(2)),
       country: cfg.code,
       exactOutput,
       walletAddress: switchWalletTarget,
@@ -132,7 +133,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      order,
+      order: sanitizeOrderForClient(order),
       instructions,
     });
   } catch (err) {

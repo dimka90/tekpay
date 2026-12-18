@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSwitchPaymentStatus, isSwitchConfigured } from '@/lib/switch';
+import { checkSwitchRateLimit } from '@/lib/switch-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const REF_RE = /^[a-zA-Z0-9_-]{6,80}$/;
+const OFFRAMP_REF_RE = /^tekpay-off-[a-zA-Z0-9_-]{8,80}$/;
 
 export async function GET(req: NextRequest) {
+  const limited = checkSwitchRateLimit(req, 'status', 30);
+  if (limited) return limited;
+
   if (!isSwitchConfigured()) {
     return NextResponse.json(
       { ok: false, error: 'Live Switch service is not configured.' },
@@ -15,9 +19,9 @@ export async function GET(req: NextRequest) {
   }
 
   const reference = (req.nextUrl.searchParams.get('reference') || '').trim();
-  if (!REF_RE.test(reference)) {
+  if (!OFFRAMP_REF_RE.test(reference)) {
     return NextResponse.json(
-      { ok: false, error: 'Invalid payment reference.' },
+      { ok: false, error: 'Invalid withdrawal reference.' },
       { status: 400 }
     );
   }

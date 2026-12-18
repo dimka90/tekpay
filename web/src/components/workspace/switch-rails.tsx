@@ -72,7 +72,7 @@ interface ActiveOnrampSession {
   userDestMe: string;
   deliveryMode: 'auto-bridge' | 'direct-bsc';
   switchStatus: 'waiting' | 'processing' | 'completed' | 'failed' | 'expired';
-  bridgeStatus: 'idle' | 'bridging' | 'bridged' | 'failed' | 'manual';
+  bridgeStatus: 'idle' | 'bridging' | 'submitted' | 'bridged' | 'failed' | 'manual';
   bridgeTxHash: string | null;
   bridgeExplorerUrl: string | null;
   bridgeError: string | null;
@@ -595,11 +595,57 @@ export function SwitchLiveOnrampCard({
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
+          ) : session.bridgeStatus === 'submitted' ? (
+            <div className="rounded-xl bg-[#f3f5f8] px-4 py-3.5 text-xs space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 font-medium text-[#0f4c81]">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                  <span>
+                    Bridge tx broadcast — confirming on BNB Smart Chain…
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  disabled={polling}
+                  onClick={() => void pollSessionStatus(session.reference)}
+                  className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`h-3 w-3 ${polling ? 'animate-spin' : ''}`}
+                  />
+                  <span>Check now</span>
+                </button>
+              </div>
+              {session.bridgeExplorerUrl && (
+                <a
+                  href={session.bridgeExplorerUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
+                >
+                  <span>View pending tx on BscScan</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+            </div>
           ) : session.bridgeStatus === 'failed' ? (
             <div className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-[#991b1b]">
-              <span>
-                {session.bridgeError || 'Auto-deposit hit a temporary RPC delay.'}
-              </span>
+              <div className="space-y-1">
+                <p>
+                  {session.bridgeError || 'Auto-deposit hit a temporary RPC delay.'}
+                </p>
+                {session.bridgeExplorerUrl && (
+                  <a
+                    href={session.bridgeExplorerUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
+                  >
+                    <span>Inspect tx on BscScan</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
               <button
                 type="button"
                 disabled={polling}

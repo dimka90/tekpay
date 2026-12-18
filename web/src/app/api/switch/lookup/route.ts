@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isSwitchConfigured, lookupSwitchAccountName } from '@/lib/switch';
+import { checkSwitchRateLimit } from '@/lib/switch-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  const limited = checkSwitchRateLimit(req, 'lookup', 12);
+  if (limited) return limited;
+
   if (!isSwitchConfigured()) {
     return NextResponse.json(
       { ok: false, error: 'Live Switch service is not configured.' },

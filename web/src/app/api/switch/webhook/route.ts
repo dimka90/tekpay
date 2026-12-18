@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  advanceSwitchStatus,
   getSwitchOnrampOrder,
   saveSwitchOnrampOrder,
   triggerAutoBridgeForOrder,
+  type SwitchOrderStatus,
 } from '@/lib/bsc-auto-bridge';
 import {
+  getSwitchPaymentStatus,
   verifySwitchWebhookSignature,
   withinSwitchReplayWindow,
 } from '@/lib/switch';
@@ -12,9 +15,7 @@ import {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-function normalizeWord(
-  raw: string
-): 'waiting' | 'processing' | 'completed' | 'failed' | 'expired' {
+function normalizeWord(raw: string): SwitchOrderStatus {
   const word = raw.toUpperCase();
   if (word === 'COMPLETED') return 'completed';
   if (word === 'AWAITING_DEPOSIT') return 'waiting';
@@ -47,11 +48,9 @@ export async function POST(req: NextRequest) {
   let payload: {
     reference?: string;
     status?: string;
-    destination?: { amount?: number };
     data?: {
       reference?: string;
       status?: string;
-      destination?: { amount?: number };
     };
   };
   try {
@@ -67,30 +66,43 @@ export async function POST(req: NextRequest) {
     payload.reference || payload.data?.reference || ''
   ).trim();
   const rawStatus = String(payload.status || payload.data?.status || '').trim();
-  const destAmount =
-    typeof payload.destination?.amount === 'number'
-      ? payload.destination.amount
-      : typeof payload.data?.destination?.amount === 'number'
-        ? payload.data.destination.amount
-        : null;
 
   if (reference && rawStatus) {
     const order = getSwitchOnrampOrder(reference);
     if (order) {
-      const normalized = normalizeWord(rawStatus);
-      const updated = {
-        ...order,
-        switchStatus: normalized,
-        updatedAt: new Date().toISOString(),
-      };
-      saveSwitchOnrampOrder(updated);
+      const normalized = advanceSwitchStatus(
+        order.switchStatus,
+        normalizeWord(rawStatus)
+      );
+      if (order.switchStatus !== normalized) {
+        saveSwitchOnrampOrder({
+          ...order,
+          switchStatus: normalized,
+          updatedAt: new Date().toISOString(),
+        });
+      }
 
+      // Treat webhook as an untrusted hint: verify authoritative status + settled
+      // amount directly from Switch API, then trigger auto-bridge asynchronously so
+      // Switch receives HTTP 200 fast without webhook retry storms.
       if (
         normalized === 'completed' &&
-        updated.deliveryMode === 'auto-bridge' &&
-        updated.bridgeStatus !== 'bridged'
+        order.deliveryMode === 'auto-bridge' &&
+        order.bridgeStatus !== 'bridged'
       ) {
-        await triggerAutoBridgeForOrder(reference, destAmount).catch(() => null);
+        void (async () => {
+          try {
+            const verified = await getSwitchPaymentStatus(reference);
+            if (verified.normalized === 'completed') {
+              await triggerAutoBridgeForOrder(
+                reference,
+                verified.destinationAmount
+              );
+            }
+          } catch {
+            // Next client status poll will safely retry/reconcile
+          }
+        })();
       }
     }
   }

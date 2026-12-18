@@ -24,6 +24,21 @@ import {
   parseMeBridgeDestination,
 } from './me-bridge';
 
+export type SwitchOrderStatus =
+  | 'waiting'
+  | 'processing'
+  | 'completed'
+  | 'failed'
+  | 'expired';
+
+export type SwitchBridgeStatus =
+  | 'idle'
+  | 'bridging'
+  | 'submitted'
+  | 'bridged'
+  | 'failed'
+  | 'manual';
+
 export interface SwitchOnrampOrder {
   reference: string;
   country: string;
@@ -44,18 +59,28 @@ export interface SwitchOnrampOrder {
   paymentUrl: string | null;
   note: string[];
   expiresAt: string | null;
-  switchStatus: 'waiting' | 'processing' | 'completed' | 'failed' | 'expired';
-  bridgeStatus: 'idle' | 'bridging' | 'bridged' | 'failed' | 'manual';
+  switchStatus: SwitchOrderStatus;
+  bridgeStatus: SwitchBridgeStatus;
   bridgeTxHash: string | null;
   bridgeExplorerUrl: string | null;
   bridgeError: string | null;
   bridgedUsdt: string | null;
+  bridgeAttempts?: number;
+  lastBridgeAttemptAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
+export type PublicSwitchOnrampOrder = Omit<
+  SwitchOnrampOrder,
+  'userDestBytes32' | 'switchWalletTarget' | 'userDestHex'
+>;
+
 const DATA_DIR = path.join(process.cwd(), '.tekpay-data');
 const SWITCH_ORDERS_FILE = path.join(DATA_DIR, 'switch-orders.json');
+const MAX_TERMINAL_PERSISTED = 300;
+const MAX_BRIDGE_ATTEMPTS = 3;
+const RETRY_COOLDOWN_MS = 30_000;
 
 let memoryOrders: Map<string, SwitchOnrampOrder> | null = null;
 // Serialized nonce queue + per-reference in-flight lock prevents double-bridging!
@@ -67,6 +92,75 @@ let cachedRelayerHealth: {
   bnbStr: string;
   expiresAt: number;
 } | null = null;
+
+function isTerminalOrder(o: SwitchOnrampOrder): boolean {
+  if (o.switchStatus === 'failed' || o.switchStatus === 'expired') return true;
+  if (o.bridgeStatus === 'bridged') return true;
+  if (o.deliveryMode === 'direct-bsc' && o.switchStatus === 'completed') {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Enforces monotonic status progression so out-of-order or replayed webhooks
+ * can NEVER downgrade a `completed` order back to `waiting`/`processing`.
+ */
+export function advanceSwitchStatus(
+  current: SwitchOrderStatus,
+  incoming: SwitchOrderStatus
+): SwitchOrderStatus {
+  if (current === 'completed') return 'completed';
+  if (incoming === 'completed') return 'completed';
+  if (current === 'failed' || current === 'expired') return current;
+  if (incoming === 'failed' || incoming === 'expired') return incoming;
+  if (current === 'processing' && incoming === 'waiting') return 'processing';
+  return incoming;
+}
+
+export function sanitizeOrderForClient(
+  order: SwitchOnrampOrder
+): PublicSwitchOnrampOrder {
+  const {
+    userDestBytes32: _b,
+    switchWalletTarget: _w,
+    userDestHex: _h,
+    ...publicOrder
+  } = order;
+  void _b;
+  void _w;
+  void _h;
+  return publicOrder;
+}
+
+/**
+ * Pure string/BigInt truncation to 6 decimal places (ME Gravity `uusdt` precision)
+ * with zero IEEE-754 float rounding drift.
+ */
+function truncateUsdtTo6dp(amount: number): string {
+  if (!Number.isFinite(amount) || amount <= 0) return '0';
+  const fixed = amount.toFixed(8);
+  const [whole, frac = ''] = fixed.split('.');
+  const frac6 = frac.slice(0, 6).replace(/0+$/, '');
+  return frac6 ? `${whole}.${frac6}` : whole;
+}
+
+function sanitizeBridgeErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : '';
+  if (/gas|BNB/i.test(raw)) {
+    return 'Auto-bridge relayer needs a small BNB gas top-up on BNB Smart Chain.';
+  }
+  if (/reverted/i.test(raw)) {
+    return 'Bridge transaction reverted on BNB Smart Chain. Check BscScan or retry.';
+  }
+  if (/not configured/i.test(raw)) {
+    return 'Auto-bridge relayer is not configured.';
+  }
+  if (/destination/i.test(raw)) {
+    return 'Invalid ME destination address.';
+  }
+  return 'Auto-deposit hit a temporary BNB Chain delay. Please check again shortly.';
+}
 
 function ensureLoaded(): Map<string, SwitchOnrampOrder> {
   if (memoryOrders) return memoryOrders;
@@ -96,11 +190,17 @@ function persist(map: Map<string, SwitchOnrampOrder>) {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     const tmp = `${SWITCH_ORDERS_FILE}.${process.pid}.${Date.now()}.tmp`;
-    const list = [...map.values()].slice(0, 300);
+    const all = [...map.values()];
+    // NEVER evict active non-terminal orders; retain the NEWEST terminal orders!
+    const active = all.filter((o) => !isTerminalOrder(o));
+    const terminal = all
+      .filter((o) => isTerminalOrder(o))
+      .slice(-MAX_TERMINAL_PERSISTED);
+    const list = [...terminal, ...active];
     fs.writeFileSync(tmp, JSON.stringify(list, null, 2), 'utf8');
     fs.renameSync(tmp, SWITCH_ORDERS_FILE);
-  } catch {
-    // Graceful fallback
+  } catch (err) {
+    console.error('[bsc-auto-bridge] Failed to persist switch orders:', err);
   }
 }
 
@@ -176,6 +276,49 @@ export async function getBscAutoBridgeRelayerStatus(): Promise<{
 }
 
 /**
+ * Reconciles an already-submitted BSC bridge tx hash without ever broadcasting
+ * a duplicate transaction.
+ */
+async function reconcileSubmittedBridgeTx(
+  current: SwitchOnrampOrder
+): Promise<SwitchOnrampOrder> {
+  if (current.bridgeStatus !== 'submitted' || !current.bridgeTxHash) {
+    return current;
+  }
+  try {
+    const publicClient = createBscPublicClient();
+    const receipt = await publicClient
+      .getTransactionReceipt({ hash: current.bridgeTxHash as Hex })
+      .catch(() => null);
+    if (!receipt) return current;
+
+    if (receipt.status === 'success') {
+      const confirmed: SwitchOnrampOrder = {
+        ...current,
+        switchStatus: 'completed',
+        bridgeStatus: 'bridged',
+        bridgeError: null,
+        updatedAt: new Date().toISOString(),
+      };
+      saveSwitchOnrampOrder(confirmed);
+      return confirmed;
+    }
+
+    const reverted: SwitchOnrampOrder = {
+      ...current,
+      bridgeStatus: 'failed',
+      bridgeError:
+        'Bridge transaction reverted on BNB Smart Chain. Check BscScan or retry.',
+      updatedAt: new Date().toISOString(),
+    };
+    saveSwitchOnrampOrder(reverted);
+    return reverted;
+  } catch {
+    return current;
+  }
+}
+
+/**
  * Idempotently forwards Switch-delivered BEP-20 USDT from TekPay's BSC relayer
  * straight into Meta Earth's official BSC Gravity Bridge (`0x84A2…7ED9.sendToMe`)
  * for the user's ME Network Mainnet destination.
@@ -191,14 +334,34 @@ export async function triggerAutoBridgeForOrder(
     return existing;
   }
 
+  // If a tx was already broadcast, ONLY reconcile its receipt — NEVER send twice!
+  if (existing.bridgeStatus === 'submitted' && existing.bridgeTxHash) {
+    return reconcileSubmittedBridgeTx(existing);
+  }
+
   const inflight = inflightRefs.get(reference);
   if (inflight) return inflight;
+
+  // Guard against gas-drain retry storms on failed orders
+  const attempts = existing.bridgeAttempts ?? 0;
+  if (existing.bridgeStatus === 'failed') {
+    if (attempts >= MAX_BRIDGE_ATTEMPTS) return existing;
+    if (existing.lastBridgeAttemptAt) {
+      const elapsed = Date.now() - Date.parse(existing.lastBridgeAttemptAt);
+      if (Number.isFinite(elapsed) && elapsed < RETRY_COOLDOWN_MS) {
+        return existing;
+      }
+    }
+  }
 
   const job = (async () => {
     const run = async (): Promise<SwitchOnrampOrder> => {
       const current = getSwitchOnrampOrder(reference) || existing;
       if (current.bridgeStatus === 'bridged' && current.bridgeTxHash) {
         return current;
+      }
+      if (current.bridgeStatus === 'submitted' && current.bridgeTxHash) {
+        return reconcileSubmittedBridgeTx(current);
       }
 
       const account = getRelayerAccount();
@@ -225,11 +388,15 @@ export async function triggerAutoBridgeForOrder(
         return failed;
       }
 
+      const attemptNum = (current.bridgeAttempts ?? 0) + 1;
+      const nowIso = new Date().toISOString();
       const bridgingState: SwitchOnrampOrder = {
         ...current,
         bridgeStatus: 'bridging',
         bridgeError: null,
-        updatedAt: new Date().toISOString(),
+        bridgeAttempts: attemptNum,
+        lastBridgeAttemptAt: nowIso,
+        updatedAt: nowIso,
       };
       saveSwitchOnrampOrder(bridgingState);
 
@@ -242,16 +409,28 @@ export async function triggerAutoBridgeForOrder(
         });
 
         const usdtAddr = BSC_BRIDGE_TOKENS.USDT.address;
-        const targetUsdt =
-          typeof settledUsdtAmount === 'number' && settledUsdtAmount >= MIN_BRIDGE_AMOUNT
-            ? settledUsdtAmount
+
+        // Cap settled amount within +3% of expectedUsdt to prevent over-bridging from shared wallet
+        const maxReasonable =
+          current.expectedUsdt > 0 ? current.expectedUsdt * 1.03 : Infinity;
+        const rawTarget =
+          typeof settledUsdtAmount === 'number' &&
+          settledUsdtAmount >= MIN_BRIDGE_AMOUNT
+            ? Math.min(settledUsdtAmount, maxReasonable)
             : current.expectedUsdt;
 
-        // Floor to 6 decimal places (ME Gravity uusdt precision) so zero dust is lost
-        const targetStr = (Math.floor(targetUsdt * 1e6) / 1e6)
-          .toFixed(6)
-          .replace(/\.?0+$/, '');
+        const targetStr = truncateUsdtTo6dp(rawTarget);
         const targetWei = parseUnits(targetStr || '0', 18);
+        if (targetWei < parseUnits(String(MIN_BRIDGE_AMOUNT), 18)) {
+          const waiting: SwitchOnrampOrder = {
+            ...bridgingState,
+            bridgeStatus: 'idle',
+            bridgeAttempts: current.bridgeAttempts ?? 0,
+            updatedAt: new Date().toISOString(),
+          };
+          saveSwitchOnrampOrder(waiting);
+          return waiting;
+        }
 
         const [usdtBal, bnbBal, allowance] = await Promise.all([
           publicClient.readContract({
@@ -269,24 +448,27 @@ export async function triggerAutoBridgeForOrder(
           }),
         ]);
 
-        // Use min(targetWei, available relayer balance) floored to 6dp so Switch micro-fee variance never fails!
-        const usableWeiRaw = usdtBal < targetWei ? usdtBal : targetWei;
-        const usableStr = floorUnitsString(usableWeiRaw, 18, 6).replace(
-          /\.?0+$/,
-          ''
-        );
-        const usableNum = Number(usableStr);
-        if (!Number.isFinite(usableNum) || usableNum < MIN_BRIDGE_AMOUNT) {
-          // Switch may still be broadcasting the BSC USDT transfer — stay pending/idle so next poll retries!
+        // Require at least 98% of expected order USDT to be present before bridging so
+        // residual dust / another order's smaller deposit is NEVER prematurely bridged!
+        const minRequiredWei = (targetWei * 98n) / 100n;
+        if (usdtBal < minRequiredWei) {
           const waiting: SwitchOnrampOrder = {
-            ...current,
+            ...bridgingState,
             bridgeStatus: 'idle',
             bridgeError: null,
+            bridgeAttempts: current.bridgeAttempts ?? 0,
             updatedAt: new Date().toISOString(),
           };
           saveSwitchOnrampOrder(waiting);
           return waiting;
         }
+
+        const usableWeiRaw = usdtBal < targetWei ? usdtBal : targetWei;
+        const rawUsableStr = floorUnitsString(usableWeiRaw, 18, 6);
+        const usableStr = rawUsableStr.includes('.')
+          ? rawUsableStr.replace(/\.?0+$/, '')
+          : rawUsableStr;
+        const bridgeWei = parseUnits(usableStr, 18);
 
         if (bnbBal < parseUnits('0.0003', 18)) {
           throw new Error(
@@ -294,8 +476,7 @@ export async function triggerAutoBridgeForOrder(
           );
         }
 
-        const bridgeWei = parseUnits(usableStr, 18);
-
+        let approveBlockNumber: bigint | undefined;
         if (allowance < bridgeWei) {
           const approveHash = await walletClient.writeContract({
             address: usdtAddr,
@@ -312,7 +493,32 @@ export async function triggerAutoBridgeForOrder(
           if (appReceipt.status !== 'success') {
             throw new Error('Relayer USDT approval reverted on BNB Chain.');
           }
+          approveBlockNumber = appReceipt.blockNumber;
+
+          // Wait briefly for load-balanced fallback BSC RPCs to index updated allowance
+          for (let i = 0; i < 4; i++) {
+            const refreshed = await publicClient
+              .readContract({
+                address: usdtAddr,
+                abi: BEP20_ABI,
+                functionName: 'allowance',
+                args: [account.address, ME_BSC_BRIDGE_CONTRACT],
+              })
+              .catch(() => 0n);
+            if (refreshed >= bridgeWei) break;
+            await new Promise((r) => setTimeout(r, 1200));
+          }
         }
+
+        // Pre-simulate sendToMe before spending gas on mainnet
+        await publicClient.simulateContract({
+          address: ME_BSC_BRIDGE_CONTRACT,
+          abi: ME_BSC_BRIDGE_ABI,
+          functionName: 'sendToMe',
+          args: [usdtAddr, parsedDest.dest.bytes32Destination, bridgeWei],
+          account,
+          ...(approveBlockNumber ? { blockNumber: approveBlockNumber } : {}),
+        });
 
         const txHash = await walletClient.writeContract({
           address: ME_BSC_BRIDGE_CONTRACT,
@@ -324,11 +530,11 @@ export async function triggerAutoBridgeForOrder(
         });
 
         const url = bscScanTxUrl(txHash);
-        // Save txHash immediately before waiting for confirmation so timeout never loses it!
+        // Save intermediate 'submitted' state with txHash immediately so timeouts NEVER lose it
         const submitted: SwitchOnrampOrder = {
-          ...current,
+          ...bridgingState,
           switchStatus: 'completed',
-          bridgeStatus: 'bridged',
+          bridgeStatus: 'submitted',
           bridgeTxHash: txHash,
           bridgeExplorerUrl: url,
           bridgedUsdt: usableStr,
@@ -337,20 +543,40 @@ export async function triggerAutoBridgeForOrder(
         };
         saveSwitchOnrampOrder(submitted);
 
-        // Wait briefly for BSC confirmation (don't overwrite saved hash on timeout)
-        await publicClient
+        // Wait for receipt and explicitly inspect receipt.status
+        const receipt = await publicClient
           .waitForTransactionReceipt({ hash: txHash, timeout: 45_000 })
           .catch(() => null);
 
+        if (receipt?.status === 'success') {
+          const confirmed: SwitchOnrampOrder = {
+            ...submitted,
+            bridgeStatus: 'bridged',
+            updatedAt: new Date().toISOString(),
+          };
+          saveSwitchOnrampOrder(confirmed);
+          return confirmed;
+        }
+
+        if (receipt?.status === 'reverted') {
+          const reverted: SwitchOnrampOrder = {
+            ...submitted,
+            bridgeStatus: 'failed',
+            bridgeError:
+              'Bridge transaction reverted on BNB Smart Chain. Check BscScan or retry.',
+            updatedAt: new Date().toISOString(),
+          };
+          saveSwitchOnrampOrder(reverted);
+          return reverted;
+        }
+
+        // Still pending in mempool — stay 'submitted' so next poll reconciles receipt without double-sending
         return submitted;
       } catch (err) {
         const failed: SwitchOnrampOrder = {
-          ...current,
+          ...bridgingState,
           bridgeStatus: 'failed',
-          bridgeError:
-            err instanceof Error
-              ? err.message
-              : 'Auto-bridge to ME Network failed.',
+          bridgeError: sanitizeBridgeErrorMessage(err),
           updatedAt: new Date().toISOString(),
         };
         saveSwitchOnrampOrder(failed);
@@ -402,6 +628,8 @@ export function createInitialSwitchOrder(params: {
     bridgeExplorerUrl: null,
     bridgeError: null,
     bridgedUsdt: null,
+    bridgeAttempts: 0,
+    lastBridgeAttemptAt: null,
     createdAt: now,
     updatedAt: now,
   };

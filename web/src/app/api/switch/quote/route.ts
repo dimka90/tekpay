@@ -5,12 +5,19 @@ import {
   getSwitchOnrampQuote,
   isSwitchConfigured,
 } from '@/lib/switch';
-import { formatSwitchCurrency, getSwitchCountry } from '@/lib/switch-countries';
+import {
+  findSwitchCountry,
+  formatSwitchCurrency,
+} from '@/lib/switch-countries';
+import { checkSwitchRateLimit } from '@/lib/switch-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  const limited = checkSwitchRateLimit(req, 'quote', 40);
+  if (limited) return limited;
+
   if (!isSwitchConfigured()) {
     return NextResponse.json(
       { ok: false, error: 'Live Switch service is not configured.' },
@@ -28,7 +35,13 @@ export async function POST(req: NextRequest) {
     const amount = Number(body.amount);
 
     if (direction === 'onramp') {
-      const cfg = getSwitchCountry(body.country);
+      const cfg = findSwitchCountry(body.country);
+      if (!cfg) {
+        return NextResponse.json(
+          { ok: false, error: 'Unsupported country code for live Switch deposit.' },
+          { status: 400 }
+        );
+      }
       const exactOutput = Boolean(body.exactOutput);
 
       if (exactOutput) {
@@ -61,7 +74,7 @@ export async function POST(req: NextRequest) {
 
       const [quote, relayer] = await Promise.all([
         getSwitchOnrampQuote({
-          amount: exactOutput ? Number(amount.toFixed(2)) : Number(amount.toFixed(2)),
+          amount: Number(amount.toFixed(2)),
           country: cfg.code,
           exactOutput,
         }),
