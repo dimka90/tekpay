@@ -1,7 +1,8 @@
 import Link from 'next/link';
-import { ArrowDown, ArrowRight } from 'lucide-react';
+import { ArrowDown } from 'lucide-react';
 import { SiteNav } from '@/components/site-nav';
 import { TekPayMark } from '@/components/tekpay-logo';
+import { StartTekPayCta } from '@/components/start-tekpay-cta';
 import { HeroConstellation } from '@/components/hero-constellation';
 import { CapabilityMarquee } from '@/components/capability-marquee';
 import { BentoShowcase } from '@/components/bento-showcase';
@@ -42,13 +43,7 @@ export default function HomePage() {
                 </p>
 
                 <div className="mt-8 flex flex-wrap items-center gap-5">
-                  <Link
-                    href="/app"
-                    className="inline-flex items-center gap-2.5 rounded-full bg-[#0d1117] px-7 py-3.5 text-sm font-semibold text-white hover:bg-[#1e293b] transition-colors"
-                  >
-                    <span>Start with TekPay</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
+                  <StartTekPayCta />
                   <a
                     href="#how-it-works"
                     className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0d1117] hover:text-[#0f4c81] transition-colors"

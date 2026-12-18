@@ -119,28 +119,6 @@ const DEFAULT_FX: FxRatesSnapshot = {
   updatedAt: new Date(0).toISOString(),
 };
 
-const INITIAL_ACTIVITIES: ActivityEntry[] = [
-  {
-    id: 'act-init-1',
-    title: 'Kola Commerce Storefront',
-    subtitle: 'ME ID Verified Escrow · HARBOR-WELCOME-15 (-15%)',
-    amountLabel: '-21.25 tUSDT',
-    direction: 'out',
-    status: 'Settled',
-    txHash: '0x6d13305857ed88448a1504428e143f61ab575b499811fc7230e156b52c4a01f6',
-    timestampIso: '2026-12-14T10:15:00.000Z',
-  },
-  {
-    id: 'act-init-2',
-    title: 'Rogue AI Payee Blocked',
-    subtitle: 'TekPayEscrow reverted RecipientNotVerifiedMeId',
-    amountLabel: '0.00 tUSDT',
-    direction: 'guard',
-    status: 'Blocked',
-    timestampIso: '2026-12-14T09:42:00.000Z',
-  },
-];
-
 const WalletContext = createContext<WalletContextValue | null>(null);
 
 export function useTekPayWallet() {
@@ -183,12 +161,12 @@ function CoreWalletProvider({
   const [sessionLoading, setSessionLoading] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
   const [chainId, setChainId] = useState<number | null>(ME_CHAIN_ID);
-  const [mecBalance, setMecBalance] = useState('12.50');
-  const [tUsdtBalance, setTUsdtBalance] = useState('420.00');
+  const [mecBalance, setMecBalance] = useState('0.00');
+  const [tUsdtBalance, setTUsdtBalance] = useState('0.00');
   const [currency, setCurrency] = useState<DisplayCurrency>('USD');
   const [fx, setFx] = useState<FxRatesSnapshot>(DEFAULT_FX);
   const [hideBalances, setHideBalances] = useState(false);
-  const [activities, setActivities] = useState<ActivityEntry[]>(INITIAL_ACTIVITIES);
+  const [activities, setActivities] = useState<ActivityEntry[]>([]);
   const pathname = usePathname();
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const syncedPrivyAddrRef = useRef<string | null>(null);
@@ -632,8 +610,9 @@ function CoreWalletProvider({
     syncedPrivyAddrRef.current = null;
     setSigningOut(true);
     setServerSession(null);
-    setMecBalance('12.50');
-    setTUsdtBalance('420.00');
+    setMecBalance('0.00');
+    setTUsdtBalance('0.00');
+    setActivities([]);
     setStatusMessage(null);
 
     try {
@@ -702,7 +681,7 @@ function CoreWalletProvider({
         meIdLabel,
         authMode,
         verifiedSignature,
-        sessionLoading,
+        sessionLoading: sessionLoading || (privyConfigured && !privyReady),
         privyConfigured,
         chainId,
         mecBalance,

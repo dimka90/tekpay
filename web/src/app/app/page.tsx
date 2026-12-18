@@ -4,17 +4,18 @@ import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
+  ArrowLeft,
   ChevronRight,
   CreditCard,
   Eye,
   EyeOff,
+  Loader2,
   MessageCircle,
   PlusCircle,
-  Sparkles,
   Store,
-  Wallet,
   X,
 } from 'lucide-react';
+import { TekPayLogo } from '@/components/tekpay-logo';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import {
   WorkspaceShell,
@@ -63,6 +64,8 @@ function WorkspaceInner() {
 
   const {
     address,
+    sessionLoading,
+    privyConfigured,
     mecBalance,
     tUsdtBalance,
     currency,
@@ -73,7 +76,6 @@ function WorkspaceInner() {
     activities,
     connectWithPrivy,
     connectInjectedWallet,
-    enterGuestDemo,
     statusMessage,
     clearStatus,
   } = useTekPayWallet();
@@ -89,6 +91,71 @@ function WorkspaceInner() {
   function openBankWith(prefill: BankTabPrefill) {
     setBankPrefill(prefill);
     setTab(prefill.direction === 'deposit' ? 'deposit' : 'bank');
+  }
+
+  if (sessionLoading) {
+    return (
+      <main className="grid min-h-dvh place-items-center bg-[#f8f9fb] px-4">
+        <div className="inline-flex items-center gap-2.5 text-sm text-[#525d6d]">
+          <Loader2 className="h-4 w-4 animate-spin text-[#0d1117]" />
+          <span>Opening TekPay…</span>
+        </div>
+      </main>
+    );
+  }
+
+  if (!address) {
+    return (
+      <main className="grid min-h-dvh place-items-center bg-[#f8f9fb] px-4 py-10">
+        <div className="w-full max-w-sm rounded-2xl border border-[#e8ecf2] bg-white p-7 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+          <TekPayLogo size="md" />
+
+          <h1 className="mt-6 text-xl font-bold tracking-[-0.02em] text-[#0f172a]">
+            Sign in to TekPay
+          </h1>
+          <p className="mt-1.5 text-xs leading-relaxed text-[#525d6d]">
+            Continue with Email, Google, or your wallet to manage your balance, deposit across 10 African markets, or run your shop.
+          </p>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (privyConfigured) {
+                connectWithPrivy();
+              } else {
+                void connectInjectedWallet();
+              }
+            }}
+            className="mt-6 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-3 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+          >
+            <span>
+              {privyConfigured
+                ? 'Continue with Email, Google, or Wallet'
+                : 'Connect Wallet'}
+            </span>
+          </button>
+
+          {statusMessage && (
+            <p className="mt-3 rounded-xl border border-[#e5e9f0] bg-[#f8f9fb] px-3 py-2 text-xs text-[#334155]">
+              {statusMessage}
+            </p>
+          )}
+
+          <div className="mt-6 pt-4 border-t border-[#f1f3f6] flex items-center justify-between text-xs text-[#64748b]">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1 font-medium text-[#525d6d] hover:text-[#0f172a] transition-colors"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Back to home</span>
+            </Link>
+            <span className="font-mono text-[11px] text-[#94a3b8]">
+              ME Network
+            </span>
+          </div>
+        </div>
+      </main>
+    );
   }
 
   return (
@@ -217,34 +284,6 @@ function WorkspaceInner() {
                 </button>
               </div>
             </div>
-
-            {!address && (
-              <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-6 sm:px-7 py-3.5 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={connectWithPrivy}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>Sign in with Email / Google</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void connectInjectedWallet()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#e5e9f0] bg-white px-3.5 py-2 text-xs font-medium text-[#0f172a] hover:bg-[#f8f9fb] cursor-pointer"
-                >
-                  <Wallet className="h-3.5 w-3.5 text-[#64748b]" />
-                  <span>MetaMask</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void enterGuestDemo()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#e5e9f0] bg-white px-3.5 py-2 text-xs font-medium text-[#525d6d] hover:text-[#0f172a] cursor-pointer"
-                >
-                  <span>Sandbox Demo</span>
-                </button>
-              </div>
-            )}
           </section>
 
           {/* Block 2: 4 Clean Action Tiles */}
@@ -264,7 +303,7 @@ function WorkspaceInner() {
               },
               {
                 title: 'Deposit',
-                sub: 'Naira, BNB & TRON',
+                sub: 'Bank, MoMo, BNB & TRON',
                 icon: PlusCircle,
                 onClick: () => setTab('deposit'),
               },

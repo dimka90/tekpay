@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowUpRight,
   Check,
@@ -125,7 +126,9 @@ function StarburstIcon({ className }: { className?: string }) {
 }
 
 export function HeroConstellation() {
-  const { currency, fx } = useTekPayWallet();
+  const router = useRouter();
+  const { address, privyConfigured, connectWithPrivy, currency, fx } =
+    useTekPayWallet();
   const [phaseIdx, setPhaseIdx] = useState(0);
   const [liveBlock, setLiveBlock] = useState<number | null>(null);
 
@@ -399,9 +402,16 @@ export function HeroConstellation() {
         </div>
 
         {/* 6. BOTTOM-RIGHT SLEEK EXECUTIVE PILL */}
-        <Link
-          href="/app"
-          className="group absolute bottom-0 right-2 z-20 inline-flex items-center gap-3 rounded-[18px] bg-[#0d1117] px-4 py-3 text-white shadow-[0_14px_32px_rgba(13,17,23,0.2)] transition-all duration-200 hover:bg-[#1e293b]"
+        <button
+          type="button"
+          onClick={() => {
+            if (address || !privyConfigured) {
+              router.push('/app');
+            } else {
+              connectWithPrivy();
+            }
+          }}
+          className="group absolute bottom-0 right-2 z-20 inline-flex items-center gap-3 rounded-[18px] bg-[#0d1117] px-4 py-3 text-left text-white shadow-[0_14px_32px_rgba(13,17,23,0.2)] transition-all duration-200 hover:bg-[#1e293b] cursor-pointer"
         >
           <StarburstIcon className="h-5 w-5 shrink-0 text-sky-300 transition-transform duration-500 group-hover:rotate-45" />
           <div className="leading-tight">
@@ -413,7 +423,7 @@ export function HeroConstellation() {
             </p>
           </div>
           <ArrowUpRight className="ml-0.5 h-3.5 w-3.5 shrink-0 text-sky-300 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-        </Link>
+        </button>
       </div>
 
       {/* MOBILE CLEAN RESPONSIVE STACK */}

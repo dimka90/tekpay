@@ -29,7 +29,6 @@ export function SiteNav() {
     connectWithPrivy,
     signInWithEmail,
     connectInjectedWallet,
-    enterGuestDemo,
     disconnect,
   } = useTekPayWallet();
 
@@ -389,21 +388,6 @@ export function SiteNav() {
                   MetaMask / ME Wallet (SIWE Sign)
                 </span>
                 <ArrowRight className="h-4 w-4 text-[#64748b]" />
-              </button>
-
-              <button
-                type="button"
-                disabled={authBusy}
-                onClick={async () => {
-                  setAuthBusy(true);
-                  await enterGuestDemo();
-                  setAuthBusy(false);
-                  setAuthModalOpen(false);
-                  router.push('/app');
-                }}
-                className="w-full rounded-2xl bg-[#f1f5f9] px-5 py-3 text-xs font-bold text-[#475569] hover:bg-[#e2e8f0] hover:text-[#0d1117] transition-colors cursor-pointer"
-              >
-                Try Sandbox Demo (No Wallet Needed)
               </button>
 
               <p className="pt-1 flex items-center justify-center gap-1.5 text-[11px] text-[#64748b]">
