@@ -28,6 +28,12 @@ import {
   parseMeBridgeDestination,
   transferBscUsdtForSwitchOfframp,
 } from '@/lib/me-bridge';
+import {
+  formatSwitchCurrency,
+  getSwitchCountry,
+  SWITCH_AFRICAN_COUNTRIES,
+  type SwitchCountryCode,
+} from '@/lib/switch-countries';
 import { formatWalletError } from '@/lib/wallet-errors';
 
 interface SwitchBank {
@@ -36,6 +42,9 @@ interface SwitchBank {
 }
 
 interface SwitchQuote {
+  country?: SwitchCountryCode;
+  currency?: string;
+  channel?: 'BANK' | 'MOBILEMONEY';
   rate: number;
   settlement: string;
   expiry: string | null;
@@ -47,12 +56,18 @@ interface SwitchQuote {
 
 interface ActiveOnrampSession {
   reference: string;
+  country?: SwitchCountryCode;
+  currency?: string;
+  channel?: 'BANK' | 'MOBILEMONEY';
+  sourceAmount?: number;
   amountNgn: number;
   expectedUsdt: number;
   rate: number;
   bankName: string;
   accountNumber: string;
   accountName: string;
+  paymentUrl?: string | null;
+  note?: string[];
   expiresAt: string | null;
   userDestMe: string;
   deliveryMode: 'auto-bridge' | 'direct-bsc';
@@ -115,7 +130,7 @@ function shortAddr(addr: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Live Switch Naira Deposit (NGN -> BSC USDT -> Auto-Bridge to ME Mainnet)
+// Live Switch Pan-African Deposit (10 Countries -> BSC USDT -> ME Mainnet)
 // ---------------------------------------------------------------------------
 
 export function SwitchLiveOnrampCard({
@@ -131,7 +146,9 @@ export function SwitchLiveOnrampCard({
     useTekPayWallet();
   const hasRealWallet = Boolean(address && authMode !== 'guest');
 
-  const [amountNgn, setAmountNgn] = useState('5000');
+  const [countryCode, setCountryCode] = useState<SwitchCountryCode>('NG');
+  const countryCfg = useMemo(() => getSwitchCountry(countryCode), [countryCode]);
+  const [amountFiat, setAmountFiat] = useState('5000');
   const [destinationInput, setDestinationInput] = useState('');
   const [holderName, setHolderName] = useState('');
   const [quote, setQuote] = useState<SwitchQuote | null>(null);
@@ -162,13 +179,17 @@ export function SwitchLiveOnrampCard({
     setDestinationInput((prev) => (prev.trim() ? prev : meAddr || address));
   }, [address]);
 
-  // Live Switch NGN -> USDT quote (immediate on first load, debounced on edits)
+  // Live Switch Local Fiat -> USDT quote (immediate on first load / country switch, debounced on typing)
   useEffect(() => {
     if (session) return;
-    const num = Math.round(Number(amountNgn) || 0);
-    if (num < 2000) {
+    const num = Number(amountFiat) || 0;
+    if (num < countryCfg.minAmount) {
       setQuote(null);
-      setQuoteError(num > 0 ? 'Minimum live Naira deposit is ₦2,000.' : null);
+      setQuoteError(
+        num > 0
+          ? `Minimum live deposit for ${countryCfg.name} is ${formatSwitchCurrency(countryCfg.minAmount, countryCfg)}.`
+          : null
+      );
       return;
     }
 
@@ -182,7 +203,11 @@ export function SwitchLiveOnrampCard({
         const res = await fetch('/api/switch/quote', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ direction: 'onramp', amount: num }),
+          body: JSON.stringify({
+            direction: 'onramp',
+            country: countryCfg.code,
+            amount: num,
+          }),
         });
         const data = await res.json();
         if (cancelled) return;
@@ -196,7 +221,7 @@ export function SwitchLiveOnrampCard({
       } catch {
         if (!cancelled) {
           setQuote(null);
-          setQuoteError('Could not load live Naira rate right now.');
+          setQuoteError('Could not load live conversion rate right now.');
         }
       } finally {
         if (!cancelled) setQuoteLoading(false);
@@ -207,7 +232,7 @@ export function SwitchLiveOnrampCard({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [amountNgn, session]);
+  }, [amountFiat, countryCfg, session]);
 
   const pollSessionStatus = useCallback(
     async (refToPoll: string) => {
@@ -242,6 +267,12 @@ export function SwitchLiveOnrampCard({
           };
           writeStoredJson(ONRAMP_STORAGE_KEY, next);
 
+          const sessCfg = getSwitchCountry(next.country || 'NG');
+          const fiatLabel = formatSwitchCurrency(
+            next.sourceAmount ?? next.amountNgn,
+            sessCfg
+          );
+
           // Log Activity once on final completion
           if (
             next.bridgeStatus === 'bridged' &&
@@ -250,8 +281,8 @@ export function SwitchLiveOnrampCard({
           ) {
             loggedRefs.current.add(next.reference);
             addActivity({
-              title: 'Live Naira Deposit → ME Mainnet',
-              subtitle: `₦${next.amountNgn.toLocaleString('en-US')} via Switch · Auto-bridged`,
+              title: `${sessCfg.name} Deposit → ME Mainnet`,
+              subtitle: `${fiatLabel} via Switch · Auto-bridged`,
               amountLabel: `+${next.bridgedUsdt || next.expectedUsdt.toFixed(2)} USDT`,
               direction: 'in',
               status: 'Settled',
@@ -266,8 +297,8 @@ export function SwitchLiveOnrampCard({
           ) {
             loggedRefs.current.add(next.reference);
             addActivity({
-              title: 'Live Naira Deposit (BNB Chain)',
-              subtitle: `₦${next.amountNgn.toLocaleString('en-US')} via Switch`,
+              title: `${sessCfg.name} Deposit (BNB Chain)`,
+              subtitle: `${fiatLabel} via Switch`,
               amountLabel: `+${next.expectedUsdt.toFixed(2)} USDT`,
               direction: 'in',
               status: 'Settled',
@@ -321,11 +352,22 @@ export function SwitchLiveOnrampCard({
     [destinationInput]
   );
 
+  function handleCountryChange(nextCode: SwitchCountryCode) {
+    const nextCfg = getSwitchCountry(nextCode);
+    firstOnrampQuoteRef.current = true;
+    setCountryCode(nextCfg.code);
+    setAmountFiat(String(nextCfg.defaultAmount));
+    setError(null);
+    setQuoteError(null);
+  }
+
   async function startLiveDeposit() {
     setError(null);
-    const num = Math.round(Number(amountNgn) || 0);
-    if (num < 2000) {
-      setError('Minimum live Naira deposit is ₦2,000.');
+    const num = Number(amountFiat) || 0;
+    if (num < countryCfg.minAmount) {
+      setError(
+        `Minimum live deposit for ${countryCfg.name} is ${formatSwitchCurrency(countryCfg.minAmount, countryCfg)}.`
+      );
       return;
     }
     const parsedDest = parseMeBridgeDestination(destinationInput);
@@ -340,14 +382,15 @@ export function SwitchLiveOnrampCard({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          amountNgn: num,
+          amount: num,
+          country: countryCfg.code,
           destinationInput: destinationInput.trim(),
           holderName: holderName.trim() || undefined,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Could not generate transfer account.');
+        throw new Error(data.error || 'Could not generate payment instructions.');
       }
 
       const ord = data.order as ActiveOnrampSession;
@@ -357,7 +400,7 @@ export function SwitchLiveOnrampCard({
       setError(
         err instanceof Error
           ? err.message
-          : 'Could not start live Naira deposit.'
+          : 'Could not start live deposit right now.'
       );
     } finally {
       setBusy(false);
@@ -370,7 +413,12 @@ export function SwitchLiveOnrampCard({
     writeStoredJson(ONRAMP_STORAGE_KEY, null);
   }
 
-  const ngnNum = Math.round(Number(amountNgn) || 0);
+  const fiatNum = Number(amountFiat) || 0;
+  const sessionCountry = getSwitchCountry(session?.country || 'NG');
+  const sessionAmount = session ? (session.sourceAmount ?? session.amountNgn) : 0;
+  const sessionAmountDisplay = session
+    ? formatSwitchCurrency(sessionAmount, sessionCountry)
+    : '';
 
   return (
     <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
@@ -381,7 +429,8 @@ export function SwitchLiveOnrampCard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-sm font-semibold text-[#0f172a]">
-                Transfer ₦{session.amountNgn.toLocaleString('en-US')} to complete deposit
+                Pay {sessionAmountDisplay} ({sessionCountry.name} ·{' '}
+                {sessionCountry.channelLabel})
               </p>
               <p className="mt-0.5 text-xs text-[#525d6d]">
                 {session.deliveryMode === 'auto-bridge'
@@ -398,17 +447,29 @@ export function SwitchLiveOnrampCard({
             </button>
           </div>
 
+          {session.paymentUrl && (
+            <a
+              href={session.paymentUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors"
+            >
+              <span>Complete via {sessionCountry.channelLabel}</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          )}
+
           <div className="rounded-xl bg-[#f8f9fb] divide-y divide-[#e8ecf2] text-xs">
             <div className="px-4 py-3 flex items-center justify-between gap-3">
               <span className="text-[#525d6d]">Exact amount</span>
               <div className="flex items-center gap-2">
                 <span className="font-mono font-bold text-sm text-[#0f172a] tabular-nums">
-                  ₦{session.amountNgn.toLocaleString('en-US')}
+                  {sessionAmountDisplay}
                 </span>
                 <button
                   type="button"
-                  onClick={() => copyValue('amt', String(session.amountNgn))}
-                  aria-label="Copy Naira amount"
+                  onClick={() => copyValue('amt', String(sessionAmount))}
+                  aria-label="Copy amount"
                   className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-[#0f172a] border border-[#e2e8f0] hover:bg-[#f3f5f8] cursor-pointer"
                 >
                   {copiedKey === 'amt' ? (
@@ -421,45 +482,72 @@ export function SwitchLiveOnrampCard({
               </div>
             </div>
 
-            <div className="px-4 py-3 flex items-center justify-between gap-3">
-              <span className="text-[#525d6d]">Bank</span>
-              <span className="font-semibold text-[#0f172a] text-right">
-                {session.bankName}
-              </span>
-            </div>
-
-            <div className="px-4 py-3 flex items-center justify-between gap-3">
-              <span className="text-[#525d6d]">Account number</span>
-              <div className="flex items-center gap-2">
-                <span className="font-mono font-bold text-sm text-[#0f172a] tracking-wide">
-                  {session.accountNumber}
+            {session.bankName && (
+              <div className="px-4 py-3 flex items-center justify-between gap-3">
+                <span className="text-[#525d6d]">
+                  {sessionCountry.channel === 'MOBILEMONEY' ? 'Provider' : 'Bank'}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => copyValue('acct', session.accountNumber)}
-                  aria-label="Copy bank account number"
-                  className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-[#0f172a] border border-[#e2e8f0] hover:bg-[#f3f5f8] cursor-pointer"
-                >
-                  {copiedKey === 'acct' ? (
-                    <Check className="h-3 w-3 text-emerald-700" />
-                  ) : (
-                    <Copy className="h-3 w-3" />
-                  )}
-                  <span>{copiedKey === 'acct' ? 'Copied' : 'Copy'}</span>
-                </button>
+                <span className="font-semibold text-[#0f172a] text-right">
+                  {session.bankName}
+                </span>
               </div>
-            </div>
+            )}
 
-            <div className="px-4 py-3 flex items-center justify-between gap-3">
-              <span className="text-[#525d6d]">Account name</span>
-              <span className="font-semibold text-[#0f172a] text-right">
-                {session.accountName}
-              </span>
-            </div>
+            {session.accountNumber && (
+              <div className="px-4 py-3 flex items-center justify-between gap-3">
+                <span className="text-[#525d6d]">
+                  {sessionCountry.channel === 'MOBILEMONEY'
+                    ? 'Paybill / Number'
+                    : 'Account number'}
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono font-bold text-sm text-[#0f172a] tracking-wide">
+                    {session.accountNumber}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => copyValue('acct', session.accountNumber)}
+                    aria-label="Copy account or paybill number"
+                    className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-[#0f172a] border border-[#e2e8f0] hover:bg-[#f3f5f8] cursor-pointer"
+                  >
+                    {copiedKey === 'acct' ? (
+                      <Check className="h-3 w-3 text-emerald-700" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                    <span>{copiedKey === 'acct' ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {session.accountName && (
+              <div className="px-4 py-3 flex items-center justify-between gap-3">
+                <span className="text-[#525d6d]">Account name</span>
+                <span className="font-semibold text-[#0f172a] text-right">
+                  {session.accountName}
+                </span>
+              </div>
+            )}
+
+            {Array.isArray(session.note) && session.note.length > 0 && (
+              <div className="px-4 py-3 space-y-1">
+                <span className="block text-[#525d6d] font-medium">
+                  Instructions
+                </span>
+                <ul className="space-y-1 text-[#0f172a]">
+                  {session.note.map((line, i) => (
+                    <li key={i} className="leading-relaxed">
+                      {line}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {formatExpiry(session.expiresAt) && (
               <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-[11.5px] text-[#64748b]">
-                <span>Transfer before</span>
+                <span>Complete before</span>
                 <span className="font-mono">{formatExpiry(session.expiresAt)}</span>
               </div>
             )}
@@ -527,8 +615,8 @@ export function SwitchLiveOnrampCard({
             <div className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-4 py-3 text-xs text-[#991b1b] flex items-center justify-between gap-3">
               <span>
                 {session.switchStatus === 'expired'
-                  ? 'This transfer account expired before payment arrived.'
-                  : 'This transfer could not be completed.'}
+                  ? 'This payment session expired before funds arrived.'
+                  : 'This payment could not be completed.'}
               </span>
               <button
                 type="button"
@@ -544,10 +632,10 @@ export function SwitchLiveOnrampCard({
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0f4c81] shrink-0" />
                 <span>
                   {session.switchStatus === 'completed'
-                    ? 'Transfer confirmed — auto-depositing USDT to ME Mainnet…'
+                    ? 'Payment confirmed — auto-depositing USDT to ME Mainnet…'
                     : session.switchStatus === 'processing'
-                      ? 'Bank transfer detected — settling USDT…'
-                      : 'Waiting for your bank transfer…'}
+                      ? 'Payment detected — settling USDT…'
+                      : `Waiting for your ${sessionCountry.channelLabel.toLowerCase()}…`}
                 </span>
               </span>
               <button
@@ -567,22 +655,51 @@ export function SwitchLiveOnrampCard({
       ) : (
         <>
           <div className="p-5 sm:p-6 space-y-4">
+            {/* Country & Rail Selector (10 Live African Markets) */}
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="switch-onramp-country"
+                  className="text-xs font-semibold text-[#525d6d]"
+                >
+                  Country &amp; payment rail
+                </label>
+                <span className="text-[11px] font-medium text-[#64748b]">
+                  {countryCfg.providers}
+                </span>
+              </div>
+              <select
+                id="switch-onramp-country"
+                value={countryCfg.code}
+                onChange={(e) =>
+                  handleCountryChange(e.target.value as SwitchCountryCode)
+                }
+                className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-medium text-[#0f172a] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150 cursor-pointer"
+              >
+                {SWITCH_AFRICAN_COUNTRIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.name} ({c.currency} · {c.channelLabel})
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label
-                  htmlFor="switch-onramp-ngn"
+                  htmlFor="switch-onramp-amount"
                   className="block text-xs font-semibold text-[#525d6d]"
                 >
-                  Deposit amount (NGN ₦)
+                  Deposit amount ({countryCfg.currency})
                 </label>
                 <input
-                  id="switch-onramp-ngn"
+                  id="switch-onramp-amount"
                   type="number"
-                  min="2000"
-                  step="500"
-                  value={amountNgn}
+                  min={countryCfg.minAmount}
+                  step={countryCfg.step}
+                  value={amountFiat}
                   onChange={(e) => {
-                    setAmountNgn(e.target.value);
+                    setAmountFiat(e.target.value);
                     setError(null);
                   }}
                   className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
@@ -594,14 +711,19 @@ export function SwitchLiveOnrampCard({
                   htmlFor="switch-onramp-holder"
                   className="block text-xs font-semibold text-[#525d6d]"
                 >
-                  Sender name <span className="font-normal text-[#94a3b8]">(optional)</span>
+                  Sender name{' '}
+                  <span className="font-normal text-[#94a3b8]">(optional)</span>
                 </label>
                 <input
                   id="switch-onramp-holder"
                   type="text"
                   value={holderName}
                   onChange={(e) => setHolderName(e.target.value)}
-                  placeholder="Name on your bank account"
+                  placeholder={
+                    countryCfg.channel === 'MOBILEMONEY'
+                      ? 'Name on your mobile money account'
+                      : 'Name on your bank account'
+                  }
                   className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
                 />
               </div>
@@ -669,9 +791,9 @@ export function SwitchLiveOnrampCard({
               </p>
               <p className="mt-0.5 text-[11px] text-[#64748b] tabular-nums">
                 {quote
-                  ? `₦${Math.round(quote.rate).toLocaleString('en-US')} / USD · ${quote.settlement}`
+                  ? `${formatSwitchCurrency(quote.rate, countryCfg)} / USD · ${quote.settlement}`
                   : autoBridgeReady
-                    ? 'Bank transfer converts & bridges automatically'
+                    ? `${countryCfg.channelLabel} converts & bridges automatically`
                     : '1-click move to ME Mainnet once USDT arrives'}
               </p>
             </div>
@@ -691,7 +813,7 @@ export function SwitchLiveOnrampCard({
                 disabled={
                   busy ||
                   quoteLoading ||
-                  ngnNum < 2000 ||
+                  fiatNum < countryCfg.minAmount ||
                   !destValidation?.ok
                 }
                 onClick={() => void startLiveDeposit()}
@@ -704,8 +826,10 @@ export function SwitchLiveOnrampCard({
                 )}
                 <span>
                   {busy
-                    ? 'Generating account…'
-                    : `Get transfer account`}
+                    ? 'Preparing payment…'
+                    : countryCfg.channel === 'MOBILEMONEY'
+                      ? 'Get Mobile Money details'
+                      : 'Get transfer account'}
                 </span>
               </button>
             )}

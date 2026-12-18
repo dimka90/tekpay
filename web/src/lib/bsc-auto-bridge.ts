@@ -26,6 +26,10 @@ import {
 
 export interface SwitchOnrampOrder {
   reference: string;
+  country: string;
+  currency: string;
+  channel: 'BANK' | 'MOBILEMONEY';
+  sourceAmount: number;
   amountNgn: number;
   expectedUsdt: number;
   rate: number;
@@ -37,6 +41,8 @@ export interface SwitchOnrampOrder {
   bankName: string;
   accountNumber: string;
   accountName: string;
+  paymentUrl: string | null;
+  note: string[];
   expiresAt: string | null;
   switchStatus: 'waiting' | 'processing' | 'completed' | 'failed' | 'expired';
   bridgeStatus: 'idle' | 'bridging' | 'bridged' | 'failed' | 'manual';
@@ -366,6 +372,10 @@ export async function triggerAutoBridgeForOrder(
 
 export function createInitialSwitchOrder(params: {
   reference: string;
+  country: string;
+  currency: string;
+  channel: 'BANK' | 'MOBILEMONEY';
+  sourceAmount: number;
   amountNgn: number;
   expectedUsdt: number;
   rate: number;
@@ -377,6 +387,8 @@ export function createInitialSwitchOrder(params: {
   bankName: string;
   accountNumber: string;
   accountName: string;
+  paymentUrl: string | null;
+  note: string[];
   expiresAt: string | null;
 }): SwitchOnrampOrder {
   const now = new Date().toISOString();

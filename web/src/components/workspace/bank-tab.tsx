@@ -618,11 +618,11 @@ export function BankTab({
         <span className="text-xs font-semibold text-[#0f172a]">
           {isLive
             ? context === 'deposit'
-              ? 'Live Naira · Switch'
-              : 'Live Bank Payout · Switch'
+              ? 'Live · Switch (10 countries)'
+              : 'Live Payout · Switch'
             : context === 'deposit'
-              ? 'Testnet Naira · Paystack'
-              : 'Testnet Bank · Paystack'}
+              ? 'Testnet · Paystack'
+              : 'Testnet · Paystack'}
         </span>
         <div
           role="group"
@@ -669,7 +669,7 @@ export function BankTab({
           <p className="mt-0.5 text-xs text-[#525d6d] tabular-nums">
             {activeDirection === 'deposit'
               ? switchConfig.configured
-                ? 'Naira (Live & Testnet), BNB Chain, TRON, or Testnet'
+                ? '10 African countries (Bank & MoMo), BNB Chain, TRON, or Testnet'
                 : `Naira, BNB Chain, TRON, or Testnet · ${formatNgnRate(fx.rates.NGN)} / USD`
               : withdrawRail === 'wallet'
                 ? 'Send tUSDT or MEC to any external wallet'
@@ -1238,7 +1238,7 @@ export function BankTab({
                   : 'text-[#525d6d] hover:text-[#0f172a]'
               }`}
             >
-              Naira
+              {switchConfig.configured ? 'Bank & MoMo' : 'Naira'}
             </button>
             <button
               type="button"

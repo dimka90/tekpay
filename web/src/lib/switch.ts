@@ -1,14 +1,20 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import https from 'node:https';
 import { isAddress } from 'viem';
+import {
+  getSwitchCountry,
+  type SwitchChannel,
+  type SwitchCountryCode,
+  type SwitchCurrencyCode,
+} from './switch-countries';
 
 const SWITCH_BASE_URL = (
   process.env.SWITCH_BASE_URL || 'https://api.onswitch.xyz'
 ).replace(/\/+$/, '');
 const SWITCH_ASSET = 'bsc:usdt';
-const COUNTRY = 'NG';
-const CURRENCY = 'NGN';
-const CHANNEL = 'BANK';
+const DEFAULT_COUNTRY = 'NG';
+const DEFAULT_CURRENCY = 'NGN';
+const DEFAULT_CHANNEL = 'BANK';
 const TIMEOUT_MS = 25_000;
 const MAX_RESPONSE_BYTES = 512 * 1024;
 const REPLAY_WINDOW_MS = 5 * 60_000;
@@ -20,6 +26,9 @@ export interface SwitchBank {
 }
 
 export interface SwitchQuote {
+  country: SwitchCountryCode;
+  currency: SwitchCurrencyCode;
+  channel: SwitchChannel;
   rate: number;
   settlement: string;
   expiry: string | null;
@@ -32,6 +41,10 @@ export interface SwitchQuote {
 export interface SwitchOnrampInstructions {
   reference: string;
   status: string;
+  country: SwitchCountryCode;
+  currency: SwitchCurrencyCode;
+  channel: SwitchChannel;
+  sourceAmount: number;
   amountNgn: number;
   usdtAmount: number;
   rate: number;
@@ -39,6 +52,7 @@ export interface SwitchOnrampInstructions {
   bankCode: string | null;
   accountNumber: string;
   accountName: string;
+  paymentUrl: string | null;
   expiresAt: string | null;
   note: string[];
 }
@@ -64,17 +78,29 @@ interface SwitchRawPayment {
   rate?: number;
   expiry?: string;
   settlement?: string;
+  payment_url?: string;
+  checkout_url?: string;
+  url?: string;
+  link?: string;
   source?: { amount?: number; currency?: string };
   destination?: { amount?: number; currency?: string };
   deposit?: {
     amount?: number;
     address?: string;
-    note?: string[];
+    note?: string[] | string;
     expires_at?: string;
     account_number?: string;
     account_name?: string;
     bank_code?: string;
     bank_name?: string;
+    payment_url?: string;
+    checkout_url?: string;
+    url?: string;
+    link?: string;
+    phone?: string;
+    shortcode?: string;
+    paybill?: string;
+    provider?: string;
   };
 }
 
@@ -198,10 +224,17 @@ function switchRequest<T>(
             parsed.data !== undefined;
           if (!ok) {
             const rawMsg = String(parsed?.message || '');
+            const minMatch = rawMsg.match(
+              /Minimum amount per transaction is [0-9,.\s]+[A-Z]{3}/i
+            );
+            if (minMatch) {
+              finish(new Error(`${minMatch[0]}.`));
+              return;
+            }
             if (/minimum|at least|below|too small|less than/i.test(rawMsg)) {
               finish(
                 new Error(
-                  'Amount is below the minimum supported for live Naira conversion (try ₦2,000 or more).'
+                  'Amount is below the minimum supported for this payment method.'
                 )
               );
               return;
@@ -247,7 +280,7 @@ export async function getSwitchBanks(): Promise<SwitchBank[]> {
   }
   const rows = await switchRequest<SwitchBank[]>(
     'GET',
-    `/institution?country=${COUNTRY}&channel=${CHANNEL}`
+    `/institution?country=${DEFAULT_COUNTRY}&channel=${DEFAULT_CHANNEL}`
   );
   const banks = rows
     .filter((r) => r?.code && r?.name)
@@ -265,7 +298,7 @@ export async function lookupSwitchAccountName(
     'POST',
     '/institution/lookup',
     {
-      country: COUNTRY,
+      country: DEFAULT_COUNTRY,
       beneficiary: {
         account_number: accountNumber,
         bank_code: bankCode.trim(),
@@ -275,24 +308,33 @@ export async function lookupSwitchAccountName(
   return data.account_name ? String(data.account_name).trim() : null;
 }
 
-export async function getSwitchOnrampQuote(
-  amountNgn: number
-): Promise<SwitchQuote> {
+export async function getSwitchOnrampQuote(params: {
+  amount: number;
+  country?: string;
+  exactOutput?: boolean;
+}): Promise<SwitchQuote> {
+  const cfg = getSwitchCountry(params.country);
+  const exactOutput = Boolean(params.exactOutput);
   const data = await switchRequest<SwitchRawPayment>('POST', '/onramp/quote', {
-    amount: amountNgn,
-    country: COUNTRY,
-    currency: CURRENCY,
+    amount: params.amount,
+    country: cfg.code,
+    currency: cfg.currency,
     asset: SWITCH_ASSET,
-    channel: CHANNEL,
-    exact_output: false,
+    channel: cfg.channel,
+    exact_output: exactOutput,
   });
   return {
+    country: cfg.code,
+    currency: cfg.currency,
+    channel: cfg.channel,
     rate: Number(data.rate || 0),
     settlement: data.settlement || '30–120 seconds',
     expiry: data.expiry || null,
-    sourceAmount: Number(data.source?.amount || amountNgn),
-    sourceCurrency: data.source?.currency || 'NGN',
-    destinationAmount: Number(data.destination?.amount || 0),
+    sourceAmount: Number(data.source?.amount || (exactOutput ? 0 : params.amount)),
+    sourceCurrency: data.source?.currency || cfg.currency,
+    destinationAmount: Number(
+      data.destination?.amount || (exactOutput ? params.amount : 0)
+    ),
     destinationCurrency: data.destination?.currency || 'USDT',
   };
 }
@@ -302,13 +344,16 @@ export async function getSwitchOfframpQuote(
 ): Promise<SwitchQuote> {
   const data = await switchRequest<SwitchRawPayment>('POST', '/offramp/quote', {
     amount: amountUsdt,
-    country: COUNTRY,
-    currency: CURRENCY,
+    country: DEFAULT_COUNTRY,
+    currency: DEFAULT_CURRENCY,
     asset: SWITCH_ASSET,
-    channel: CHANNEL,
+    channel: DEFAULT_CHANNEL,
     exact_output: false,
   });
   return {
+    country: 'NG',
+    currency: 'NGN',
+    channel: 'BANK',
     rate: Number(data.rate || 0),
     settlement: data.settlement || '30–120 seconds',
     expiry: data.expiry || null,
@@ -321,7 +366,9 @@ export async function getSwitchOfframpQuote(
 
 export async function initiateSwitchOnramp(params: {
   reference: string;
-  amountNgn: number;
+  amount: number;
+  country?: string;
+  exactOutput?: boolean;
   walletAddress: string;
   holderName?: string;
   callbackUrl?: string;
@@ -329,15 +376,17 @@ export async function initiateSwitchOnramp(params: {
   if (!isAddress(params.walletAddress)) {
     throw new Error('A valid EVM wallet address is required.');
   }
+  const cfg = getSwitchCountry(params.country);
+  const exactOutput = Boolean(params.exactOutput);
   const data = await switchRequest<SwitchRawPayment>(
     'POST',
     '/onramp/initiate',
     {
-      amount: params.amountNgn,
-      country: COUNTRY,
-      currency: CURRENCY,
+      amount: params.amount,
+      country: cfg.code,
+      currency: cfg.currency,
       asset: SWITCH_ASSET,
-      channel: CHANNEL,
+      channel: cfg.channel,
       beneficiary: {
         holder_type: 'INDIVIDUAL',
         holder_name: switchBeneficiaryName(params.holderName),
@@ -345,27 +394,70 @@ export async function initiateSwitchOnramp(params: {
       },
       reference: params.reference,
       ...(params.callbackUrl ? { callback_url: params.callbackUrl } : {}),
-      exact_output: false,
+      exact_output: exactOutput,
     }
   );
 
   const dep = data.deposit;
-  if (!dep?.account_number) {
-    throw new Error('Switch did not return a bank transfer account. Please try again.');
+  const rawPaymentUrl =
+    dep?.payment_url ||
+    dep?.checkout_url ||
+    dep?.url ||
+    dep?.link ||
+    data.payment_url ||
+    data.checkout_url ||
+    data.url ||
+    data.link ||
+    null;
+  const paymentUrl =
+    rawPaymentUrl && /^https:\/\//i.test(String(rawPaymentUrl).trim())
+      ? String(rawPaymentUrl).trim()
+      : null;
+
+  const accountNumber = String(
+    dep?.account_number || dep?.paybill || dep?.shortcode || dep?.phone || ''
+  ).trim();
+  const noteList = Array.isArray(dep?.note)
+    ? dep.note.map((x) => String(x)).filter(Boolean)
+    : typeof dep?.note === 'string' && dep.note.trim()
+      ? [dep.note.trim()]
+      : [];
+
+  if (!accountNumber && !paymentUrl && noteList.length === 0) {
+    throw new Error(
+      'Switch did not return payment instructions for this country. Please try again.'
+    );
   }
+
+  const sourceAmount = Number(
+    data.source?.amount || dep?.amount || (exactOutput ? 0 : params.amount)
+  );
+  const usdtAmount = Number(
+    data.destination?.amount || (exactOutput ? params.amount : 0)
+  );
 
   return {
     reference: params.reference,
     status: String(data.status || 'AWAITING_DEPOSIT').toUpperCase(),
-    amountNgn: Number(data.source?.amount || params.amountNgn),
-    usdtAmount: Number(data.destination?.amount || 0),
+    country: cfg.code,
+    currency: cfg.currency,
+    channel: cfg.channel,
+    sourceAmount,
+    amountNgn: sourceAmount,
+    usdtAmount,
     rate: Number(data.rate || 0),
-    bankName: dep.bank_name || 'Bank Transfer',
-    bankCode: dep.bank_code || null,
-    accountNumber: dep.account_number,
-    accountName: dep.account_name || 'Switch Escrow',
-    expiresAt: dep.expires_at || null,
-    note: Array.isArray(dep.note) ? dep.note : [],
+    bankName:
+      dep?.bank_name ||
+      dep?.provider ||
+      (cfg.channel === 'MOBILEMONEY'
+        ? `${cfg.name} Mobile Money`
+        : 'Bank Transfer'),
+    bankCode: dep?.bank_code || null,
+    accountNumber,
+    accountName: dep?.account_name || 'Switch Escrow',
+    paymentUrl,
+    expiresAt: dep?.expires_at || data.expiry || null,
+    note: noteList,
   };
 }
 
@@ -386,10 +478,10 @@ export async function initiateSwitchOfframp(params: {
     '/offramp/initiate',
     {
       amount: params.amountUsdt,
-      country: COUNTRY,
-      currency: CURRENCY,
+      country: DEFAULT_COUNTRY,
+      currency: DEFAULT_CURRENCY,
       asset: SWITCH_ASSET,
-      channel: CHANNEL,
+      channel: DEFAULT_CHANNEL,
       beneficiary: {
         account_number: params.accountNumber,
         bank_code: params.bankCode,

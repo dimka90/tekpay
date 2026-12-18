@@ -3,7 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getAddress, isAddress } from 'viem';
 
-export type ShopOrderMethod = 'Naira' | 'tUSDT' | 'MEC' | 'BNB' | 'TRON';
+export type ShopOrderMethod =
+  | 'Naira'
+  | 'Mobile Money'
+  | 'tUSDT'
+  | 'MEC'
+  | 'BNB'
+  | 'TRON';
 export type ShopOrderStatus =
   | 'Paid'
   | 'Escrow Protected'
@@ -81,6 +87,7 @@ export function listOrdersByMerchant(merchantWallet: string): ShopOrderRecord[] 
 
 const VALID_METHODS = new Set<ShopOrderMethod>([
   'Naira',
+  'Mobile Money',
   'tUSDT',
   'MEC',
   'BNB',

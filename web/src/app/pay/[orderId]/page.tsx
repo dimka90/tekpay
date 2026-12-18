@@ -12,6 +12,7 @@ import {
   ExternalLink,
   Loader2,
   Printer,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   Tag,
@@ -51,6 +52,12 @@ import {
 } from '@/lib/me-network';
 import { sendP2POnChain } from '@/lib/onchain-p2p';
 import { openPaystackInApp } from '@/lib/paystack-inline';
+import {
+  formatSwitchCurrency,
+  getSwitchCountry,
+  SWITCH_AFRICAN_COUNTRIES,
+  type SwitchCountryCode,
+} from '@/lib/switch-countries';
 import { formatWalletError } from '@/lib/wallet-errors';
 import { saveLocalMerchantOrder } from '@/lib/local-orders-cache';
 import type {
@@ -69,6 +76,26 @@ interface StoredOrderReceipt {
   explorerUrl: string;
   explorerLabel: string;
   pending?: boolean;
+}
+
+interface SwitchCheckoutSession {
+  reference: string;
+  country: SwitchCountryCode;
+  currency: string;
+  channel: 'BANK' | 'MOBILEMONEY';
+  sourceAmount: number;
+  expectedUsdt: number;
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+  paymentUrl: string | null;
+  note: string[];
+  expiresAt: string | null;
+  deliveryMode: 'auto-bridge' | 'direct-bsc';
+  switchStatus: 'waiting' | 'processing' | 'completed' | 'failed' | 'expired';
+  bridgeStatus: 'idle' | 'bridging' | 'bridged' | 'failed' | 'manual';
+  bridgeTxHash: string | null;
+  bridgeExplorerUrl: string | null;
 }
 
 export default function HostedPayPage({
@@ -193,6 +220,116 @@ export default function HostedPayPage({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [errorTxUrl, setErrorTxUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  // Pan-African Live Switch Fiat Checkout (10 African countries) + Nigeria Paystack Testnet
+  const [switchEnabled, setSwitchEnabled] = useState(false);
+  const [fiatMode, setFiatMode] = useState<'live' | 'testnet'>('live');
+  const [fiatCountry, setFiatCountry] = useState<SwitchCountryCode>('NG');
+  const fiatCountryCfg = useMemo(
+    () => getSwitchCountry(fiatCountry),
+    [fiatCountry]
+  );
+  const useLiveSwitchFiat =
+    switchEnabled && (fiatCountry !== 'NG' || fiatMode === 'live');
+  const [switchQuote, setSwitchQuote] = useState<{
+    sourceAmount: number;
+    sourceCurrency: string;
+    rate: number;
+    settlement: string;
+  } | null>(null);
+  const [switchQuoteLoading, setSwitchQuoteLoading] = useState(false);
+  const [switchQuoteError, setSwitchQuoteError] = useState<string | null>(null);
+  const [switchSession, setSwitchSession] =
+    useState<SwitchCheckoutSession | null>(null);
+  const [switchPolling, setSwitchPolling] = useState(false);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+  const switchSettledRef = useRef(false);
+
+  useEffect(() => {
+    fetch('/api/switch/config', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.ok && data.configured) setSwitchEnabled(true);
+      })
+      .catch(() => {});
+  }, []);
+
+  // Restore any active Switch checkout session on refresh
+  useEffect(() => {
+    if (typeof window === 'undefined' || !orderId) return;
+    try {
+      const raw = window.sessionStorage.getItem(`tekpay.pay.switch.${orderId}`);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as SwitchCheckoutSession;
+      if (saved?.reference) {
+        setSwitchSession(saved);
+        setMethod('NGN');
+        setFiatCountry(saved.country);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [orderId]);
+
+  // Fetch exact local currency quote for this item's USD price when Live Switch is selected
+  useEffect(() => {
+    if (method !== 'NGN' || !useLiveSwitchFiat || paidTx || switchSession) {
+      return;
+    }
+    if (rawAmount < fiatCountryCfg.minUsdExact) {
+      setSwitchQuote(null);
+      setSwitchQuoteError(
+        `Minimum for ${fiatCountryCfg.name} (${fiatCountryCfg.channelLabel}) is $${fiatCountryCfg.minUsdExact}. Use Nigeria, BNB / TRON, or tUSDT for smaller orders.`
+      );
+      return;
+    }
+
+    let cancelled = false;
+    setSwitchQuoteLoading(true);
+    setSwitchQuoteError(null);
+    fetch('/api/switch/quote', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        direction: 'onramp',
+        country: fiatCountryCfg.code,
+        amount: rawAmount,
+        exactOutput: true,
+      }),
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (!data?.ok || !data.quote) {
+          setSwitchQuote(null);
+          setSwitchQuoteError(
+            data?.error || 'Could not load live conversion quote right now.'
+          );
+        } else {
+          setSwitchQuote({
+            sourceAmount: Number(data.quote.sourceAmount || 0),
+            sourceCurrency: String(
+              data.quote.sourceCurrency || fiatCountryCfg.currency
+            ),
+            rate: Number(data.quote.rate || 0),
+            settlement: String(data.quote.settlement || '30–120 seconds'),
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSwitchQuote(null);
+          setSwitchQuoteError('Could not load live conversion quote.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setSwitchQuoteLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [method, useLiveSwitchFiat, fiatCountryCfg, rawAmount, paidTx, switchSession]);
 
   // Detect TronLink availability on client
   useEffect(() => {
@@ -345,6 +482,191 @@ export default function HostedPayPage({
   const ngnPerUsd = Number((fx.rates.NGN || 1380).toFixed(2));
   const amountNgn = Math.max(100, Math.round(rawAmount * ngnPerUsd));
   const crossChainBelowMin = rawAmount < MIN_BRIDGE_AMOUNT;
+
+  function persistSwitchSession(sess: SwitchCheckoutSession | null) {
+    if (typeof window === 'undefined' || !orderId) return;
+    try {
+      if (sess === null) {
+        window.sessionStorage.removeItem(`tekpay.pay.switch.${orderId}`);
+      } else {
+        window.sessionStorage.setItem(
+          `tekpay.pay.switch.${orderId}`,
+          JSON.stringify(sess)
+        );
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  async function pollSwitchCheckout(refToPoll: string) {
+    setSwitchPolling(true);
+    try {
+      const res = await fetch(
+        `/api/switch/onramp/status?reference=${encodeURIComponent(refToPoll)}`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.ok) return;
+
+      setSwitchSession((prev) => {
+        if (!prev || prev.reference !== refToPoll) return prev;
+        const ord = data.order as Partial<SwitchCheckoutSession> | null;
+        const nextSwitch =
+          (data.status?.normalized as SwitchCheckoutSession['switchStatus']) ||
+          prev.switchStatus;
+        const next: SwitchCheckoutSession = {
+          ...prev,
+          switchStatus: nextSwitch,
+          bridgeStatus: ord?.bridgeStatus ?? prev.bridgeStatus,
+          bridgeTxHash: ord?.bridgeTxHash ?? prev.bridgeTxHash,
+          bridgeExplorerUrl: ord?.bridgeExplorerUrl ?? prev.bridgeExplorerUrl,
+        };
+        persistSwitchSession(next);
+
+        const done =
+          next.bridgeStatus === 'bridged' ||
+          (next.deliveryMode === 'direct-bsc' && next.switchStatus === 'completed');
+        if (done && !switchSettledRef.current) {
+          switchSettledRef.current = true;
+          const cfg = getSwitchCountry(next.country);
+          const localLabel = formatSwitchCurrency(next.sourceAmount, cfg);
+          const txRef = next.bridgeTxHash || next.reference;
+          const expUrl = next.bridgeExplorerUrl || null;
+          const rec: StoredOrderReceipt = {
+            txHash: txRef,
+            channel: `${cfg.name} ${cfg.channelLabel} (${localLabel}) → ${
+              next.bridgeStatus === 'bridged' ? 'ME Mainnet' : 'BNB Chain'
+            }`,
+            explorerUrl: expUrl || '',
+            explorerLabel: expUrl ? 'BscScan' : 'Switch Ref',
+          };
+          persistOrderReceipt(rec);
+          persistSwitchSession(null);
+          setPaidTx(rec.txHash);
+          setPaidChannel(rec.channel);
+          setPaidExplorerUrl(expUrl);
+          setPaidExplorerLabel(rec.explorerLabel);
+          addActivity({
+            title: matchedMerchant.name,
+            subtitle: `${itemName} · Paid ${localLabel} (${cfg.name})`,
+            amountLabel: localLabel,
+            direction: 'out',
+            status: 'Settled',
+            txHash: next.bridgeTxHash || undefined,
+            explorerUrl: expUrl || undefined,
+            explorerLabel: expUrl ? 'BscScan' : undefined,
+          });
+          void recordOrderForMerchant({
+            amountUsd: rawAmount,
+            amountLabel: localLabel,
+            method: cfg.channel === 'MOBILEMONEY' ? 'Mobile Money' : 'Naira',
+            channel: `${cfg.name} ${cfg.channelLabel} (Switch)`,
+            txHash: txRef,
+            explorerUrl: expUrl,
+            explorerLabel: expUrl ? 'BscScan' : null,
+            status: 'Paid',
+          });
+          return null;
+        }
+        return next;
+      });
+    } catch {
+      // Retry on next poll
+    } finally {
+      setSwitchPolling(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!switchSession || paidTx) return;
+    if (
+      switchSession.switchStatus === 'failed' ||
+      switchSession.switchStatus === 'expired'
+    ) {
+      return;
+    }
+    const timer = setInterval(() => {
+      void pollSwitchCheckout(switchSession.reference);
+    }, 8_000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [switchSession, paidTx]);
+
+  async function handlePayWithSwitchFiat() {
+    setErrorMsg(null);
+    if (rawAmount < fiatCountryCfg.minUsdExact) {
+      setErrorMsg(
+        `Minimum for ${fiatCountryCfg.name} (${fiatCountryCfg.channelLabel}) is $${fiatCountryCfg.minUsdExact}.`
+      );
+      return;
+    }
+    setPaying(true);
+    setPayingLabel(`Preparing ${fiatCountryCfg.name} payment…`);
+    try {
+      const holderName = guestEmail.includes('@')
+        ? guestEmail.split('@')[0]
+        : guestEmail.trim() || 'TekPay Shopper';
+      const res = await fetch('/api/switch/onramp/initiate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: rawAmount,
+          exactOutput: true,
+          country: fiatCountryCfg.code,
+          destinationInput: merchantWallet,
+          holderName,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.order) {
+        throw new Error(
+          data.error || `Could not start ${fiatCountryCfg.name} payment right now.`
+        );
+      }
+      const sess: SwitchCheckoutSession = {
+        reference: data.order.reference,
+        country: data.order.country || fiatCountryCfg.code,
+        currency: data.order.currency || fiatCountryCfg.currency,
+        channel: data.order.channel || fiatCountryCfg.channel,
+        sourceAmount: Number(data.order.sourceAmount || data.order.amountNgn || 0),
+        expectedUsdt: Number(data.order.expectedUsdt || rawAmount),
+        bankName: data.order.bankName || fiatCountryCfg.channelLabel,
+        accountNumber: data.order.accountNumber || '',
+        accountName: data.order.accountName || 'Switch Escrow',
+        paymentUrl: data.order.paymentUrl || null,
+        note: Array.isArray(data.order.note) ? data.order.note : [],
+        expiresAt: data.order.expiresAt || null,
+        deliveryMode: data.order.deliveryMode || 'direct-bsc',
+        switchStatus: data.order.switchStatus || 'waiting',
+        bridgeStatus: data.order.bridgeStatus || 'idle',
+        bridgeTxHash: data.order.bridgeTxHash || null,
+        bridgeExplorerUrl: data.order.bridgeExplorerUrl || null,
+      };
+      setSwitchSession(sess);
+      persistSwitchSession(sess);
+    } catch (err) {
+      setErrorMsg(
+        formatWalletError(
+          err,
+          `${fiatCountryCfg.name} payment could not be initialized.`
+        )
+      );
+    } finally {
+      setPaying(false);
+      setPayingLabel(null);
+    }
+  }
+
+  async function copyCheckoutField(key: string, value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(key);
+      setTimeout(() => setCopiedField(null), 1600);
+    } catch {
+      // Clipboard unavailable
+    }
+  }
 
   // 1. Guest-friendly Naira checkout (Card / Bank Transfer / USSD / OPay via Paystack)
   async function handlePayWithNaira() {
@@ -848,7 +1170,10 @@ export default function HostedPayPage({
                 >
                   {(
                     [
-                      { id: 'NGN', label: 'Naira (₦)' },
+                      {
+                        id: 'NGN',
+                        label: switchEnabled ? 'Bank / MoMo' : 'Naira (₦)',
+                      },
                       { id: 'tUSDT', label: 'tUSDT' },
                       { id: 'MEC', label: 'MEC' },
                       { id: 'CROSSCHAIN', label: 'BNB / TRON' },
@@ -945,25 +1270,97 @@ export default function HostedPayPage({
                 </div>
               )}
 
-              {method === 'NGN' && (
-                <div>
-                  <label
-                    htmlFor="guest-receipt-email"
-                    className="block text-xs font-semibold text-[#525d6d]"
-                  >
-                    Receipt email{' '}
-                    <span className="font-normal text-[#94a3b8]">
-                      (optional — no account needed)
-                    </span>
-                  </label>
-                  <input
-                    id="guest-receipt-email"
-                    type="email"
-                    value={guestEmail}
-                    onChange={(e) => setGuestEmail(e.target.value)}
-                    placeholder={userEmail || 'you@example.com'}
-                    className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2 text-xs text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:outline-none"
-                  />
+              {method === 'NGN' && !switchSession && (
+                <div className="space-y-3">
+                  {switchEnabled && (
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="checkout-country-select"
+                          className="text-xs font-semibold text-[#525d6d]"
+                        >
+                          Country
+                        </label>
+                        {fiatCountry === 'NG' && (
+                          <div
+                            role="group"
+                            aria-label="Nigeria checkout mode"
+                            className="inline-grid grid-cols-2 rounded-md bg-[#eef1f5] p-0.5 text-[11px]"
+                          >
+                            <button
+                              type="button"
+                              aria-pressed={fiatMode === 'live'}
+                              onClick={() => {
+                                setFiatMode('live');
+                                setErrorMsg(null);
+                              }}
+                              className={`rounded px-2 py-0.5 font-semibold cursor-pointer ${
+                                fiatMode === 'live'
+                                  ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                                  : 'text-[#525d6d]'
+                              }`}
+                            >
+                              Live
+                            </button>
+                            <button
+                              type="button"
+                              aria-pressed={fiatMode === 'testnet'}
+                              onClick={() => {
+                                setFiatMode('testnet');
+                                setErrorMsg(null);
+                              }}
+                              className={`rounded px-2 py-0.5 font-semibold cursor-pointer ${
+                                fiatMode === 'testnet'
+                                  ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                                  : 'text-[#525d6d]'
+                              }`}
+                            >
+                              Testnet
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      <select
+                        id="checkout-country-select"
+                        value={fiatCountry}
+                        onChange={(e) => {
+                          setFiatCountry(e.target.value as SwitchCountryCode);
+                          setErrorMsg(null);
+                        }}
+                        className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3 py-2 text-xs font-medium text-[#0f172a] focus:bg-white focus:border-[#0d1117] focus:outline-none cursor-pointer"
+                      >
+                        {SWITCH_AFRICAN_COUNTRIES.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.name} ({c.currency} · {c.providers})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div>
+                    <label
+                      htmlFor="guest-receipt-email"
+                      className="block text-xs font-semibold text-[#525d6d]"
+                    >
+                      {useLiveSwitchFiat ? 'Your name or email' : 'Receipt email'}{' '}
+                      <span className="font-normal text-[#94a3b8]">
+                        (optional — no account needed)
+                      </span>
+                    </label>
+                    <input
+                      id="guest-receipt-email"
+                      type="text"
+                      value={guestEmail}
+                      onChange={(e) => setGuestEmail(e.target.value)}
+                      placeholder={
+                        useLiveSwitchFiat
+                          ? 'Your name or email'
+                          : userEmail || 'you@example.com'
+                      }
+                      className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2 text-xs text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:outline-none"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -997,7 +1394,16 @@ export default function HostedPayPage({
               <span>Subtotal</span>
               <span className="font-mono tabular-nums">
                 {method === 'NGN'
-                  ? `₦${amountNgn.toLocaleString('en-US')}`
+                  ? useLiveSwitchFiat
+                    ? switchQuoteLoading
+                      ? 'Calculating…'
+                      : switchQuote
+                        ? formatSwitchCurrency(
+                            switchQuote.sourceAmount,
+                            fiatCountryCfg
+                          )
+                        : `$${rawAmount.toFixed(2)}`
+                    : `₦${amountNgn.toLocaleString('en-US')}`
                   : method === 'CROSSCHAIN'
                     ? `${rawAmount.toFixed(2)} ${crossToken}`
                     : `${rawAmount.toFixed(2)} ${method}`}
@@ -1011,20 +1417,43 @@ export default function HostedPayPage({
                 </span>
               </div>
             )}
-            <div className="flex items-baseline justify-between pt-2.5 border-t border-[#f1f3f6]">
-              <span className="text-sm font-semibold text-[#0f172a]">
+            <div className="flex items-baseline justify-between gap-3 pt-2.5 border-t border-[#f1f3f6]">
+              <span className="text-sm font-semibold text-[#0f172a] whitespace-nowrap shrink-0">
                 Total to pay
               </span>
               <div className="text-right">
                 {method === 'NGN' ? (
-                  <>
-                    <p className="text-base font-bold font-mono text-[#0f172a] tabular-nums">
-                      ₦{amountNgn.toLocaleString('en-US')}
-                    </p>
-                    <p className="text-xs text-[#525d6d] tabular-nums">
-                      ≈ ${rawAmount.toFixed(2)} · Settles on ME Network
-                    </p>
-                  </>
+                  useLiveSwitchFiat ? (
+                    <>
+                      <p className="text-base font-bold font-mono text-[#0f172a] tabular-nums">
+                        {switchSession
+                          ? formatSwitchCurrency(
+                              switchSession.sourceAmount,
+                              getSwitchCountry(switchSession.country)
+                            )
+                          : switchQuoteLoading
+                            ? 'Fetching rate…'
+                            : switchQuote
+                              ? formatSwitchCurrency(
+                                  switchQuote.sourceAmount,
+                                  fiatCountryCfg
+                                )
+                              : '—'}
+                      </p>
+                      <p className="text-xs text-[#525d6d] tabular-nums">
+                        Exact ${rawAmount.toFixed(2)} USDT · {fiatCountryCfg.name} {fiatCountryCfg.channelLabel}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-base font-bold font-mono text-[#0f172a] tabular-nums">
+                        ₦{amountNgn.toLocaleString('en-US')}
+                      </p>
+                      <p className="text-xs text-[#525d6d] tabular-nums">
+                        ≈ ${rawAmount.toFixed(2)} · Settles on ME Network
+                      </p>
+                    </>
+                  )
                 ) : method === 'CROSSCHAIN' ? (
                   <>
                     <p className="text-base font-bold font-mono text-[#0f172a] tabular-nums">
@@ -1087,28 +1516,200 @@ export default function HostedPayPage({
           <div className="border-t border-[#f1f3f6] px-6 py-5">
             {!paidTx ? (
               method === 'NGN' ? (
-                <div className="space-y-2.5">
-                  <button
-                    type="button"
-                    disabled={paying}
-                    onClick={() => void handlePayWithNaira()}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1f2937] disabled:opacity-60 transition-colors cursor-pointer"
-                  >
-                    {paying ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <CreditCard className="h-4 w-4" />
+                switchSession ? (
+                  <div className="space-y-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#0f172a]">
+                        Complete {getSwitchCountry(switchSession.country).name} payment
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSwitchSession(null);
+                          persistSwitchSession(null);
+                        }}
+                        className="text-[11px] font-semibold text-[#64748b] hover:text-[#0f172a] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+
+                    {switchSession.paymentUrl && (
+                      <a
+                        href={switchSession.paymentUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors"
+                      >
+                        <span>
+                          Open {getSwitchCountry(switchSession.country).channelLabel} Checkout
+                        </span>
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
                     )}
-                    <span>
-                      {paying
-                        ? payingLabel || 'Processing…'
-                        : `Pay ₦${amountNgn.toLocaleString('en-US')}`}
-                    </span>
-                  </button>
-                  <p className="text-center text-[11.5px] text-[#64748b]">
-                    Pay by Card, Bank Transfer, USSD, or OPay · No TekPay login required.
-                  </p>
-                </div>
+
+                    <div className="rounded-xl bg-[#f8f9fb] divide-y divide-[#e8ecf2]">
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                        <span className="text-[#525d6d]">Amount</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-bold text-[#0f172a] tabular-nums">
+                            {formatSwitchCurrency(
+                              switchSession.sourceAmount,
+                              getSwitchCountry(switchSession.country)
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void copyCheckoutField(
+                                'amt',
+                                String(switchSession.sourceAmount)
+                              )
+                            }
+                            className="rounded-md border border-[#e2e8f0] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#0f172a] cursor-pointer"
+                          >
+                            {copiedField === 'amt' ? 'Copied' : 'Copy'}
+                          </button>
+                        </div>
+                      </div>
+                      {switchSession.bankName && (
+                        <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                          <span className="text-[#525d6d]">
+                            {switchSession.channel === 'MOBILEMONEY'
+                              ? 'Provider'
+                              : 'Bank'}
+                          </span>
+                          <span className="font-semibold text-[#0f172a] text-right">
+                            {switchSession.bankName}
+                          </span>
+                        </div>
+                      )}
+                      {switchSession.accountNumber && (
+                        <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                          <span className="text-[#525d6d]">
+                            {switchSession.channel === 'MOBILEMONEY'
+                              ? 'Paybill / Number'
+                              : 'Account'}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-bold text-[#0f172a]">
+                              {switchSession.accountNumber}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void copyCheckoutField(
+                                  'acct',
+                                  switchSession.accountNumber
+                                )
+                              }
+                              className="rounded-md border border-[#e2e8f0] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#0f172a] cursor-pointer"
+                            >
+                              {copiedField === 'acct' ? 'Copied' : 'Copy'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      {switchSession.accountName && (
+                        <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                          <span className="text-[#525d6d]">Name</span>
+                          <span className="font-semibold text-[#0f172a] text-right">
+                            {switchSession.accountName}
+                          </span>
+                        </div>
+                      )}
+                      {switchSession.note.length > 0 && (
+                        <div className="px-3.5 py-2.5 space-y-1">
+                          <span className="block text-[#525d6d]">Steps</span>
+                          {switchSession.note.map((n, i) => (
+                            <p key={i} className="text-[#0f172a]">
+                              {n}
+                            </p>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f3f5f8] px-3.5 py-2.5 text-[#334155]">
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0f4c81] shrink-0" />
+                        <span>
+                          {switchSession.switchStatus === 'completed'
+                            ? 'Settling to merchant…'
+                            : switchSession.switchStatus === 'processing'
+                              ? 'Payment detected…'
+                              : 'Waiting for payment…'}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={switchPolling}
+                        onClick={() =>
+                          void pollSwitchCheckout(switchSession.reference)
+                        }
+                        className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline cursor-pointer"
+                      >
+                        <RefreshCw
+                          className={`h-3 w-3 ${switchPolling ? 'animate-spin' : ''}`}
+                        />
+                        <span>Check</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : useLiveSwitchFiat ? (
+                  <div className="space-y-2.5">
+                    {switchQuoteError && (
+                      <p className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-3.5 py-2 text-xs text-[#991b1b]">
+                        {switchQuoteError}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      disabled={paying || switchQuoteLoading || !switchQuote}
+                      onClick={() => void handlePayWithSwitchFiat()}
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer"
+                    >
+                      {paying ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <CreditCard className="h-4 w-4" />
+                      )}
+                      <span>
+                        {paying
+                          ? payingLabel || 'Preparing…'
+                          : switchQuote
+                            ? `Pay ${formatSwitchCurrency(switchQuote.sourceAmount, fiatCountryCfg)}`
+                            : `Pay via ${fiatCountryCfg.channelLabel}`}
+                      </span>
+                    </button>
+                    <p className="text-center text-[11.5px] text-[#64748b]">
+                      Live {fiatCountryCfg.name} {fiatCountryCfg.channelLabel} ({fiatCountryCfg.providers}) · No TekPay login required.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      disabled={paying}
+                      onClick={() => void handlePayWithNaira()}
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1f2937] disabled:opacity-60 transition-colors cursor-pointer"
+                    >
+                      {paying ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <CreditCard className="h-4 w-4" />
+                      )}
+                      <span>
+                        {paying
+                          ? payingLabel || 'Processing…'
+                          : `Pay ₦${amountNgn.toLocaleString('en-US')}`}
+                      </span>
+                    </button>
+                    <p className="text-center text-[11.5px] text-[#64748b]">
+                      Pay by Card, Bank Transfer, USSD, or OPay · No TekPay login required.
+                    </p>
+                  </div>
+                )
               ) : method === 'CROSSCHAIN' ? (
                 <div className="space-y-2.5">
                   {crossChain === 'tron' && !tronInstalled && !tronAddr ? (
@@ -1210,11 +1811,19 @@ export default function HostedPayPage({
                       className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-3 py-2 text-xs font-semibold text-[#0f4c81] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
                     >
                       <CreditCard className="h-3.5 w-3.5" />
-                      <span>Pay with Naira</span>
+                      <span>{switchEnabled ? 'Bank / MoMo' : 'Pay with Naira'}</span>
                     </button>
                   </div>
                   <p className="text-center text-[11px] text-[#64748b]">
-                    No crypto wallet? Tap <button type="button" onClick={() => setMethod('NGN')} className="font-semibold text-[#0f4c81] hover:underline cursor-pointer">Pay with Naira</button> to check out as a guest.
+                    No crypto wallet? Tap{' '}
+                    <button
+                      type="button"
+                      onClick={() => setMethod('NGN')}
+                      className="font-semibold text-[#0f4c81] hover:underline cursor-pointer"
+                    >
+                      {switchEnabled ? 'Bank / MoMo' : 'Pay with Naira'}
+                    </button>{' '}
+                    to check out as a guest.
                   </p>
                 </div>
               )
