@@ -67,7 +67,8 @@ export function checkSwitchRateLimit(
     | 'status'
     | 'config'
     | 'admin'
-    | 'admin_fail',
+    | 'admin_fail'
+    | 'ai',
   maxRequests: number,
   windowMs = 60_000
 ): NextResponse | null {

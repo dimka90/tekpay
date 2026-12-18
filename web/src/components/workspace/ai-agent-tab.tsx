@@ -144,10 +144,57 @@ type ChatMessageCard =
       suggestedDailyCap: number;
     }
   | {
+      type: 'navigate';
+      target: 'deposit' | 'withdraw' | 'shop';
+      label: string;
+      detail: string;
+    }
+  | {
       type: 'proposal';
       proposal: ProposedPayment;
       guardVerification?: GuardCheckResponse | null;
     };
+
+function FormattedChatText({ text }: { text: string }) {
+  const lines = text.split('\n').filter((line, idx, arr) => {
+    if (line.trim()) return true;
+    return idx > 0 && idx < arr.length - 1;
+  });
+
+  const renderInline = (line: string) => {
+    const parts = line.split(/(\*\*[^*]+\*\*)/g);
+    return parts.map((part, i) => {
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        return (
+          <strong key={i} className="font-semibold text-[#0f172a]">
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      return <span key={i}>{part}</span>;
+    });
+  };
+
+  if (lines.length <= 1) {
+    return (
+      <p className="text-[14px] leading-relaxed text-[#0f172a]">
+        {renderInline(text)}
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-1.5 text-[14px] leading-relaxed text-[#0f172a]">
+      {lines.map((line, idx) =>
+        line.trim() ? (
+          <p key={idx}>{renderInline(line)}</p>
+        ) : (
+          <div key={idx} className="h-1" />
+        )
+      )}
+    </div>
+  );
+}
 
 interface ChatMessage {
   id: string;
@@ -166,10 +213,10 @@ interface StoredChatThread {
 const STORAGE_KEY = 'tekpay.ask.threads.v1';
 
 const SUGGESTION_PILLS: string[] = [
+  'What can you do?',
+  "What's today's live rate?",
   'Deposit ₦5,000',
   'Send 10 tUSDT to @kola',
-  'Pay 15 tUSDT monthly to @lagoscloud',
-  'Deposit MEC / tUSDT',
   'Cash out ₦70,000 to a bank',
 ];
 
@@ -637,117 +684,45 @@ export function AiAgentTab({
     };
 
     try {
-      const lower = prompt.toLowerCase();
-      const mecNum = Number(mecBalance || 0);
-      const tUsdtNum = Number(tUsdtBalance || 0);
-      const totalUsd = tUsdtNum + mecNum * fx.mecUsdPrice;
-      const ngnPerUsd = Number((fx.rates.NGN || 1380).toFixed(2));
+      const historyPayload = messages.slice(-14).map((m) => ({
+        role: m.role,
+        text: m.text,
+      }));
 
-      // 1. Balance inquiry
-      const isBalanceAsk =
-        /\b(balance|how much do i have|my wallet|my funds|my money)\b/i.test(lower) &&
-        !/\b(pay|send|deposit|withdraw|cash\s*out|transfer)\b/i.test(lower);
-
-      if (isBalanceAsk) {
-        const ngnEquiv = Math.round(totalUsd * ngnPerUsd);
-        appendAssistant({
-          id: `a_${Date.now().toString(36)}`,
-          role: 'assistant',
-          text: address
-            ? `Your available balance is ${formatFiat(totalUsd, currency, fx.rates)} (about ₦${ngnEquiv.toLocaleString('en-US')} at today's rate).`
-            : `Sign in to view your live ME Network balance. Here is your current preview wallet summary.`,
-          card: {
-            type: 'balance',
-            totalUsd,
-            tUsdtBalance: tUsdtBalance || '0.00',
-            mecBalance: mecBalance || '0.00',
-            ngnPerUsd,
-          },
-        });
-        return;
+      const res = await fetch('/api/ai/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt,
+          history: historyPayload,
+          walletAddress: address || null,
+          currency,
+          tUsdtBalance: tUsdtBalance || '0.00',
+          mecBalance: mecBalance || '0.00',
+          agentMaxPerTx: maxPerTx,
+          agentDailyCap: dailyCap,
+          requireVerifiedMeId,
+          localContacts: loadLocalContacts(address),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(
+          data.error ||
+            'Sorry, I could not process that just now. Nothing has been sent.'
+        );
       }
 
-      // 2a. Direct Crypto Deposit & Live Meta Earth Bridge intent (BNB Chain + TRON)
-      // Avoid hijacking peer payments like "Send 10 tUSDT to @bridge" or "Pay @bnb"
-      const hasRecipientHandle = /@[a-z0-9_.-]{2,}/i.test(lower);
-      const isBridgeAsk =
-        !hasRecipientHandle &&
-        (/\b(meta\s*earth\s*bridge|bep[\s-]?20|trc[\s-]?20|from\s+(bsc|bnb|tron|trx))\b/i.test(
-          lower
-        ) ||
-          (/\b(bridge|bsc|bnb|tron|trx)\b/i.test(lower) &&
-            !/\bbank\s*bridge\b/i.test(lower) &&
-            !/^\s*(send|pay)\s+\d+/i.test(lower)));
+      const replyText = String(data.reply || '').trim();
+      const rawCard = data.card as
+        | (ChatMessageCard & { token?: 'tUSDT' | 'MEC' })
+        | null
+        | undefined;
 
-      const isCryptoDepositAsk =
-        isBridgeAsk ||
-        (/\b(deposit|receive|fund|add)\b.*\b(mec|usdc|usdt|tusdt|crypto|token)\b/i.test(
-          lower
-        ) &&
-          !/₦|\bngn\b|\bnaira\b|\bpaystack\b|\bbank\b/i.test(lower)) ||
-        /\b(my\s+(deposit|wallet)\s+address|receive\s+(mec|usdc|tusdt|crypto))\b/i.test(
-          lower
-        );
-
-      if (isCryptoDepositAsk) {
-        const initialAsset: 'tUSDT' | 'MEC' | 'BRIDGE' = isBridgeAsk
-          ? 'BRIDGE'
-          : /\bmec\b/i.test(lower) && !/\b(tusdt|usdc|usdt)\b/i.test(lower)
-            ? 'MEC'
-            : 'tUSDT';
-        const initialBridgeChain: 'bsc' | 'tron' = /\b(tron|trx|trc[\s-]?20)\b/i.test(
-          lower
-        )
-          ? 'tron'
-          : 'bsc';
-        appendAssistant({
-          id: `a_${Date.now().toString(36)}`,
-          role: 'assistant',
-          text:
-            initialAsset === 'BRIDGE'
-              ? `Deposit USDT or USDC from ${initialBridgeChain === 'tron' ? 'TRON (TRC-20)' : 'BNB Chain (BEP-20)'} directly to your ME Network wallet below.`
-              : `Send ${initialAsset === 'MEC' ? 'MEC' : 'tUSDT (USDC)'} on ME Network to your deposit address below, or claim 1,000 test tUSDT from the faucet.`,
-          card: {
-            type: 'crypto_deposit',
-            initialAsset,
-            initialBridgeChain,
-          },
-        });
-        return;
-      }
-
-      // 2b. Naira bank deposit intent (supports multi-turn "i want to deposit" -> "1500"!)
-      const lastAssistantMsg = [...messages]
-        .reverse()
-        .find((m) => m.role === 'assistant');
-      const awaitingDepositAmount = Boolean(
-        lastAssistantMsg &&
-          /how much naira would you like to deposit/i.test(lastAssistantMsg.text) &&
-          /^\s*₦?\s*\d[\d,]*(?:\.\d+)?\s*(?:ngn|naira)?\s*$/i.test(prompt)
-      );
-
-      const isDepositAsk =
-        awaitingDepositAmount ||
-        (/\b(deposit|fund|top\s*up|add\s+(money|naira|ngn|funds))\b/i.test(lower) &&
-          !/\b(withdraw|cash\s*out|send to)\b/i.test(lower));
-
-      if (isDepositAsk) {
-        const numMatch = prompt.match(/(\d[\d,]*(?:\.\d+)?)/);
-        if (!numMatch) {
-          appendAssistant({
-            id: `a_${Date.now().toString(36)}`,
-            role: 'assistant',
-            text: 'How much naira would you like to deposit? (Or type "Deposit MEC / tUSDT" for a direct crypto deposit.)',
-          });
-          return;
-        }
-        const amountNgn = Math.max(
-          100,
-          Math.round(Number(numMatch[1].replace(/,/g, '')))
-        );
-        const estimatedUsdt = Number((amountNgn / ngnPerUsd).toFixed(2));
-        const token: 'tUSDT' | 'MEC' = /\bmec\b/i.test(prompt) ? 'MEC' : 'tUSDT';
-
+      // Enrich deposit card with a live Paystack session when signed in
+      if (rawCard && rawCard.type === 'deposit') {
+        const depToken: 'tUSDT' | 'MEC' =
+          rawCard.token === 'MEC' ? 'MEC' : 'tUSDT';
         let session: InlinePaystackDepositSession | null = null;
         if (address && authMode !== 'guest') {
           try {
@@ -755,8 +730,8 @@ export function AiAgentTab({
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                amountNgn,
-                token,
+                amountNgn: rawCard.amountNgn,
+                token: depToken,
                 walletAddress: address,
                 email: email || undefined,
                 returnPath: '/app?tab=ai',
@@ -771,7 +746,7 @@ export function AiAgentTab({
                 paystackMode: depData.paystackMode || 'test',
                 relayerReady: Boolean(depData.relayerReady),
                 amountNgn: depData.amountNgn,
-                token,
+                token: depToken,
                 tokenAmount: depData.tokenAmount,
                 ngnPerUsd: depData.ngnPerUsd,
                 walletAddress: depData.walletAddress,
@@ -785,93 +760,39 @@ export function AiAgentTab({
         appendAssistant({
           id: `a_${Date.now().toString(36)}`,
           role: 'assistant',
-          text: session
-            ? `Your ₦${amountNgn.toLocaleString('en-US')} Paystack deposit is ready. Tap Pay below to complete it right inside TekPay and mint ~${session.tokenAmount} ${token} on ME Network.`
-            : `I've prepared a ₦${amountNgn.toLocaleString('en-US')} Paystack deposit (~${estimatedUsdt.toFixed(2)} ${token}). Sign in below so TekPay can mint directly to your ME Network wallet.`,
+          text:
+            replyText ||
+            `Prepared your **₦${rawCard.amountNgn.toLocaleString('en-US')}** deposit below.`,
           card: {
             type: 'deposit',
-            amountNgn,
-            estimatedUsdt,
-            ngnPerUsd,
+            amountNgn: rawCard.amountNgn,
+            estimatedUsdt: rawCard.estimatedUsdt,
+            ngnPerUsd: rawCard.ngnPerUsd,
             session,
           },
         });
         return;
       }
 
-      // 3. Spend limit / guardrail policy configuration
-      const isPolicyAsk =
-        /\b(spend\s*limit|spending\s*limit|daily\s*cap|per[\s-]*(tx|payment)\s*(limit|cap)|set\s+(a\s+)?\$?\d+.*limit|policy|guardrail)\b/i.test(
-          lower
-        ) && !/\b(send|pay|transfer|0x[a-f0-9]{40})\b/i.test(lower);
-
-      if (isPolicyAsk) {
-        const numMatch = prompt.match(/(\d[\d,]*)/);
-        const suggestedMax = numMatch
-          ? Math.max(1, Math.round(Number(numMatch[1].replace(/,/g, ''))))
-          : maxPerTx;
-        const suggestedDaily = Math.max(dailyCap, suggestedMax * 3);
-        setMaxPerTx(suggestedMax);
-        setDailyCap(suggestedDaily);
-        appendAssistant({
-          id: `a_${Date.now().toString(36)}`,
-          role: 'assistant',
-          text: `I've drafted an on-chain spend limit of ${suggestedMax} tUSDT per payment and ${suggestedDaily} tUSDT per 24 hours. Review and confirm below to write it directly to TekPayEscrow on ME Network.`,
-          card: {
-            type: 'policy',
-            suggestedMaxPerTx: suggestedMax,
-            suggestedDailyCap: suggestedDaily,
-          },
-        });
-        return;
+      if (rawCard && rawCard.type === 'policy') {
+        setMaxPerTx(rawCard.suggestedMaxPerTx);
+        setDailyCap(rawCard.suggestedDailyCap);
       }
 
-      // 3b. Claim / link a TekPay @handle to ME ID
-      const isHandleClaimAsk =
-        /\b(claim|register|create|set|link|bind|reserve)\b.*\b(handle|tag|username|@\w+)\b/i.test(
-          lower
-        ) && !/\b(send|pay|transfer|withdraw)\b/i.test(lower);
-
-      if (isHandleClaimAsk) {
-        const tagMatch = prompt.match(/@([a-zA-Z0-9_]{3,20})/);
-        appendAssistant({
-          id: `a_${Date.now().toString(36)}`,
-          role: 'assistant',
-          text: 'Link a memorable @tag to your wallet and ME ID so anyone can pay you by name without pasting long addresses.',
-          card: {
-            type: 'handle_claim',
-            suggestedHandle: tagMatch ? tagMatch[1].toLowerCase() : undefined,
-          },
-        });
-        return;
-      }
-
-      // 4. Payment, Cashout, Split, Subscription, or Scam-Guard screening via /api/ai/propose
-      const res = await fetch('/api/ai/propose', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt,
-          agentMaxPerTx: maxPerTx,
-          agentDailyCap: dailyCap,
-          localContacts: loadLocalContacts(address),
-        }),
-      });
-      const data = await res.json();
-      if (!data.ok || !data.proposal) {
-        throw new Error(data.error || 'Could not understand that request.');
-      }
-
-      const proposal = data.proposal as ProposedPayment;
-      let guardVerification: GuardCheckResponse | null = null;
-
-      // When blocked, also verify live against TekPayEscrow on Chain 400
-      if (proposal.verdict === 'BLOCKED_BY_GUARD') {
+      // When a real payment attempt is blocked by the ME ID / spend-cap guard,
+      // attach live on-chain revert proof from TekPayEscrow on Chain 400
+      if (
+        rawCard &&
+        rawCard.type === 'proposal' &&
+        rawCard.proposal.verdict === 'BLOCKED_BY_GUARD'
+      ) {
+        const proposal = rawCard.proposal;
         const scenario: GuardRuleId = !proposal.recipientVerified
           ? 'spoofed_payee'
           : proposal.amount > dailyCap
             ? 'over_daily_cap'
             : 'over_per_tx_cap';
+        let guardVerification: GuardCheckResponse | null = null;
         try {
           const gRes = await fetch('/api/attack/simulate', {
             method: 'POST',
@@ -882,106 +803,29 @@ export function AiAgentTab({
         } catch {
           guardVerification = null;
         }
-      }
 
-      // If it's a safe Naira bank payout/cashout, render the live inline Bank Bridge payout card right here in chat
-      if (
-        proposal.kind === 'naira_cashout' &&
-        proposal.verdict !== 'BLOCKED_BY_GUARD'
-      ) {
-        const amountNgn = proposal.fiatAmount
-          ? Math.round(proposal.fiatAmount)
-          : Math.round(proposal.amount * ngnPerUsd);
         appendAssistant({
           id: `a_${Date.now().toString(36)}`,
           role: 'assistant',
-          text: proposal.nuban?.accountNumber
-            ? `Verifying account ${proposal.nuban.accountNumber} for your ₦${amountNgn.toLocaleString('en-US')} payout. Confirm below once verified.`
-            : `Choose the recipient bank and enter their 10-digit NUBAN below to send ₦${amountNgn.toLocaleString('en-US')} (${proposal.amount.toFixed(2)} ${proposal.token}) right here.`,
+          text:
+            replyText ||
+            'I stopped this payment for your safety. Nothing left your wallet.',
           card: {
-            type: 'cashout',
-            amountNgn,
-            tokenAmount: proposal.amount.toFixed(2),
-            token: proposal.token,
-            ngnPerUsd,
-            accountNumber: proposal.nuban?.accountNumber,
-            bankHint: proposal.nuban?.bankHint,
+            type: 'proposal',
+            proposal,
+            guardVerification,
           },
         });
         return;
       }
-
-      // If it's a P2P transfer (verified ME ID or manual unverified override), render live inline P2P Send card
-      if (
-        proposal.kind === 'p2p_send' &&
-        proposal.verdict !== 'BLOCKED_BY_GUARD'
-      ) {
-        appendAssistant({
-          id: `a_${Date.now().toString(36)}`,
-          role: 'assistant',
-          text: proposal.recipientVerified
-            ? `${proposal.recipientHandle ? `@${proposal.recipientHandle}` : proposal.recipientName} is ME ID verified. Review your ${proposal.amount} ${proposal.token} transfer below.`
-            : `Heads up: this wallet has no verified ME ID on ME Hub. Review the Confirmation-of-Payee warning below before confirming manually.`,
-          card: {
-            type: 'p2p',
-            recipientName: proposal.recipientName,
-            recipientHandle: proposal.recipientHandle,
-            recipientWallet: proposal.recipientWallet,
-            recipientMeId: proposal.recipientMeId,
-            recipientMeAddress: proposal.recipientMeAddress,
-            recipientVerified: proposal.recipientVerified,
-            recipientVerifiedNetwork: proposal.recipientVerifiedNetwork,
-            amount: proposal.amount,
-            token: proposal.token,
-          },
-        });
-        return;
-      }
-
-      // If it's a recurring payment / subscription, render live on-chain Capped Recurring card
-      if (
-        proposal.kind === 'subscription' &&
-        proposal.verdict !== 'BLOCKED_BY_GUARD'
-      ) {
-        const freq = proposal.recurring?.frequency || 'monthly';
-        const cap = proposal.recurring?.maxCap || Number((proposal.amount * 1.25).toFixed(2));
-        appendAssistant({
-          id: `a_${Date.now().toString(36)}`,
-          role: 'assistant',
-          text: `I drafted a capped ${freq} payment of ${proposal.amount} ${proposal.token} to ${proposal.recipientHandle ? `@${proposal.recipientHandle}` : proposal.recipientName}. Authorize the hard cap on-chain below.`,
-          card: {
-            type: 'recurring',
-            recipientName: proposal.recipientName,
-            recipientHandle: proposal.recipientHandle,
-            recipientWallet: proposal.recipientWallet,
-            recipientVerified: proposal.recipientVerified,
-            amount: proposal.amount,
-            token: proposal.token,
-            frequency: freq,
-            maxCap: cap,
-          },
-        });
-        return;
-      }
-
-      const assistantReply =
-        proposal.verdict === 'BLOCKED_BY_GUARD'
-          ? `I stopped this payment for your safety. ${
-              !proposal.recipientVerified
-                ? 'The destination address does not have a verified ME ID.'
-                : `It exceeds your on-chain spend cap (${maxPerTx} tUSDT/tx · ${dailyCap} tUSDT/day).`
-            } Nothing left your wallet.`
-          : `Ready for your review. ${proposal.recipientName} is ME ID verified, and this payment passes your safety checks. Nothing moves until you approve.`;
 
       appendAssistant({
         id: `a_${Date.now().toString(36)}`,
         role: 'assistant',
-        text: assistantReply,
-        card: {
-          type: 'proposal',
-          proposal,
-          guardVerification,
-        },
+        text:
+          replyText ||
+          'How can I help with your TekPay account today?',
+        card: rawCard || undefined,
       });
     } catch (err) {
       appendAssistant({
@@ -1256,9 +1100,43 @@ export function AiAgentTab({
                     <TekPayMark className="h-6 w-6" />
                   </div>
                   <div className="min-w-0 flex-1 space-y-3">
-                    <p className="text-[14px] leading-relaxed text-[#0f172a]">
-                      {msg.text}
-                    </p>
+                    <FormattedChatText text={msg.text} />
+
+                    {msg.card?.type === 'navigate' && (() => {
+                      const navCard = msg.card;
+                      return (
+                        <div className="rounded-2xl border border-[#e8ecf2] bg-white px-4 py-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#0f172a]">
+                              {navCard.label}
+                            </p>
+                            <p className="mt-0.5 text-[11.5px] text-[#64748b]">
+                              {navCard.detail}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (navCard.target === 'shop') {
+                                router.push('/shop');
+                              } else if (onOpenBank) {
+                                onOpenBank({ direction: navCard.target });
+                              } else {
+                                router.push(
+                                  navCard.target === 'deposit'
+                                    ? '/app?tab=deposit'
+                                    : '/app?tab=bank'
+                                );
+                              }
+                            }}
+                            className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+                          >
+                            <span>Open</span>
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })()}
 
                     {/* Structured Action Cards */}
                     {msg.card?.type === 'balance' && (
