@@ -31,10 +31,23 @@ import {
 import {
   formatSwitchCurrency,
   getSwitchCountry,
-  SWITCH_AFRICAN_COUNTRIES,
   type SwitchCountryCode,
 } from '@/lib/switch-countries';
 import { formatWalletError } from '@/lib/wallet-errors';
+import { SwitchCountryPicker } from './switch-country-picker';
+
+const COUNTRY_QUICK_AMOUNTS: Record<SwitchCountryCode, readonly number[]> = {
+  NG: [5000, 15000, 50000, 100000],
+  KE: [2000, 5000, 10000, 25000],
+  GH: [200, 500, 1000, 2500],
+  UG: [50000, 100000, 250000, 500000],
+  TZ: [40000, 100000, 250000, 500000],
+  RW: [20000, 50000, 100000, 250000],
+  ZM: [300, 750, 1500, 3000],
+  CI: [5000, 15000, 50000, 100000],
+  SN: [10000, 25000, 50000, 100000],
+  BJ: [10000, 25000, 50000, 100000],
+};
 
 interface SwitchBank {
   code: string;
@@ -151,6 +164,7 @@ export function SwitchLiveOnrampCard({
   const [amountFiat, setAmountFiat] = useState('5000');
   const [destinationInput, setDestinationInput] = useState('');
   const [holderName, setHolderName] = useState('');
+  const [showDetails, setShowDetails] = useState(false);
   const [quote, setQuote] = useState<SwitchQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
@@ -414,6 +428,9 @@ export function SwitchLiveOnrampCard({
   }
 
   const fiatNum = Number(amountFiat) || 0;
+  const belowMin = fiatNum > 0 && fiatNum < countryCfg.minAmount;
+  const quickAmounts = COUNTRY_QUICK_AMOUNTS[countryCfg.code];
+  const needsDestinationInput = showDetails || !destValidation?.ok;
   const sessionCountry = getSwitchCountry(session?.country || 'NG');
   const sessionAmount = session ? (session.sourceAmount ?? session.amountNgn) : 0;
   const sessionAmountDisplay = session
@@ -421,7 +438,7 @@ export function SwitchLiveOnrampCard({
     : '';
 
   return (
-    <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+    <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
       {headerSlot}
 
       {session ? (
@@ -700,10 +717,10 @@ export function SwitchLiveOnrampCard({
         </div>
       ) : (
         <>
-          <div className="p-5 sm:p-6 space-y-4">
-            {/* Country & Rail Selector (10 Live African Markets) */}
+          <div className="p-5 sm:p-6 space-y-5">
+            {/* 1. Custom Country & Payment Rail Picker */}
             <div>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
                 <label
                   htmlFor="switch-onramp-country"
                   className="text-xs font-semibold text-[#525d6d]"
@@ -711,36 +728,48 @@ export function SwitchLiveOnrampCard({
                   Country &amp; payment rail
                 </label>
                 <span className="text-[11px] font-medium text-[#64748b]">
-                  {countryCfg.providers}
+                  10 live African markets
                 </span>
               </div>
-              <select
+              <SwitchCountryPicker
                 id="switch-onramp-country"
                 value={countryCfg.code}
-                onChange={(e) =>
-                  handleCountryChange(e.target.value as SwitchCountryCode)
-                }
-                className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-medium text-[#0f172a] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150 cursor-pointer"
-              >
-                {SWITCH_AFRICAN_COUNTRIES.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.name} ({c.currency} · {c.channelLabel})
-                  </option>
-                ))}
-              </select>
+                onChange={handleCountryChange}
+              />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
+            {/* 2. Prominent Converter Amount Input + One-Tap Presets */}
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
                 <label
                   htmlFor="switch-onramp-amount"
-                  className="block text-xs font-semibold text-[#525d6d]"
+                  className="text-xs font-semibold text-[#525d6d]"
                 >
-                  Deposit amount ({countryCfg.currency})
+                  You pay
                 </label>
+                <span
+                  className={`text-[11px] font-medium tabular-nums ${
+                    belowMin ? 'text-[#991b1b]' : 'text-[#64748b]'
+                  }`}
+                >
+                  Min {formatSwitchCurrency(countryCfg.minAmount, countryCfg)}
+                </span>
+              </div>
+
+              <div
+                className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 transition-[border-color,box-shadow,background-color] duration-150 ${
+                  belowMin
+                    ? 'border-[#fca5a5] bg-[#fffafb] focus-within:border-[#991b1b] focus-within:ring-[3px] focus-within:ring-[#991b1b]/10'
+                    : 'border-[#e2e8f0] bg-[#f8f9fb] hover:border-[#cfd7e3] focus-within:bg-white focus-within:border-[#0d1117] focus-within:ring-[3px] focus-within:ring-[#0d1117]/[0.07]'
+                }`}
+              >
+                <span className="shrink-0 font-mono text-sm font-semibold text-[#64748b] select-none">
+                  {countryCfg.symbol.trim()}
+                </span>
                 <input
                   id="switch-onramp-amount"
                   type="number"
+                  inputMode="decimal"
                   min={countryCfg.minAmount}
                   step={countryCfg.step}
                   value={amountFiat}
@@ -748,63 +777,182 @@ export function SwitchLiveOnrampCard({
                     setAmountFiat(e.target.value);
                     setError(null);
                   }}
-                  className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+                  placeholder={String(countryCfg.defaultAmount)}
+                  className="w-full min-w-0 bg-transparent text-xl font-bold font-mono text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
+                <span className="shrink-0 rounded-md bg-[#eef1f5] px-2 py-1 font-mono text-[11px] font-semibold text-[#334155]">
+                  {countryCfg.currency}
+                </span>
               </div>
 
-              <div>
-                <label
-                  htmlFor="switch-onramp-holder"
-                  className="block text-xs font-semibold text-[#525d6d]"
-                >
-                  Sender name{' '}
-                  <span className="font-normal text-[#94a3b8]">(optional)</span>
-                </label>
-                <input
-                  id="switch-onramp-holder"
-                  type="text"
-                  value={holderName}
-                  onChange={(e) => setHolderName(e.target.value)}
-                  placeholder={
-                    countryCfg.channel === 'MOBILEMONEY'
-                      ? 'Name on your mobile money account'
-                      : 'Name on your bank account'
-                  }
-                  className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
-                />
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {quickAmounts.map((preset) => {
+                  const active = fiatNum === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setAmountFiat(String(preset));
+                        setError(null);
+                      }}
+                      className={`rounded-lg px-2.5 py-1 text-[11.5px] font-mono font-semibold tabular-nums transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#0d1117] text-white'
+                          : 'border border-[#e8ecf2] bg-white text-[#525d6d] hover:border-[#cfd7e3] hover:text-[#0f172a]'
+                      }`}
+                    >
+                      {formatSwitchCurrency(preset, countryCfg)}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor="switch-onramp-dest"
-                  className="text-xs font-semibold text-[#525d6d]"
-                >
-                  ME Pass or wallet address
-                </label>
-                {destValidation && (
-                  <span
-                    className={`text-[11px] font-medium ${
-                      destValidation.ok ? 'text-emerald-700' : 'text-[#991b1b]'
-                    }`}
-                  >
-                    {destValidation.ok ? 'Valid ME destination' : 'Check address'}
+            {/* 3. Live Quote Conversion Summary */}
+            <div className="rounded-xl border border-[#e8ecf2] bg-[#f8f9fb] px-4 py-3.5 space-y-2.5">
+              <div className="flex items-baseline justify-between gap-3">
+                <div>
+                  <p className="text-xs font-medium text-[#525d6d]">
+                    You receive
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#64748b]">
+                    {autoBridgeReady
+                      ? 'ME Network Mainnet · Auto-bridged'
+                      : 'BNB Smart Chain · USDT'}
+                  </p>
+                </div>
+                <p className="text-xl sm:text-2xl font-bold font-mono text-[#0f172a] tabular-nums text-right">
+                  {quoteLoading ? (
+                    <span className="inline-flex items-center gap-1.5 text-sm font-sans font-medium text-[#64748b]">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Fetching rate…</span>
+                    </span>
+                  ) : quote ? (
+                    `${quote.destinationAmount.toFixed(2)} USDT`
+                  ) : (
+                    '—'
+                  )}
+                </p>
+              </div>
+
+              <div className="border-t border-[#e8ecf2] pt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#64748b] tabular-nums">
+                <span>
+                  {quote ? (
+                    <>
+                      Rate:{' '}
+                      <strong className="font-semibold text-[#0f172a]">
+                        {formatSwitchCurrency(quote.rate, countryCfg)} / USDT
+                      </strong>
+                    </>
+                  ) : (
+                    `Live Switch ${countryCfg.channelLabel.toLowerCase()} rate`
+                  )}
+                </span>
+                <span>
+                  {quote
+                    ? `Est. arrival ${quote.settlement}`
+                    : autoBridgeReady
+                      ? 'Converts & bridges automatically'
+                      : '1-click move to ME Mainnet'}
+                </span>
+              </div>
+            </div>
+
+            {/* 4. Recipient & Optional Sender Details (Progressive Disclosure) */}
+            {!needsDestinationInput ? (
+              <div className="rounded-xl border border-[#eef1f5] bg-white px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <span className="text-[#525d6d] shrink-0">Deliver to</span>
+                  <span className="font-mono font-semibold text-[#0f172a] truncate">
+                    {shortAddr(destinationInput)}
                   </span>
-                )}
+                  {holderName.trim() && (
+                    <span className="hidden sm:inline text-[#64748b] truncate">
+                      · {holderName.trim()}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowDetails(true)}
+                  className="shrink-0 text-xs font-semibold text-[#0f4c81] hover:underline cursor-pointer"
+                >
+                  Edit
+                </button>
               </div>
-              <input
-                id="switch-onramp-dest"
-                type="text"
-                value={destinationInput}
-                onChange={(e) => {
-                  setDestinationInput(e.target.value);
-                  setError(null);
-                }}
-                placeholder="me1… or 0x… address"
-                className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
-              />
-            </div>
+            ) : (
+              <div className="rounded-xl border border-[#e8ecf2] bg-[#fafbfc] p-4 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#0f172a]">
+                    Delivery &amp; sender details
+                  </span>
+                  {destValidation?.ok && (
+                    <button
+                      type="button"
+                      onClick={() => setShowDetails(false)}
+                      className="text-xs font-semibold text-[#0f4c81] hover:underline cursor-pointer"
+                    >
+                      Done
+                    </button>
+                  )}
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="switch-onramp-dest"
+                      className="text-xs font-semibold text-[#525d6d]"
+                    >
+                      ME Pass or wallet address
+                    </label>
+                    {destValidation && (
+                      <span
+                        className={`text-[11px] font-medium ${
+                          destValidation.ok ? 'text-emerald-700' : 'text-[#991b1b]'
+                        }`}
+                      >
+                        {destValidation.ok ? 'Valid ME destination' : 'Check address'}
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    id="switch-onramp-dest"
+                    type="text"
+                    value={destinationInput}
+                    onChange={(e) => {
+                      setDestinationInput(e.target.value);
+                      setError(null);
+                    }}
+                    placeholder="me1… or 0x… address"
+                    className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow] duration-150"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="switch-onramp-holder"
+                    className="block text-xs font-semibold text-[#525d6d]"
+                  >
+                    Sender name{' '}
+                    <span className="font-normal text-[#94a3b8]">(optional)</span>
+                  </label>
+                  <input
+                    id="switch-onramp-holder"
+                    type="text"
+                    value={holderName}
+                    onChange={(e) => setHolderName(e.target.value)}
+                    placeholder={
+                      countryCfg.channel === 'MOBILEMONEY'
+                        ? 'Name on your mobile money account'
+                        : 'Name on your bank account'
+                    }
+                    className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-xs text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow] duration-150"
+                  />
+                </div>
+              </div>
+            )}
 
             {(quoteError || error) && (
               <p
@@ -816,33 +964,11 @@ export function SwitchLiveOnrampCard({
             )}
           </div>
 
-          <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <p className="text-xs text-[#525d6d]">
-                {autoBridgeReady
-                  ? 'Delivered to ME Network Mainnet'
-                  : 'Delivered as USDT (BNB Chain)'}
-              </p>
-              <p className="mt-0.5 text-2xl font-bold text-[#0f172a] font-mono tabular-nums">
-                {quoteLoading ? (
-                  <span className="inline-flex items-center gap-2 text-base font-sans font-medium text-[#64748b]">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Fetching live rate…</span>
-                  </span>
-                ) : quote ? (
-                  `${quote.destinationAmount.toFixed(2)} USDT`
-                ) : (
-                  '—'
-                )}
-              </p>
-              <p className="mt-0.5 text-[11px] text-[#64748b] tabular-nums">
-                {quote
-                  ? `${formatSwitchCurrency(quote.rate, countryCfg)} / USD · ${quote.settlement}`
-                  : autoBridgeReady
-                    ? `${countryCfg.channelLabel} converts & bridges automatically`
-                    : '1-click move to ME Mainnet once USDT arrives'}
-              </p>
-            </div>
+          <div className="border-t border-[#f1f3f6] bg-[#fafbfc] rounded-b-2xl px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[#64748b]">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#0f4c81]" />
+              <span>Rate locks when payment details are generated</span>
+            </span>
 
             {!hasRealWallet && !destinationInput.trim() ? (
               <button
@@ -874,7 +1000,7 @@ export function SwitchLiveOnrampCard({
                   {busy
                     ? 'Preparing payment…'
                     : countryCfg.channel === 'MOBILEMONEY'
-                      ? 'Get Mobile Money details'
+                      ? `Pay with ${countryCfg.name} Mobile Money`
                       : 'Get transfer account'}
                 </span>
               </button>

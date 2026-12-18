@@ -55,9 +55,9 @@ import { openPaystackInApp } from '@/lib/paystack-inline';
 import {
   formatSwitchCurrency,
   getSwitchCountry,
-  SWITCH_AFRICAN_COUNTRIES,
   type SwitchCountryCode,
 } from '@/lib/switch-countries';
+import { SwitchCountryPicker } from '@/components/workspace/switch-country-picker';
 import { formatWalletError } from '@/lib/wallet-errors';
 import { saveLocalMerchantOrder } from '@/lib/local-orders-cache';
 import type {
@@ -1112,7 +1112,7 @@ export default function HostedPayPage({
         id="main-content"
         className="mx-auto w-full max-w-[460px] px-4 py-8 sm:py-12 flex-1"
       >
-        <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+        <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
           {/* Header */}
           <div className="px-6 py-5 flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -1323,21 +1323,17 @@ export default function HostedPayPage({
                           </div>
                         )}
                       </div>
-                      <select
-                        id="checkout-country-select"
-                        value={fiatCountry}
-                        onChange={(e) => {
-                          setFiatCountry(e.target.value as SwitchCountryCode);
-                          setErrorMsg(null);
-                        }}
-                        className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3 py-2 text-xs font-medium text-[#0f172a] focus:bg-white focus:border-[#0d1117] focus:outline-none cursor-pointer"
-                      >
-                        {SWITCH_AFRICAN_COUNTRIES.map((c) => (
-                          <option key={c.code} value={c.code}>
-                            {c.name} ({c.currency} · {c.providers})
-                          </option>
-                        ))}
-                      </select>
+                      <div className="mt-1.5">
+                        <SwitchCountryPicker
+                          id="checkout-country-select"
+                          value={fiatCountry}
+                          onChange={(nextCode) => {
+                            setFiatCountry(nextCode);
+                            setErrorMsg(null);
+                          }}
+                          compact
+                        />
+                      </div>
                     </div>
                   )}
 
@@ -1906,7 +1902,7 @@ export default function HostedPayPage({
           </div>
 
           {!isEmbed && (
-            <div className="no-print border-t border-[#f1f3f6] px-6 py-3.5 bg-[#fafbfc] text-center">
+            <div className="no-print border-t border-[#f1f3f6] rounded-b-2xl px-6 py-3.5 bg-[#fafbfc] text-center">
               <Link
                 href="/app"
                 className="text-xs font-medium text-[#525d6d] hover:text-[#0f172a] transition-colors"
