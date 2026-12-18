@@ -15,19 +15,17 @@ import {
   Tag,
   Wallet,
 } from 'lucide-react';
-import { keccak256, parseEther, parseUnits, stringToHex, type Address } from 'viem';
+import { keccak256, stringToHex, type Address } from 'viem';
 import { SiteNav } from '@/components/site-nav';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import { formatFiat } from '@/lib/fx';
 import {
   explorerTxUrl,
   isContractsDeployed,
-  TEKPAY_ESCROW_ABI,
-  TEKPAY_ESCROW_ADDRESS,
-  TEKPAY_USD_ADDRESS,
   VERIFIED_MERCHANTS,
-  ZERO_ADDRESS,
 } from '@/lib/me-network';
+import { sendP2POnChain } from '@/lib/onchain-p2p';
+import { formatWalletError } from '@/lib/wallet-errors';
 
 const EVM_ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
 
@@ -54,11 +52,19 @@ export default function HostedPayPage({
   }, []);
 
   const rawMerchantParam = (search.get('merchant') || '').trim();
+  const rawShopNameParam = (search.get('shopName') || '').trim();
   const rawMeIdParam = (search.get('meid') || '').trim();
   const itemName = search.get('item') || 'Merchant Escrow Invoice';
   const rawAmount = Math.max(0.5, Number(search.get('amount') || '25') || 25);
   const initialToken = search.get('token') === 'MEC' ? 'MEC' : 'tUSDT';
-  const initialPromo = search.get('promo') || 'HARBOR-WELCOME-15';
+  const rawPromoParam = search.get('promo');
+  const isKolaMerchant =
+    !rawMerchantParam ||
+    rawMerchantParam.toLowerCase() === VERIFIED_MERCHANTS[0].wallet.toLowerCase();
+  const initialPromo =
+    rawPromoParam === 'none'
+      ? ''
+      : rawPromoParam || (isKolaMerchant ? 'HARBOR-WELCOME-15' : '');
 
   const {
     address,
@@ -123,15 +129,25 @@ export default function HostedPayPage({
 
   const matchedMerchant = useMemo(() => {
     const q = rawMerchantParam.toLowerCase();
-    return (
-      VERIFIED_MERCHANTS.find(
-        (m) =>
-          (q && m.wallet.toLowerCase() === q) ||
-          (q && m.name.toLowerCase() === q) ||
-          (rawMeIdParam && m.meId === rawMeIdParam)
-      ) || VERIFIED_MERCHANTS[0]
+    const found = VERIFIED_MERCHANTS.find(
+      (m) =>
+        (q && m.wallet.toLowerCase() === q) ||
+        (q && m.name.toLowerCase() === q) ||
+        (rawMeIdParam && m.meId === rawMeIdParam)
     );
-  }, [rawMerchantParam, rawMeIdParam]);
+    if (found) return found;
+    if (EVM_ADDRESS_RE.test(rawMerchantParam)) {
+      return {
+        ...VERIFIED_MERCHANTS[0],
+        id: 'custom-merchant',
+        handle: '',
+        name: rawShopNameParam || 'TekPay Merchant Storefront',
+        wallet: rawMerchantParam as Address,
+        meId: rawMeIdParam || 'ME Network Merchant',
+      };
+    }
+    return VERIFIED_MERCHANTS[0];
+  }, [rawMerchantParam, rawShopNameParam, rawMeIdParam]);
 
   const merchantWallet: Address = EVM_ADDRESS_RE.test(rawMerchantParam)
     ? (rawMerchantParam as Address)
@@ -139,7 +155,7 @@ export default function HostedPayPage({
   const merchantMeId = rawMeIdParam || matchedMerchant.meId;
   const shortMerchantWallet = `${merchantWallet.slice(0, 6)}…${merchantWallet.slice(-4)}`;
 
-  const discountPct = applyPromo && !promoClaimedLocal ? 15 : 0;
+  const discountPct = applyPromo && Boolean(initialPromo) && !promoClaimedLocal ? 15 : 0;
   const netAmount = Number((rawAmount * (1 - discountPct / 100)).toFixed(2));
 
   async function handleLockEscrow() {
@@ -148,36 +164,19 @@ export default function HostedPayPage({
     try {
       const walletClient = await getWalletClient();
       if (walletClient && isContractsDeployed() && address) {
-        const orderBytes = keccak256(stringToHex(`${orderId}-${Date.now()}`));
-        const promoBytes =
-          discountPct > 0
-            ? keccak256(stringToHex(initialPromo || 'HARBOR-WELCOME-15'))
-            : ('0x0000000000000000000000000000000000000000000000000000000000000000' as `0x${string}`);
-        const payerHash = keccak256(stringToHex(meIdLabel));
-        const receiptRef = keccak256(stringToHex(itemName));
-        const expiresAt = BigInt(Math.floor(Date.now() / 1000) + 3600);
-
-        const hash = await walletClient.writeContract({
-          address: TEKPAY_ESCROW_ADDRESS,
-          abi: TEKPAY_ESCROW_ABI,
-          functionName: 'lockEscrow',
-          args: [
-            orderBytes,
-            merchantWallet,
-            token === 'MEC' ? ZERO_ADDRESS : TEKPAY_USD_ADDRESS,
-            token === 'MEC'
-              ? parseEther(String(rawAmount))
-              : parseUnits(String(rawAmount), 6),
-            expiresAt,
-            promoBytes,
-            payerHash,
-            receiptRef,
-          ],
-          value: token === 'MEC' ? parseEther(String(netAmount)) : 0n,
+        const res = await sendP2POnChain({
+          walletClient,
           account: address,
-          chain: walletClient.chain,
+          recipient: merchantWallet,
+          token,
+          amount: rawAmount,
+          netAmount,
+          mode: 'escrow',
+          promoCode: discountPct > 0 ? initialPromo : undefined,
+          payerMeId: meIdLabel,
+          memo: `${orderId}:${itemName}`,
         });
-        setPaidTx(hash);
+        setPaidTx(res.txHash);
         if (discountPct > 0) setPromoClaimedLocal(true);
         addActivity({
           title: matchedMerchant.name,
@@ -185,7 +184,7 @@ export default function HostedPayPage({
           amountLabel: `-${netAmount} ${token}`,
           direction: 'out',
           status: 'Escrow Locked',
-          txHash: hash,
+          txHash: res.txHash,
         });
       } else {
         const simHash = keccak256(
@@ -205,7 +204,7 @@ export default function HostedPayPage({
       }
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Transaction rejected or failed.'
+        formatWalletError(err, 'Checkout transaction could not be completed.')
       );
     } finally {
       setPaying(false);

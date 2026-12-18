@@ -37,6 +37,7 @@ import {
 } from '@/components/workspace/ask-p2p-cards';
 import type { RecurringFrequency } from '@/lib/onchain-recurring';
 import { loadLocalContacts } from '@/lib/local-contacts';
+import { formatWalletError } from '@/lib/wallet-errors';
 import type { BankTabPrefill } from '@/components/workspace/bank-tab';
 import { formatFiat } from '@/lib/fx';
 import {
@@ -507,9 +508,10 @@ export function AiAgentTab({
       });
     } catch (err) {
       setPolicyNotice(
-        err instanceof Error
-          ? err.message
-          : 'Transaction cancelled or wallet needs a small amount of Testnet MEC for gas.'
+        formatWalletError(
+          err,
+          'Spend policy update could not be completed.'
+        )
       );
     } finally {
       setSavingPolicy(false);

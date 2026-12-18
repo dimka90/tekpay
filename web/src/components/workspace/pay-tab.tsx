@@ -9,13 +9,17 @@ import {
   Coins,
   Copy,
   ExternalLink,
+  Link2,
   Loader2,
   Plus,
   Repeat,
   Search,
   ShieldAlert,
   Tag,
+  Trash2,
+  UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import type { Address } from 'viem';
 import { useTekPayWallet } from '@/components/wallet-provider';
@@ -39,6 +43,7 @@ import {
   findLocalContact,
   saveLocalContact,
 } from '@/lib/local-contacts';
+import { formatWalletError } from '@/lib/wallet-errors';
 import {
   authorizeRecurringCapOnChain,
   executeRecurringCycleOnChain,
@@ -84,9 +89,12 @@ export function PayTab() {
 
   const [subTab, setSubTab] = useState<'send' | 'split' | 'subs'>('send');
 
-  // Inline Testnet Faucet state
+  // Inline Testnet Faucet state (dismissible & auto-cleared on tab switch)
   const [faucetBusy, setFaucetBusy] = useState(false);
-  const [faucetMsg, setFaucetMsg] = useState<string | null>(null);
+  const [faucetNotice, setFaucetNotice] = useState<{
+    tone: 'success' | 'info' | 'error';
+    text: string;
+  } | null>(null);
 
   // User's own TekPay @handle state
   const [myHandle, setMyHandle] = useState<string | null>(null);
@@ -135,13 +143,26 @@ export function PayTab() {
   const [postSendSavedTag, setPostSendSavedTag] = useState<string | null>(null);
   const [postSendErr, setPostSendErr] = useState<string | null>(null);
 
-  // Split-Bill state
+  // Split-Bill state (dynamic friends, shareable pay links, live on-chain share settlement)
   const [splitTotal, setSplitTotal] = useState('90');
-  const [splitMembers, setSplitMembers] = useState([
-    { name: 'You (Dimka)', share: 30, paid: true },
-    { name: '@shaaibu', share: 30, paid: false },
-    { name: '@amina', share: 30, paid: false },
+  const [splitRecipientWallet, setSplitRecipientWallet] = useState<string>(
+    VERIFIED_MERCHANTS[0].wallet
+  );
+  const [splitRecipientLabel, setSplitRecipientLabel] = useState<string>(
+    VERIFIED_MERCHANTS[0].name
+  );
+  const [splitMembers, setSplitMembers] = useState<
+    Array<{ id: string; name: string; share: number; paid: boolean; isSelf?: boolean }>
+  >([
+    { id: 'me', name: 'You', share: 30, paid: false, isSelf: true },
+    { id: 'f-1', name: '@shaaibu', share: 30, paid: false },
+    { id: 'f-2', name: '@amina', share: 30, paid: false },
   ]);
+  const [newFriendInput, setNewFriendInput] = useState('');
+  const [splitAddError, setSplitAddError] = useState<string | null>(null);
+  const [splitPayBusyId, setSplitPayBusyId] = useState<string | null>(null);
+  const [splitPayError, setSplitPayError] = useState<string | null>(null);
+  const [copiedSplitId, setCopiedSplitId] = useState<string | null>(null);
 
   // Real On-Chain Capped Recurring Payments state
   const [schedules, setSchedules] = useState<RecurringSchedule[]>([]);
@@ -244,16 +265,34 @@ export function PayTab() {
     }
   }
 
+  // Auto-dismiss transient faucet cancellation/info notices after 6 seconds
+  useEffect(() => {
+    if (!faucetNotice || faucetNotice.tone === 'success') return;
+    const timer = setTimeout(() => setFaucetNotice(null), 6000);
+    return () => clearTimeout(timer);
+  }, [faucetNotice]);
+
+  function switchSubTab(nextTab: 'send' | 'split' | 'subs') {
+    setSubTab(nextTab);
+    // Never let errors or notices leak across tabs
+    setFaucetNotice(null);
+    setSendError(null);
+    setSubError(null);
+    setSplitPayError(null);
+    setSplitAddError(null);
+  }
+
   async function claimTestFaucet() {
-    setFaucetMsg(null);
+    setFaucetNotice(null);
     if (!address) {
       connectWithPrivy();
       return;
     }
     if (authMode === 'guest') {
-      setFaucetMsg(
-        'Sandbox demo already has simulated balances. Sign in with Email, Google, or MetaMask to mint live testnet tUSDT.'
-      );
+      setFaucetNotice({
+        tone: 'info',
+        text: 'Sandbox demo already has simulated balances. Sign in with Email, Google, or MetaMask to mint live testnet tUSDT.',
+      });
       return;
     }
     setFaucetBusy(true);
@@ -269,7 +308,10 @@ export function PayTab() {
         account: address,
         chain: wc.chain,
       });
-      setFaucetMsg(`Minted 1,000 tUSDT on ME Testnet · Tx ${hash.slice(0, 14)}…`);
+      setFaucetNotice({
+        tone: 'success',
+        text: `Minted 1,000 tUSDT on ME Testnet · Tx ${hash.slice(0, 14)}…`,
+      });
       addActivity({
         title: 'TekPayUSD Testnet Faucet',
         subtitle: 'Claimed 1,000 tUSDT on ME Network',
@@ -280,11 +322,14 @@ export function PayTab() {
       });
       setTimeout(() => void refreshBalances(), 3000);
     } catch (err) {
-      setFaucetMsg(
-        err instanceof Error
-          ? err.message
-          : 'Faucet claim cancelled or 1-hour cooldown active.'
+      const friendly = formatWalletError(
+        err,
+        'Faucet claim could not be completed. Try again in 1 hour.'
       );
+      setFaucetNotice({
+        tone: /cancelled/i.test(friendly) ? 'info' : 'error',
+        text: friendly,
+      });
     } finally {
       setFaucetBusy(false);
     }
@@ -478,7 +523,7 @@ export function PayTab() {
       setTimeout(() => void refreshBalances(), 2500);
     } catch (err) {
       setSendError(
-        err instanceof Error ? err.message : 'On-chain transaction failed or was rejected.'
+        formatWalletError(err, 'On-chain transfer could not be completed.')
       );
     } finally {
       setSendBusy(false);
@@ -592,7 +637,7 @@ export function PayTab() {
       });
     } catch (err) {
       setSubError(
-        err instanceof Error ? err.message : 'Unable to authorize recurring payment.'
+        formatWalletError(err, 'Unable to authorize recurring payment.')
       );
     } finally {
       setSubBusyId(null);
@@ -642,7 +687,7 @@ export function PayTab() {
         txHash: res.txHash,
       });
     } catch (err) {
-      setSubError(err instanceof Error ? err.message : 'Authorization failed.');
+      setSubError(formatWalletError(err, 'Authorization could not be completed.'));
     } finally {
       setSubBusyId(null);
       setSubStep(null);
@@ -714,7 +759,7 @@ export function PayTab() {
       });
       setTimeout(() => void refreshBalances(), 2500);
     } catch (err) {
-      setSubError(err instanceof Error ? err.message : 'Could not run cycle.');
+      setSubError(formatWalletError(err, 'Could not complete recurring cycle.'));
     } finally {
       setSubBusyId(null);
       setSubStep(null);
@@ -759,45 +804,219 @@ export function PayTab() {
         txHash: res.txHash,
       });
     } catch (err) {
-      setSubError(err instanceof Error ? err.message : 'Revocation failed.');
+      setSubError(formatWalletError(err, 'Could not revoke recurring cap.'));
     } finally {
       setSubBusyId(null);
       setSubStep(null);
     }
   }
 
-  const paidSum = splitMembers
-    .filter((m) => m.paid)
-    .reduce((s, m) => s + m.share, 0);
-  const totalSplitSum = splitMembers.reduce((s, m) => s + m.share, 0);
+  const paidSum = Number(
+    splitMembers
+      .filter((m) => m.paid)
+      .reduce((s, m) => s + m.share, 0)
+      .toFixed(2)
+  );
+  const totalSplitSum = Number(
+    splitMembers.reduce((s, m) => s + m.share, 0).toFixed(2)
+  );
   const splitSettled = paidSum >= totalSplitSum && totalSplitSum > 0;
 
-  function markMemberPaid(idx: number) {
+  function distributeEvenly(
+    total: number,
+    members: Array<{ id: string; name: string; share: number; paid: boolean; isSelf?: boolean }>
+  ) {
+    const count = Math.max(1, members.length);
+    const base = Math.floor((total / count) * 100) / 100;
+    const remainder = Number((total - base * count).toFixed(2));
+    return members.map((m, idx) => ({
+      ...m,
+      share: Number((idx === 0 ? base + remainder : base).toFixed(2)),
+    }));
+  }
+
+  function updateSplitTotal(val: string) {
+    setSplitTotal(val);
+    const n = Math.max(1, Number(val) || 0);
+    if (n <= 0) return;
+    setSplitMembers((prev) =>
+      distributeEvenly(
+        n,
+        prev.map((m) => ({ ...m, paid: false }))
+      )
+    );
+  }
+
+  function addSplitFriend() {
+    setSplitAddError(null);
+    const label = newFriendInput.trim();
+    if (!label) {
+      setSplitAddError('Enter a friend’s @tag, name, or 0x wallet.');
+      return;
+    }
+    if (splitMembers.length >= 10) {
+      setSplitAddError('Up to 10 participants per split bill.');
+      return;
+    }
+    if (
+      splitMembers.some(
+        (m) => m.name.toLowerCase() === label.toLowerCase()
+      )
+    ) {
+      setSplitAddError(`${label} is already in this split.`);
+      return;
+    }
+    const targetTotal = Math.max(1, Number(splitTotal) || totalSplitSum || 90);
+    setSplitMembers((prev) =>
+      distributeEvenly(targetTotal, [
+        ...prev,
+        {
+          id: `f_${Date.now().toString(36)}`,
+          name: label,
+          share: 0,
+          paid: false,
+        },
+      ])
+    );
+    setNewFriendInput('');
+  }
+
+  function removeSplitFriend(id: string) {
+    if (splitMembers.length <= 2) return;
+    const targetTotal = Math.max(1, Number(splitTotal) || totalSplitSum || 90);
+    setSplitMembers((prev) =>
+      distributeEvenly(
+        targetTotal,
+        prev.filter((m) => m.id !== id)
+      )
+    );
+  }
+
+  function updateMemberShare(id: string, rawVal: string) {
+    const val = Math.max(0, Number(rawVal) || 0);
     setSplitMembers((prev) => {
-      const next = prev.map((m, i) => (i === idx ? { ...m, paid: true } : m));
+      const next = prev.map((m) => (m.id === id ? { ...m, share: val } : m));
+      const nextSum = Number(next.reduce((s, m) => s + m.share, 0).toFixed(2));
+      setSplitTotal(String(nextSum));
+      return next;
+    });
+  }
+
+  function splitEvenlyNow() {
+    const targetTotal = Math.max(1, Number(splitTotal) || totalSplitSum || 90);
+    setSplitMembers((prev) => distributeEvenly(targetTotal, prev));
+  }
+
+  async function copyFriendPayLink(member: { id: string; name: string; share: number }) {
+    const origin =
+      typeof window !== 'undefined'
+        ? window.location.origin
+        : 'https://tekpay.up.railway.app';
+    const orderId = `SPLIT-${Date.now().toString(36).slice(-5).toUpperCase()}`;
+    const q = new URLSearchParams({
+      merchant: splitRecipientWallet,
+      shopName: splitRecipientLabel,
+      amount: member.share.toFixed(2),
+      token: 'tUSDT',
+      promo: 'none',
+      item: `Split bill share (${member.name})`,
+    });
+    const url = `${origin}/pay/${orderId}?${q.toString()}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedSplitId(member.id);
+      setTimeout(() => setCopiedSplitId(null), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
+  }
+
+  async function payOwnSplitShare(member: { id: string; name: string; share: number }) {
+    setSplitPayError(null);
+    if (!address || authMode === 'guest') {
+      connectWithPrivy();
+      return;
+    }
+    if (member.share <= 0) {
+      setSplitPayError('Your share must be greater than zero.');
+      return;
+    }
+    setSplitPayBusyId(member.id);
+    try {
+      await ensureMeNetwork();
+      const wc = await getWalletClient();
+      if (!wc) throw new Error('Wallet client unavailable.');
+
+      const res = await sendP2POnChain({
+        walletClient: wc,
+        account: address,
+        recipient: splitRecipientWallet as Address,
+        token: 'tUSDT',
+        amount: member.share,
+        netAmount: member.share,
+        mode: 'escrow',
+        payerMeId: meIdLabel,
+        memo: `split:${splitRecipientLabel}:${member.name}`,
+      });
+
+      setSplitMembers((prev) =>
+        prev.map((m) => (m.id === member.id ? { ...m, paid: true } : m))
+      );
+
+      setLastReceipt({
+        kind: 'escrow',
+        network: 'testnet',
+        title: 'Split Bill Share Paid',
+        statusLabel: 'Escrow Locked',
+        tokenAmount: member.share.toFixed(2),
+        token: 'tUSDT',
+        reference: res.orderId
+          ? `${res.orderId.slice(0, 14)}…`
+          : `SPLIT-${res.txHash.slice(2, 10).toUpperCase()}`,
+        timestampIso: new Date().toISOString(),
+        counterparty: splitRecipientLabel,
+        channel: 'TekPayEscrow Group Split Share',
+        walletAddress: splitRecipientWallet,
+        txHash: res.txHash,
+      });
+      setReceiptModalOpen(true);
+
+      addActivity({
+        title: `Split bill share · ${splitRecipientLabel}`,
+        subtitle: `Locked your ${member.share} tUSDT share on ME Network`,
+        amountLabel: `-${member.share.toFixed(2)} tUSDT`,
+        direction: 'out',
+        status: 'Escrow Locked',
+        txHash: res.txHash,
+      });
+      setTimeout(() => void refreshBalances(), 2500);
+    } catch (err) {
+      setSplitPayError(
+        formatWalletError(err, 'Could not submit your split bill payment.')
+      );
+    } finally {
+      setSplitPayBusyId(null);
+    }
+  }
+
+  function markMemberPaid(id: string) {
+    setSplitMembers((prev) => {
+      const next = prev.map((m) => (m.id === id ? { ...m, paid: true } : m));
       const nextPaid = next
         .filter((m) => m.paid)
         .reduce((s, m) => s + m.share, 0);
-      if (nextPaid >= totalSplitSum) {
+      const nextTotal = next.reduce((s, m) => s + m.share, 0);
+      if (nextPaid >= nextTotal && nextTotal > 0) {
         addActivity({
-          title: 'Group Split Bill Settled',
-          subtitle: `All ${next.length} shares funded · Released to merchant`,
-          amountLabel: `-${totalSplitSum} tUSDT`,
+          title: `Group Split Settled · ${splitRecipientLabel}`,
+          subtitle: `All ${next.length} shares funded`,
+          amountLabel: `-${nextTotal.toFixed(2)} tUSDT`,
           direction: 'out',
           status: 'Settled',
         });
       }
       return next;
     });
-  }
-
-  function updateSplitTotal(val: string) {
-    setSplitTotal(val);
-    const n = Math.max(3, Number(val) || 90);
-    const each = Number((n / splitMembers.length).toFixed(2));
-    setSplitMembers((prev) =>
-      prev.map((m) => ({ ...m, share: each, paid: false }))
-    );
   }
 
   return (
@@ -839,7 +1058,7 @@ export function PayTab() {
                 key={item.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setSubTab(item.id as typeof subTab)}
+                onClick={() => switchSubTab(item.id as typeof subTab)}
                 className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   active
                     ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
@@ -979,12 +1198,26 @@ export function PayTab() {
         )}
       </div>
 
-      {faucetMsg && (
+      {faucetNotice && (
         <div
-          role="status"
-          className="rounded-xl border border-[#e5e9f0] bg-white px-4 py-3 text-xs text-[#0f172a]"
+          role={faucetNotice.tone === 'error' ? 'alert' : 'status'}
+          className={`rounded-xl border px-4 py-3 text-xs flex items-center justify-between gap-3 ${
+            faucetNotice.tone === 'error'
+              ? 'border-[#fecaca] bg-[#fef2f2] text-[#991b1b]'
+              : faucetNotice.tone === 'success'
+                ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
+                : 'border-[#e5e9f0] bg-white text-[#334155]'
+          }`}
         >
-          {faucetMsg}
+          <span>{faucetNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => setFaucetNotice(null)}
+            aria-label="Dismiss notice"
+            className="shrink-0 inline-flex h-6 w-6 items-center justify-center rounded-lg hover:bg-black/5 transition-colors cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 
@@ -1653,7 +1886,7 @@ export function PayTab() {
         </section>
       )}
 
-      {/* 3. ALL-OR-NOTHING GROUP SPLIT BILL */}
+      {/* 3. ALL-OR-NOTHING GROUP SPLIT BILL (ADD / REMOVE FRIENDS + PAY LINKS) */}
       {subTab === 'split' && (
         <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
           <div className="p-5 sm:p-6 space-y-4">
@@ -1668,7 +1901,8 @@ export function PayTab() {
                 <input
                   id="split-total-input"
                   type="number"
-                  min="3"
+                  min="1"
+                  step="any"
                   value={splitTotal}
                   onChange={(e) => updateSplitTotal(e.target.value)}
                   className="w-24 rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3 py-1.5 text-sm font-mono font-semibold text-[#0f172a] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
@@ -1676,29 +1910,123 @@ export function PayTab() {
                 <span className="text-xs text-[#525d6d] tabular-nums">
                   ≈ {formatFiat(totalSplitSum, currency, fx.rates)}
                 </span>
+                <button
+                  type="button"
+                  onClick={splitEvenlyNow}
+                  className="text-xs font-semibold text-[#0f4c81] hover:underline cursor-pointer"
+                >
+                  Split evenly
+                </button>
               </div>
               <span className="text-xs font-semibold text-[#0f4c81] tabular-nums">
                 {splitSettled
                   ? '100% Settled'
-                  : `${paidSum} / ${totalSplitSum} tUSDT funded`}
+                  : `${paidSum.toFixed(2)} / ${totalSplitSum.toFixed(2)} tUSDT funded`}
               </span>
+            </div>
+
+            {/* Recipient selector */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-[#525d6d]">
+                Paying to:{' '}
+                <strong className="text-[#0f172a]">{splitRecipientLabel}</strong>
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {VERIFIED_MERCHANTS.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setSplitRecipientWallet(m.wallet);
+                      setSplitRecipientLabel(m.name);
+                    }}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                      splitRecipientWallet.toLowerCase() === m.wallet.toLowerCase()
+                        ? 'bg-[#0d1117] text-white'
+                        : 'bg-[#f3f5f8] text-[#525d6d] hover:text-[#0f172a]'
+                    }`}
+                  >
+                    @{m.handle}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="h-1.5 w-full rounded-full bg-[#eef0f4] overflow-hidden">
               <div
                 className="h-full bg-[#0d1117] transition-all duration-300"
                 style={{
-                  width: `${Math.min(100, (paidSum / Math.max(1, totalSplitSum)) * 100)}%`,
+                  width: `${Math.min(100, (paidSum / Math.max(0.01, totalSplitSum)) * 100)}%`,
                 }}
               />
             </div>
+
+            {/* Add a Friend Form */}
+            <div className="pt-2 border-t border-[#f1f3f6] space-y-2">
+              <label
+                htmlFor="split-add-friend-input"
+                className="block text-xs font-semibold text-[#525d6d]"
+              >
+                Add a friend to this split ({splitMembers.length} people)
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="split-add-friend-input"
+                  type="text"
+                  value={newFriendInput}
+                  onChange={(e) => {
+                    setNewFriendInput(e.target.value);
+                    setSplitAddError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addSplitFriend();
+                    }
+                  }}
+                  placeholder="@friend, name, or 0x wallet"
+                  aria-describedby={splitAddError ? 'split-add-err' : undefined}
+                  className="flex-1 min-w-0 rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2 text-xs text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+                />
+                <button
+                  type="button"
+                  onClick={addSplitFriend}
+                  className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  <span>Add friend</span>
+                </button>
+              </div>
+              {splitAddError && (
+                <p id="split-add-err" role="alert" className="text-xs text-[#991b1b]">
+                  {splitAddError}
+                </p>
+              )}
+            </div>
           </div>
 
+          {splitPayError && (
+            <div
+              role="alert"
+              className="border-t border-[#fecaca] bg-[#fef2f2] px-5 sm:px-6 py-3 text-xs text-[#991b1b] flex items-center justify-between gap-2"
+            >
+              <span>{splitPayError}</span>
+              <button
+                type="button"
+                onClick={() => setSplitPayError(null)}
+                aria-label="Dismiss split payment error"
+                className="shrink-0 p-1 rounded hover:bg-black/5 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
           <div className="border-t border-[#f1f3f6] divide-y divide-[#f1f3f6]">
-            {splitMembers.map((m, idx) => (
+            {splitMembers.map((m) => (
               <div
-                key={m.name}
-                className="px-5 sm:px-6 py-3.5 flex items-center justify-between gap-3"
+                key={m.id}
+                className="px-5 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f3f5f8] text-[#525d6d]">
@@ -1708,25 +2036,84 @@ export function PayTab() {
                     <p className="text-sm font-semibold text-[#0f172a] truncate">
                       {m.name}
                     </p>
-                    <p className="text-xs font-mono text-[#525d6d] tabular-nums">
-                      {m.share} tUSDT
-                    </p>
+                    <div className="mt-0.5 flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        disabled={m.paid}
+                        aria-label={`${m.name} share in tUSDT`}
+                        value={m.share}
+                        onChange={(e) => updateMemberShare(m.id, e.target.value)}
+                        className="w-20 rounded-lg border border-[#e2e8f0] bg-[#f8f9fb] px-2 py-0.5 text-xs font-mono font-semibold text-[#0f172a] tabular-nums disabled:opacity-60 focus:bg-white focus:border-[#0d1117] focus:outline-none"
+                      />
+                      <span className="text-xs font-mono text-[#64748b]">tUSDT</span>
+                    </div>
                   </div>
                 </div>
-                {m.paid ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f4c81]">
-                    <CheckCircle2 className="h-4 w-4" />
-                    <span>Funded</span>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => markMemberPaid(idx)}
-                    className="rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer tabular-nums"
-                  >
-                    Pay {m.share} tUSDT
-                  </button>
-                )}
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {m.paid ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f4c81]">
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>Funded</span>
+                    </span>
+                  ) : m.isSelf ? (
+                    <button
+                      type="button"
+                      disabled={splitPayBusyId !== null}
+                      aria-busy={splitPayBusyId === m.id}
+                      onClick={() => void payOwnSplitShare(m)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer tabular-nums"
+                    >
+                      {splitPayBusyId === m.id && (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      )}
+                      <span>
+                        {splitPayBusyId === m.id
+                          ? 'Paying…'
+                          : !address || authMode === 'guest'
+                            ? 'Sign in to pay'
+                            : `Pay ${m.share.toFixed(2)} tUSDT`}
+                      </span>
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void copyFriendPayLink(m)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
+                      >
+                        {copiedSplitId === m.id ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-600" />
+                        ) : (
+                          <Link2 className="h-3.5 w-3.5 text-[#0f4c81]" />
+                        )}
+                        <span>
+                          {copiedSplitId === m.id ? 'Link copied' : 'Copy pay link'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => markMemberPaid(m.id)}
+                        className="rounded-xl bg-[#f3f5f8] px-3 py-1.5 text-xs font-semibold text-[#334155] hover:bg-[#e5e9f0] transition-colors cursor-pointer"
+                      >
+                        Mark paid
+                      </button>
+                    </>
+                  )}
+
+                  {!m.isSelf && splitMembers.length > 2 && !m.paid && (
+                    <button
+                      type="button"
+                      onClick={() => removeSplitFriend(m.id)}
+                      aria-label={`Remove ${m.name} from split`}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#64748b] hover:bg-[#fef2f2] hover:text-[#991b1b] transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

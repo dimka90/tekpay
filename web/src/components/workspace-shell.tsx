@@ -19,7 +19,7 @@ import { TekPayLogo } from '@/components/tekpay-logo';
 import type { DisplayCurrency } from '@/lib/fx';
 
 export type WorkspaceTabId = 'home' | 'pay' | 'bank' | 'ai';
-export type WorkspaceNavId = WorkspaceTabId | 'demo-shop' | 'till' | 'claim';
+export type WorkspaceNavId = WorkspaceTabId | 'shop' | 'demo-shop' | 'till' | 'claim';
 
 const CURRENCIES: DisplayCurrency[] = ['USD', 'EUR', 'NGN'];
 
@@ -37,12 +37,12 @@ const PRIMARY_TABS: Array<{
 ];
 
 const MERCHANT_LINKS: Array<{
-  id: 'demo-shop' | 'till' | 'claim';
+  id: 'shop' | 'till' | 'claim';
   href: string;
   label: string;
   icon: typeof Store;
 }> = [
-  { id: 'demo-shop', href: '/demo-shop', label: 'Demo Shop', icon: Store },
+  { id: 'shop', href: '/shop', label: 'My Shop', icon: Store },
   { id: 'till', href: '/till', label: 'QR Till', icon: QrCode },
   { id: 'claim', href: '/claim', label: 'ME ID Pilot', icon: ShieldCheck },
 ];

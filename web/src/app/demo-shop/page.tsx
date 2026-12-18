@@ -1,10 +1,10 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import Script from 'next/script';
-import { ArrowDown, ArrowRight, Check, Copy, Minus, Plus } from 'lucide-react';
+import { ArrowDown, ArrowRight, Check, Copy, Minus, Plus, Store } from 'lucide-react';
 import { SiteNav } from '@/components/site-nav';
-import { WorkspaceShell } from '@/components/workspace-shell';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import { formatFiat, type DisplayCurrency } from '@/lib/fx';
 import { VERIFIED_MERCHANTS } from '@/lib/me-network';
@@ -365,7 +365,16 @@ export default function DemoShopPage() {
             <p>
               Build a basket and try the ME ID checkout your customers would use.
             </p>
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3">
+              {address && (
+                <Link
+                  href="/shop"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#d5dee9] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0d1117] hover:bg-[#f8f9fb] transition-colors"
+                >
+                  <Store className="h-3.5 w-3.5 text-[#0f4c81]" />
+                  <span>Manage my shop</span>
+                </Link>
+              )}
               {address && (
                 <div
                   className="hidden sm:flex items-center rounded-lg bg-[#f3f5f8] p-0.5"
@@ -737,21 +746,15 @@ export default function DemoShopPage() {
   return (
     <>
       <Script src="/checkout.js" strategy="afterInteractive" />
-      {address ? (
-        <WorkspaceShell activeNav="demo-shop" maxWidthClass="max-w-[1080px]">
+      <div className="min-h-screen bg-[#f8f9fb] flex flex-col">
+        <SiteNav />
+        <main
+          id="main-content"
+          className="mx-auto w-full max-w-[1140px] px-4 sm:px-6 py-8 sm:py-10 flex-1"
+        >
           {content}
-        </WorkspaceShell>
-      ) : (
-        <div className="min-h-screen bg-[#f8f9fb] flex flex-col">
-          <SiteNav />
-          <main
-            id="main-content"
-            className="mx-auto w-full max-w-[1140px] px-4 sm:px-6 py-8 sm:py-10 flex-1"
-          >
-            {content}
-          </main>
-        </div>
-      )}
+        </main>
+      </div>
     </>
   );
 }

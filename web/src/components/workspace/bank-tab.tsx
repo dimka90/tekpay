@@ -21,6 +21,7 @@ import type { NigerianBank, NubanResolutionResult } from '@/lib/banks';
 import { formatNgnRate } from '@/lib/fx';
 import { explorerTxUrl } from '@/lib/me-network';
 import { lockBankCashoutEscrowOnChain } from '@/lib/onchain-escrow';
+import { formatWalletError } from '@/lib/wallet-errors';
 import { openPaystackInApp } from '@/lib/paystack-inline';
 
 interface PaystackDepositSession {
@@ -333,9 +334,10 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
       await refreshBalances();
     } catch (err) {
       setCashoutError(
-        err instanceof Error
-          ? err.message
-          : 'Transaction rejected or insufficient tUSDT / MEC gas.'
+        formatWalletError(
+          err,
+          'Bank payout transaction could not be completed.'
+        )
       );
     } finally {
       setBusy(false);

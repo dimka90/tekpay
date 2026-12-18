@@ -23,6 +23,7 @@ import {
   TEKPAY_USD_ABI,
   TEKPAY_USD_ADDRESS,
 } from '@/lib/me-network';
+import { formatWalletError } from '@/lib/wallet-errors';
 
 const VERIFIED_LIVE_TXS = [
   {
@@ -145,9 +146,10 @@ export function ProofTab() {
       setTimeout(() => void refreshBalances(), 3000);
     } catch (err) {
       setFaucetMsg(
-        err instanceof Error
-          ? err.message
-          : 'Faucet claim cancelled or 1-hour cooldown active.'
+        formatWalletError(
+          err,
+          'Faucet claim could not be completed. Try again in 1 hour.'
+        )
       );
     } finally {
       setFaucetBusy(false);
@@ -261,7 +263,10 @@ export function ProofTab() {
               type="button"
               role="tab"
               aria-selected={view === item.id}
-              onClick={() => setView(item.id as typeof view)}
+              onClick={() => {
+                setView(item.id as typeof view);
+                setFaucetMsg(null);
+              }}
               className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 view === item.id
                   ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'

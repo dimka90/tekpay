@@ -21,6 +21,7 @@ import {
 import { formatFiat } from '@/lib/fx';
 import { explorerTxUrl } from '@/lib/me-network';
 import { saveLocalContact } from '@/lib/local-contacts';
+import { formatWalletError } from '@/lib/wallet-errors';
 import {
   sendP2POnChain,
   type P2PExecutionMode,
@@ -174,7 +175,7 @@ export function InlineP2PSendCard({
       setTimeout(() => void refreshBalances(), 2500);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Could not complete on-chain transfer.'
+        formatWalletError(err, 'Could not complete on-chain transfer.')
       );
     } finally {
       setBusy(false);
@@ -571,7 +572,7 @@ export function InlineRecurringCard({
       });
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Could not authorize recurring cap.'
+        formatWalletError(err, 'Could not authorize recurring cap.')
       );
     } finally {
       setBusy(false);
@@ -638,7 +639,7 @@ export function InlineRecurringCard({
       });
       setTimeout(() => void refreshBalances(), 2500);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Cycle execution failed.');
+      setError(formatWalletError(err, 'Recurring cycle could not be completed.'));
     } finally {
       setBusy(false);
       setStatusStep(null);
@@ -678,7 +679,7 @@ export function InlineRecurringCard({
         txHash: res.txHash,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not revoke cap.');
+      setError(formatWalletError(err, 'Could not revoke recurring cap.'));
     } finally {
       setBusy(false);
       setStatusStep(null);

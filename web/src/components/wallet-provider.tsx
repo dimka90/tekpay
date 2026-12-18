@@ -38,6 +38,7 @@ import {
   TEKPAY_USD_ABI,
   TEKPAY_USD_ADDRESS,
 } from '@/lib/me-network';
+import { formatWalletError } from '@/lib/wallet-errors';
 
 interface Eip1193Provider {
   request(args: { method: string; params?: unknown[] }): Promise<unknown>;
@@ -173,10 +174,22 @@ function CoreWalletProvider({
   const [fx, setFx] = useState<FxRatesSnapshot>(DEFAULT_FX);
   const [hideBalances, setHideBalances] = useState(false);
   const [activities, setActivities] = useState<ActivityEntry[]>(INITIAL_ACTIVITIES);
+  const pathname = usePathname();
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const syncedPrivyAddrRef = useRef<string | null>(null);
   const signingOutRef = useRef(false);
   const signedOutOnceRef = useRef(false);
+
+  // Clear transient status notices on route navigation and auto-dismiss after 6s
+  useEffect(() => {
+    setStatusMessage(null);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!statusMessage) return;
+    const t = setTimeout(() => setStatusMessage(null), 6000);
+    return () => clearTimeout(t);
+  }, [statusMessage]);
 
   // 1. Hydrate persisted HttpOnly session cookie on initial load
   useEffect(() => {
@@ -460,13 +473,7 @@ function CoreWalletProvider({
       );
       return true;
     } catch (err) {
-      setStatusMessage(
-        err instanceof Error && /reject|cancel|denied/i.test(err.message)
-          ? 'Wallet sign-in cancelled.'
-          : err instanceof Error
-            ? err.message
-            : 'Wallet sign-in failed.'
-      );
+      setStatusMessage(formatWalletError(err, 'Wallet sign-in cancelled.'));
       return false;
     }
   }, [ensureMeNetwork]);

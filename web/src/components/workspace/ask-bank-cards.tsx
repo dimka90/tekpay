@@ -30,6 +30,7 @@ import {
   TEKPAY_USD_ADDRESS,
 } from '@/lib/me-network';
 import { lockBankCashoutEscrowOnChain } from '@/lib/onchain-escrow';
+import { formatWalletError } from '@/lib/wallet-errors';
 import { openPaystackInApp } from '@/lib/paystack-inline';
 
 export interface InlinePaystackDepositSession {
@@ -208,9 +209,10 @@ export function InlineCryptoDepositCard({
       });
     } catch (err) {
       setFaucetError(
-        err instanceof Error
-          ? err.message
-          : 'Faucet cooldown active (1/hr) or wallet needs a tiny amount of testnet MEC for gas.'
+        formatWalletError(
+          err,
+          'Faucet claim could not be completed. Try again in 1 hour.'
+        )
       );
     } finally {
       setClaimingFaucet(false);
@@ -1123,9 +1125,10 @@ export function InlineBankCashoutCard({
       await refreshBalances();
     } catch (err) {
       setNubanError(
-        err instanceof Error
-          ? err.message
-          : 'Transaction rejected or wallet needs test tUSDT / MEC gas.'
+        formatWalletError(
+          err,
+          'Bank payout transaction could not be completed.'
+        )
       );
     } finally {
       setSending(false);
