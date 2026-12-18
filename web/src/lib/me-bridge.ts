@@ -603,7 +603,7 @@ export async function executeBscToMeBridgeOnChain(params: {
     }
   }
 
-  onStatus?.('Simulating bridge call on BNB Smart Chain…');
+  onStatus?.('Preparing deposit on BNB Chain…');
   try {
     await publicClient.simulateContract({
       address: ME_BSC_BRIDGE_CONTRACT,
@@ -616,7 +616,7 @@ export async function executeBscToMeBridgeOnChain(params: {
   } catch (simErr) {
     if (approveTxHash) {
       throw new BscBridgeTxError(
-        'Your BSC token approval confirmed, but the bridge pre-flight check hit an RPC lag. Click Bridge again to complete sendToMe without paying approval again.',
+        'Your token approval confirmed, but the network lagged slightly. Click Deposit again to finish without approving twice.',
         { approveTxHash, reverted: false }
       );
     }
@@ -624,7 +624,7 @@ export async function executeBscToMeBridgeOnChain(params: {
   }
 
   onStatus?.(
-    `${approveTxHash ? 'Step 2/2: ' : ''}Confirm sendToMe(${parsedAmt.normalized} ${token}) on BSC…`
+    `${approveTxHash ? 'Step 2/2: ' : ''}Confirm ${parsedAmt.normalized} ${token} deposit in wallet…`
   );
   const txHash = await walletClient.writeContract({
     address: ME_BSC_BRIDGE_CONTRACT,
@@ -989,7 +989,7 @@ export async function executeTronToMeBridgeOnChain(params: {
   }
 
   onStatus?.(
-    `${approveTxHash ? 'Step 2/2: ' : ''}Confirm bridge in TronLink…`
+    `${approveTxHash ? 'Step 2/2: ' : ''}Confirm deposit in TronLink…`
   );
   const bridgeContract = tronWeb.contract(
     ME_TRON_BRIDGE_TRONWEB_ABI,

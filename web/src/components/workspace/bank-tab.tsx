@@ -829,7 +829,7 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
         <div className="space-y-4">
           <div
             role="tablist"
-            aria-label="Deposit source"
+            aria-label="Deposit method"
             className="grid grid-cols-3 w-full sm:w-auto sm:inline-flex items-center rounded-xl bg-[#eef1f5] p-1 text-xs gap-0.5"
           >
             <button
@@ -848,19 +848,6 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
             <button
               type="button"
               role="tab"
-              aria-selected={depositSource === 'crypto'}
-              onClick={() => setDepositSource('crypto')}
-              className={`rounded-lg px-2.5 sm:px-3.5 py-1.5 font-semibold text-center whitespace-nowrap transition-colors cursor-pointer ${
-                depositSource === 'crypto'
-                  ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
-                  : 'text-[#525d6d] hover:text-[#0f172a]'
-              }`}
-            >
-              Crypto (Testnet)
-            </button>
-            <button
-              type="button"
-              role="tab"
               aria-selected={depositSource === 'bridge'}
               onClick={() => setDepositSource('bridge')}
               className={`rounded-lg px-2.5 sm:px-3.5 py-1.5 font-semibold text-center whitespace-nowrap transition-colors cursor-pointer ${
@@ -869,7 +856,20 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
                   : 'text-[#525d6d] hover:text-[#0f172a]'
               }`}
             >
-              Bridge
+              BNB &amp; TRON
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={depositSource === 'crypto'}
+              onClick={() => setDepositSource('crypto')}
+              className={`rounded-lg px-2.5 sm:px-3.5 py-1.5 font-semibold text-center whitespace-nowrap transition-colors cursor-pointer ${
+                depositSource === 'crypto'
+                  ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                  : 'text-[#525d6d] hover:text-[#0f172a]'
+              }`}
+            >
+              Testnet
             </button>
           </div>
 

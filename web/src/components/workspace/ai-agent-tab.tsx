@@ -705,7 +705,7 @@ export function AiAgentTab({
           role: 'assistant',
           text:
             initialAsset === 'BRIDGE'
-              ? `Bridge USDT or USDC from ${initialBridgeChain === 'tron' ? 'TRON (TRC-20)' : 'BNB Chain (BEP-20)'} straight to ME Network Mainnet below.`
+              ? `Deposit USDT or USDC from ${initialBridgeChain === 'tron' ? 'TRON (TRC-20)' : 'BNB Chain (BEP-20)'} directly to your ME Network wallet below.`
               : `Send ${initialAsset === 'MEC' ? 'MEC' : 'tUSDT (USDC)'} on ME Network to your deposit address below, or claim 1,000 test tUSDT from the faucet.`,
           card: {
             type: 'crypto_deposit',

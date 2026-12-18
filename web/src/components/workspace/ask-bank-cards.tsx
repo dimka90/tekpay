@@ -227,20 +227,19 @@ export function InlineCryptoDepositCard({
       <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-semibold text-[#0f172a]">
-            Deposit MEC, tUSDT, or bridge from BSC
+            Deposit crypto
           </p>
           <button
             type="button"
             onClick={() => setAsset('BRIDGE')}
             className="text-xs font-semibold text-[#0f4c81] hover:underline cursor-pointer"
           >
-            Open BSC Bridge →
+            Deposit from BNB / TRON →
           </button>
         </div>
         <p className="text-xs text-[#525d6d] leading-relaxed">
-          Sign in with Email, Google, or MetaMask to reveal your personal ME
-          Network deposit address and scannable QR code — or bridge real
-          USDT/USDC directly from BNB Smart Chain via Meta Earth Bridge.
+          Sign in with Email, Google, or MetaMask to view your ME Network
+          deposit address — or deposit USDT/USDC directly from BNB Chain or TRON.
         </p>
         <button
           type="button"
@@ -261,7 +260,7 @@ export function InlineCryptoDepositCard({
           <div>
             <p className="text-sm font-semibold text-[#0f172a]">
               {asset === 'BRIDGE'
-                ? 'Meta Earth Bridge'
+                ? 'Deposit USDT / USDC'
                 : `Deposit ${asset === 'tUSDT' ? 'tUSDT (USDC)' : 'MEC'}`}
             </p>
             <p className="text-xs text-[#64748b] mt-0.5">
@@ -279,7 +278,7 @@ export function InlineCryptoDepositCard({
               [
                 { id: 'tUSDT', label: 'tUSDT' },
                 { id: 'MEC', label: 'MEC' },
-                { id: 'BRIDGE', label: 'Bridge' },
+                { id: 'BRIDGE', label: 'BNB & TRON' },
               ] as const
             ).map((tk) => (
               <button

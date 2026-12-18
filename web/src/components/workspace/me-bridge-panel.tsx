@@ -312,7 +312,7 @@ export function InlineMetaEarthBridgePanel({
     if (!parsedAmount.ok) {
       setError(
         parsedAmount.error.includes('Minimum')
-          ? `Minimum bridge amount is ${MIN_BRIDGE_AMOUNT} ${token}.`
+          ? `Minimum deposit is ${MIN_BRIDGE_AMOUNT} ${token}.`
           : parsedAmount.error
       );
       return;
@@ -368,11 +368,11 @@ export function InlineMetaEarthBridgePanel({
         writePersistedReceipt(finalRec);
         setReceipt(finalRec);
         addActivity({
-          title: `Meta Earth Bridge (${res.symbol})`,
+          title: `Deposit ${res.symbol} (TRON)`,
           subtitle: `TRON → ME Mainnet (${shortAddr(res.destination.meAddress)})`,
           amountLabel: `${res.amountDisplay} ${res.symbol} (Mainnet)`,
           direction: 'in',
-          status: 'Bridge Submitted',
+          status: 'Deposit Submitted',
           txHash: res.txHash,
           explorerUrl: res.explorerUrl,
           explorerLabel: 'TronScan',
@@ -385,7 +385,7 @@ export function InlineMetaEarthBridgePanel({
           setErrorTxUrl(err.explorerUrl || null);
         } else {
           setError(
-            formatWalletError(err, 'TRON bridge transaction could not be completed.')
+            formatWalletError(err, 'TRON deposit could not be completed.')
           );
         }
       } finally {
@@ -410,11 +410,11 @@ export function InlineMetaEarthBridgePanel({
     try {
       const switched = await ensureBscMainnet();
       if (!switched) {
-        throw new Error('Approve switching to BNB Chain in your wallet to bridge.');
+        throw new Error('Approve switching to BNB Chain in your wallet to deposit.');
       }
       const wc = await getBscWalletClient();
       if (!wc) {
-        throw new Error('Connect MetaMask or Privy wallet to bridge from BNB Chain.');
+        throw new Error('Connect MetaMask or Privy wallet to deposit from BNB Chain.');
       }
 
       const res = await executeBscToMeBridgeOnChain({
@@ -450,11 +450,11 @@ export function InlineMetaEarthBridgePanel({
       writePersistedReceipt(finalRec);
       setReceipt(finalRec);
       addActivity({
-        title: `Meta Earth Bridge (${res.symbol})`,
+        title: `Deposit ${res.symbol} (BNB Chain)`,
         subtitle: `BNB Chain → ME Mainnet (${shortAddr(res.destination.meAddress)})`,
         amountLabel: `${res.amountDisplay} ${res.symbol} (Mainnet)`,
         direction: 'in',
-        status: 'Bridge Submitted',
+        status: 'Deposit Submitted',
         txHash: res.txHash,
         explorerUrl: res.explorerUrl,
         explorerLabel: 'BscScan',
@@ -467,7 +467,7 @@ export function InlineMetaEarthBridgePanel({
         setErrorTxUrl(err.explorerUrl || null);
       } else {
         setError(
-          formatWalletError(err, 'Bridge transaction could not be completed.')
+          formatWalletError(err, 'Deposit could not be completed.')
         );
       }
     } finally {
@@ -489,7 +489,7 @@ export function InlineMetaEarthBridgePanel({
         {showTitle ? (
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-semibold text-[#0f172a]">
-              Meta Earth Bridge
+              Deposit USDT / USDC
             </h2>
             <span className="rounded-md bg-[#f1f5f9] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#475569]">
               Mainnet
@@ -595,8 +595,8 @@ export function InlineMetaEarthBridgePanel({
         >
           <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
           <span>
-            Meta Earth relayers appear delayed. Check {explorerName} or wait a few
-            minutes before bridging.
+            Meta Earth settlement looks delayed right now. Check {explorerName} or
+            wait a few minutes before depositing.
           </span>
         </div>
       )}
@@ -625,8 +625,8 @@ export function InlineMetaEarthBridgePanel({
                 }`}
               >
                 {receipt.status === 'pending'
-                  ? `Submitted ${receipt.amountDisplay} ${receipt.symbol} — awaiting confirmation`
-                  : `Deposited ${receipt.amountDisplay} ${receipt.symbol} on ${receipt.chain === 'tron' ? 'TRON' : 'BNB Chain'}`}
+                  ? `Deposit submitted (${receipt.amountDisplay} ${receipt.symbol}) — confirming`
+                  : `Deposited ${receipt.amountDisplay} ${receipt.symbol} from ${receipt.chain === 'tron' ? 'TRON' : 'BNB Chain'}`}
               </p>
               <p
                 className={
@@ -682,7 +682,7 @@ export function InlineMetaEarthBridgePanel({
               }}
               className="font-medium text-[#525d6d] hover:text-[#0f172a] cursor-pointer ml-auto"
             >
-              Bridge more
+              Deposit more
             </button>
           </div>
         </div>
@@ -911,8 +911,8 @@ export function InlineMetaEarthBridgePanel({
                   )}
                   <span>
                     {busy
-                      ? stepLabel || 'Bridging…'
-                      : `Bridge ${parsedAmount.ok ? parsedAmount.normalized : ''} ${token}`}
+                      ? stepLabel || 'Depositing…'
+                      : `Deposit ${parsedAmount.ok ? parsedAmount.normalized : ''} ${token}`}
                   </span>
                 </button>
               ) : tronInstalled ? (
@@ -954,8 +954,8 @@ export function InlineMetaEarthBridgePanel({
                 )}
                 <span>
                   {busy
-                    ? stepLabel || 'Bridging…'
-                    : `Bridge ${parsedAmount.ok ? parsedAmount.normalized : ''} ${token}`}
+                    ? stepLabel || 'Depositing…'
+                    : `Deposit ${parsedAmount.ok ? parsedAmount.normalized : ''} ${token}`}
                 </span>
               </button>
             ) : (

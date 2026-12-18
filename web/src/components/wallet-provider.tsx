@@ -63,7 +63,7 @@ export interface ActivityEntry {
     | 'Escrow Locked'
     | 'Blocked'
     | 'Sandbox Settled'
-    | 'Bridge Submitted';
+    | 'Deposit Submitted';
   txHash?: string;
   explorerUrl?: string;
   explorerLabel?: string;
