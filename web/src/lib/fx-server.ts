@@ -8,10 +8,11 @@ import {
   isSwitchConfigured,
 } from './switch';
 
-const FX_CACHE_TTL_MS = 45_000;
-const EUR_CACHE_TTL_MS = 10 * 60_000;
+const FX_CACHE_TTL_MS = 60_000;
+const FX_STALE_TTL_MS = 10 * 60_000;
+const EUR_CACHE_TTL_MS = 30 * 60_000;
 
-let cachedFx: { data: FxRatesSnapshot; expiresAt: number } | null = null;
+let cachedFx: { data: FxRatesSnapshot; expiresAt: number; staleUntil: number } | null = null;
 let cachedEur: { rate: number; expiresAt: number } | null = null;
 let inflightFx: Promise<FxRatesSnapshot> | null = null;
 
@@ -117,7 +118,7 @@ async function fetchOpenErApi(): Promise<{
 } | null> {
   try {
     const res = await fetch('https://open.er-api.com/v6/latest/USD', {
-      signal: AbortSignal.timeout(4500),
+      signal: AbortSignal.timeout(2000),
       cache: 'no-store',
     });
     if (!res.ok) return null;
@@ -150,27 +151,19 @@ async function resolveEurRate(now: number): Promise<number> {
   return cachedEur?.rate ?? FALLBACK_FX_RATES.rates.EUR;
 }
 
-/**
- * Real-time USDT/NGN + USD/EUR aggregator (45s TTL, deduplicated in-flight):
- * Uses Switch's live USDT/NGN settlement quote first whenever SWITCH_API_KEY
- * is configured, so displayed balances, quotes, and checkouts match live
- * Switch bank/mobile-money settlement rates.
- */
-export async function getLiveFxRates(): Promise<FxRatesSnapshot> {
-  const now = Date.now();
-  if (cachedFx && cachedFx.expiresAt > now) {
-    return cachedFx.data;
-  }
-
+function startFxRefresh(): Promise<FxRatesSnapshot> {
   if (inflightFx) return inflightFx;
 
   const job = (async (): Promise<FxRatesSnapshot> => {
     const mecUsdPrice = Number(process.env.TEKPAY_MEC_USD_PRICE || '1') || 1;
 
-    // Primary: live Switch USDT/NGN quote (with EUR cached separately)
-    const switchRate = await fetchSwitchUsdtNgn();
+    // Fetch live Switch USDT/NGN and EUR in parallel so EUR never adds serial wait
+    const [switchRate, eur] = await Promise.all([
+      fetchSwitchUsdtNgn(),
+      resolveEurRate(Date.now()),
+    ]);
     if (switchRate) {
-      const eur = await resolveEurRate(Date.now());
+      const doneAt = Date.now();
       const snapshot: FxRatesSnapshot = {
         base: 'USD',
         rates: {
@@ -183,9 +176,13 @@ export async function getLiveFxRates(): Promise<FxRatesSnapshot> {
         switchOnrampRate: switchRate.onrampRate,
         switchOfframpRate: switchRate.offrampRate,
         source: switchRate.source,
-        updatedAt: new Date().toISOString(),
+        updatedAt: new Date(doneAt).toISOString(),
       };
-      cachedFx = { data: snapshot, expiresAt: Date.now() + FX_CACHE_TTL_MS };
+      cachedFx = {
+        data: snapshot,
+        expiresAt: doneAt + FX_CACHE_TTL_MS,
+        staleUntil: doneAt + FX_STALE_TTL_MS,
+      };
       return snapshot;
     }
 
@@ -196,21 +193,26 @@ export async function getLiveFxRates(): Promise<FxRatesSnapshot> {
       (await fetchOpenErApi());
 
     if (choice) {
-      const eur = choice.eur ?? FALLBACK_FX_RATES.rates.EUR;
-      cachedEur = { rate: eur, expiresAt: Date.now() + EUR_CACHE_TTL_MS };
+      const doneAt = Date.now();
+      const resolvedEur = choice.eur ?? FALLBACK_FX_RATES.rates.EUR;
+      cachedEur = { rate: resolvedEur, expiresAt: doneAt + EUR_CACHE_TTL_MS };
       const snapshot: FxRatesSnapshot = {
         base: 'USD',
         rates: {
           USD: 1,
-          EUR: eur,
+          EUR: resolvedEur,
           NGN: choice.ngn,
           MEC: Number((1 / mecUsdPrice).toFixed(4)),
         },
         mecUsdPrice,
         source: choice.source,
-        updatedAt: new Date().toISOString(),
+        updatedAt: new Date(doneAt).toISOString(),
       };
-      cachedFx = { data: snapshot, expiresAt: Date.now() + FX_CACHE_TTL_MS };
+      cachedFx = {
+        data: snapshot,
+        expiresAt: doneAt + FX_CACHE_TTL_MS,
+        staleUntil: doneAt + FX_STALE_TTL_MS,
+      };
       return snapshot;
     }
 
@@ -229,4 +231,48 @@ export async function getLiveFxRates(): Promise<FxRatesSnapshot> {
 
   inflightFx = job;
   return job;
+}
+
+/**
+ * Real-time USDT/NGN + USD/EUR aggregator (60s fresh + 10m stale-while-revalidate):
+ * Uses Switch's live USDT/NGN settlement quote first whenever SWITCH_API_KEY
+ * is configured, serving cached values immediately while refreshing in background.
+ */
+export async function getLiveFxRates(): Promise<FxRatesSnapshot> {
+  const now = Date.now();
+  if (cachedFx && cachedFx.expiresAt > now) {
+    return cachedFx.data;
+  }
+  if (cachedFx && cachedFx.staleUntil > now) {
+    void startFxRefresh();
+    return cachedFx.data;
+  }
+  return startFxRefresh();
+}
+
+/**
+ * Latency-bounded FX read for chat turns: returns cached FX in 0ms if warm,
+ * or waits up to `timeoutMs` on cold start before falling back cleanly.
+ */
+export async function getFastFxSnapshot(
+  timeoutMs = 1500
+): Promise<FxRatesSnapshot> {
+  const now = Date.now();
+  if (cachedFx && cachedFx.staleUntil > now) {
+    if (cachedFx.expiresAt <= now) void startFxRefresh();
+    return cachedFx.data;
+  }
+  return Promise.race([
+    startFxRefresh(),
+    new Promise<FxRatesSnapshot>((resolve) =>
+      setTimeout(
+        () =>
+          resolve({
+            ...FALLBACK_FX_RATES,
+            updatedAt: new Date().toISOString(),
+          }),
+        timeoutMs
+      )
+    ),
+  ]);
 }

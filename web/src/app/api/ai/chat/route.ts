@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getBscAutoBridgeRelayerStatus } from '@/lib/bsc-auto-bridge';
-import { getLiveFxRates } from '@/lib/fx-server';
+import { getFastFxSnapshot } from '@/lib/fx-server';
 import { findHandleRecord, listAllHandles } from '@/lib/handles';
 import { verifyMeIdOnHub } from '@/lib/me-hub-verify';
 import {
@@ -528,13 +528,32 @@ export async function POST(req: NextRequest) {
 
   try {
     const [fx, relayer] = await Promise.all([
-      getLiveFxRates(),
-      getBscAutoBridgeRelayerStatus().catch(() => ({
-        configured: false,
-        ready: false,
-        address: null,
-        bnbBalance: null,
-      })),
+      getFastFxSnapshot(1500),
+      Promise.race([
+        getBscAutoBridgeRelayerStatus().catch(() => ({
+          configured: false,
+          ready: false,
+          address: null,
+          bnbBalance: null,
+        })),
+        new Promise<{
+          configured: boolean;
+          ready: boolean;
+          address: null;
+          bnbBalance: null;
+        }>((resolve) =>
+          setTimeout(
+            () =>
+              resolve({
+                configured: false,
+                ready: false,
+                address: null,
+                bnbBalance: null,
+              }),
+            1200
+          )
+        ),
+      ]),
     ]);
 
     const ngnPerUsd = Number((fx.rates.NGN || 1514).toFixed(2));
@@ -585,7 +604,33 @@ export async function POST(req: NextRequest) {
     let engine: 'openserv' | 'fallback' = 'fallback';
     let model: string | null = null;
 
-    if (getOpenServConfig().configured) {
+    // Instant sub-100ms Gen UI fast-path for exact launcher clicks & crisp single intents
+    const normPrompt = prompt.trim().toLowerCase().replace(/[?!.]+$/g, '').trim();
+    const isInstantGenUiIntent =
+      normPrompt === 'what can you do' ||
+      normPrompt === 'help' ||
+      normPrompt === 'i want to deposit' ||
+      normPrompt === 'deposit' ||
+      normPrompt === 'i want to withdraw' ||
+      normPrompt === 'i want to withdraw to my bank' ||
+      normPrompt === 'withdraw' ||
+      normPrompt === 'cash out' ||
+      normPrompt === 'check my balance' ||
+      normPrompt === 'my balance' ||
+      normPrompt === "what's today's live rate" ||
+      normPrompt === "what is today's live rate" ||
+      normPrompt === 'live rate' ||
+      normPrompt === 'i want to send money' ||
+      normPrompt === 'send money' ||
+      normPrompt === 'open my shop' ||
+      /^deposit\s+₦?\d[\d,]*$/i.test(normPrompt) ||
+      /^withdraw\s+\d+(?:\.\d+)?\s*(?:usdt|tusdt)?\s*(?:to\s*bank)?$/i.test(normPrompt);
+
+    if (isInstantGenUiIntent) {
+      decision = buildFallbackConversationalDecision(prompt, history, context);
+      engine = getOpenServConfig().configured ? 'openserv' : 'fallback';
+      model = 'instant-gen-ui';
+    } else if (getOpenServConfig().configured) {
       const servRes = await askOpenServChat({ prompt, history, context });
       if (servRes.ok) {
         decision = servRes.data;

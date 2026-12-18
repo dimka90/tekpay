@@ -95,7 +95,14 @@ let cachedRelayerHealth: {
   ready: boolean;
   bnbStr: string;
   expiresAt: number;
+  staleUntil: number;
 } | null = null;
+let inflightRelayerHealth: Promise<{
+  configured: boolean;
+  ready: boolean;
+  address: Address | null;
+  bnbBalance: string | null;
+}> | null = null;
 
 function isTerminalOrder(o: SwitchOnrampOrder): boolean {
   if (o.manuallyResolvedAt) return true;
@@ -280,9 +287,62 @@ function createBscPublicClient(timeoutMs?: number) {
   });
 }
 
+async function refreshBscRelayerHealth(accountAddress: Address): Promise<{
+  configured: boolean;
+  ready: boolean;
+  address: Address | null;
+  bnbBalance: string | null;
+}> {
+  if (inflightRelayerHealth) return inflightRelayerHealth;
+  const job = (async () => {
+    try {
+      // Race top BSC RPCs in parallel with a tight 2.5s timeout so a stalled node never adds 5s+
+      const bnbBal = await Promise.any(
+        BSC_MAINNET_RPC_URLS.slice(0, 3).map((rpcUrl) =>
+          createPublicClient({
+            chain: bscMainnetChain,
+            transport: http(rpcUrl, { timeout: 2_500, retryCount: 0 }),
+          }).getBalance({ address: accountAddress })
+        )
+      );
+      const bnbStr = floorUnitsString(bnbBal, 18, 4);
+      const ready = bnbBal >= parseUnits('0.0004', 18);
+      const now = Date.now();
+      cachedRelayerHealth = {
+        address: accountAddress,
+        ready,
+        bnbStr,
+        expiresAt: now + 90_000,
+        staleUntil: now + 10 * 60_000,
+      };
+      return { configured: true, ready, address: accountAddress, bnbBalance: bnbStr };
+    } catch {
+      if (cachedRelayerHealth) {
+        return {
+          configured: true,
+          ready: cachedRelayerHealth.ready,
+          address: cachedRelayerHealth.address,
+          bnbBalance: cachedRelayerHealth.bnbStr,
+        };
+      }
+      return {
+        configured: true,
+        ready: false,
+        address: accountAddress,
+        bnbBalance: null,
+      };
+    }
+  })().finally(() => {
+    inflightRelayerHealth = null;
+  });
+  inflightRelayerHealth = job;
+  return job;
+}
+
 /**
  * Checks whether the server's BSC Auto-Bridge Relayer is configured AND funded
  * with enough BNB (>= 0.0004 BNB) to automatically call Meta Earth's BSC Bridge.
+ * Uses stale-while-revalidate + parallel RPC racing for sub-second responses.
  */
 export async function getBscAutoBridgeRelayerStatus(): Promise<{
   configured: boolean;
@@ -294,7 +354,8 @@ export async function getBscAutoBridgeRelayerStatus(): Promise<{
   if (!account) {
     return { configured: false, ready: false, address: null, bnbBalance: null };
   }
-  if (cachedRelayerHealth && Date.now() < cachedRelayerHealth.expiresAt) {
+  const now = Date.now();
+  if (cachedRelayerHealth && now < cachedRelayerHealth.expiresAt) {
     return {
       configured: true,
       ready: cachedRelayerHealth.ready,
@@ -302,26 +363,16 @@ export async function getBscAutoBridgeRelayerStatus(): Promise<{
       bnbBalance: cachedRelayerHealth.bnbStr,
     };
   }
-  try {
-    const publicClient = createBscPublicClient(5_000);
-    const bnbBal = await publicClient.getBalance({ address: account.address });
-    const bnbStr = floorUnitsString(bnbBal, 18, 4);
-    const ready = bnbBal >= parseUnits('0.0004', 18);
-    cachedRelayerHealth = {
-      address: account.address,
-      ready,
-      bnbStr,
-      expiresAt: Date.now() + 60_000,
-    };
-    return { configured: true, ready, address: account.address, bnbBalance: bnbStr };
-  } catch {
+  if (cachedRelayerHealth && now < cachedRelayerHealth.staleUntil) {
+    void refreshBscRelayerHealth(account.address);
     return {
       configured: true,
-      ready: false,
-      address: account.address,
-      bnbBalance: null,
+      ready: cachedRelayerHealth.ready,
+      address: cachedRelayerHealth.address,
+      bnbBalance: cachedRelayerHealth.bnbStr,
     };
   }
+  return refreshBscRelayerHealth(account.address);
 }
 
 export async function getBscRelayerFullHealth(): Promise<{

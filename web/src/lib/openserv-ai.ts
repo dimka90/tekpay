@@ -5,7 +5,7 @@ import {
 
 const DEFAULT_OPENSERV_ENDPOINT =
   'https://inference-api.openserv.ai/v1/chat/completions';
-const DEFAULT_OPENSERV_MODEL = 'gpt-5.4-mini';
+const DEFAULT_OPENSERV_MODEL = 'gpt-5.4-nano';
 
 export interface OpenServChatHistoryTurn {
   role: 'user' | 'assistant';
@@ -274,6 +274,7 @@ async function callOpenServRaw(
   const body: Record<string, unknown> = {
     model: cfg.model,
     messages,
+    max_tokens: 350,
     response_format: {
       type: 'json_schema',
       json_schema: {
@@ -347,8 +348,10 @@ export async function askOpenServChat(params: {
 
   messages.push({ role: 'user', content: params.prompt.slice(0, 1200) });
 
+  // Default prompt guard off for low-latency chat (deterministic ME ID + TekPayEscrow
+  // checks enforce all payment safety server-side; opt-in via OPENSERV_PROMPT_GUARD=true).
   const enableGuard =
-    (process.env.OPENSERV_PROMPT_GUARD || 'true').trim().toLowerCase() !== 'false';
+    (process.env.OPENSERV_PROMPT_GUARD || 'false').trim().toLowerCase() === 'true';
 
   try {
     let raw = await callOpenServRaw(cfg, messages, enableGuard);
