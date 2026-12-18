@@ -835,7 +835,7 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
                   : 'text-[#525d6d] hover:text-[#0f172a]'
               }`}
             >
-              Crypto (MEC / tUSDT)
+              Crypto (ME / BSC / TRON)
             </button>
           </div>
 

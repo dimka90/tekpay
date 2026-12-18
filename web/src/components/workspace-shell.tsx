@@ -257,6 +257,18 @@ export function WorkspaceShell({
         </Link>
 
         <div className="flex items-center gap-2">
+          <Link
+            href="/till"
+            title="QR Till"
+            aria-label="Open QR Till"
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
+              activeNav === 'till'
+                ? 'border-[#0d1117] bg-[#0d1117] text-white'
+                : 'border-[#e5e9f0] bg-white text-[#525d6d] hover:text-[#0f172a]'
+            }`}
+          >
+            <QrCode className="h-3.5 w-3.5" />
+          </Link>
           {address && (
             <div
               className="flex items-center rounded-full border border-[#e5e9f0] bg-[#f8f9fb] p-0.5"
@@ -321,12 +333,12 @@ export function WorkspaceShell({
         </div>
       </main>
 
-      {/* Mobile Fixed Bottom Navigation Bar */}
+      {/* Mobile Fixed Bottom Navigation Bar (5 thumb-friendly tabs matching ME Pass mobile ergonomics) */}
       <nav
         aria-label="Mobile workspace navigation"
         className="no-print lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[#eceef2] bg-white/95 backdrop-blur-md px-2 py-2"
       >
-        <div className="grid grid-cols-4 gap-1">
+        <div className="grid grid-cols-5 gap-1">
           {PRIMARY_TABS.map((t) => {
             const Icon = t.icon;
             const active = activeNav === t.id;
@@ -353,6 +365,15 @@ export function WorkspaceShell({
               </Link>
             );
           })}
+          <Link
+            href="/shop"
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium ${
+              activeNav === 'shop' ? 'text-[#0f172a] font-semibold' : 'text-[#64748b]'
+            }`}
+          >
+            <Store className="h-4 w-4" />
+            <span>Shop</span>
+          </Link>
         </div>
       </nav>
     </div>

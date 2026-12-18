@@ -108,7 +108,7 @@ export function InlineCryptoDepositCard({
     refreshBalances,
   } = useTekPayWallet();
 
-  const [asset, setAsset] = useState<'tUSDT' | 'MEC'>(initialAsset);
+  const [asset, setAsset] = useState<'tUSDT' | 'MEC' | 'BRIDGE'>(initialAsset);
   const [qrSvg, setQrSvg] = useState<string>('');
   const [copied, setCopied] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -247,72 +247,128 @@ export function InlineCryptoDepositCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-sm font-semibold text-[#0f172a]">
-              Deposit {asset === 'tUSDT' ? 'tUSDT (USDC)' : 'MEC'} directly
+              {asset === 'BRIDGE'
+                ? 'Fund from BSC or TRON via Meta Earth Bridge'
+                : `Deposit ${asset === 'tUSDT' ? 'tUSDT (USDC)' : 'MEC'} directly`}
             </p>
             <p className="text-xs text-[#64748b] mt-0.5">
-              ME Network Testnet
+              {asset === 'BRIDGE'
+                ? 'Official Meta Earth Bridge · BEP-20 & TRC-20 → ME Network'
+                : 'ME Network'}
             </p>
           </div>
           <div
             className="inline-flex items-center rounded-lg bg-[#f3f5f8] p-0.5"
             role="group"
-            aria-label="Crypto deposit asset"
+            aria-label="Crypto deposit rail"
           >
-            {(['tUSDT', 'MEC'] as const).map((tk) => (
+            {(
+              [
+                { id: 'tUSDT', label: 'tUSDT / USDC' },
+                { id: 'MEC', label: 'MEC' },
+                { id: 'BRIDGE', label: 'BSC / TRON' },
+              ] as const
+            ).map((tk) => (
               <button
-                key={tk}
+                key={tk.id}
                 type="button"
-                onClick={() => setAsset(tk)}
+                onClick={() => setAsset(tk.id)}
                 className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                  asset === tk
+                  asset === tk.id
                     ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
                     : 'text-[#64748b] hover:text-[#0f172a]'
                 }`}
               >
-                {tk === 'tUSDT' ? 'tUSDT / USDC' : 'MEC'}
+                {tk.label}
               </button>
             ))}
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#e8ecf2] bg-[#f8f9fb] p-4 flex flex-col sm:flex-row items-center gap-4">
-          <div className="shrink-0 rounded-xl border border-[#e5e9f0] bg-white p-2">
-            {qrSvg ? (
-              <div
-                className="h-[116px] w-[116px] [&>svg]:h-full [&>svg]:w-full"
-                dangerouslySetInnerHTML={{ __html: qrSvg }}
-              />
-            ) : (
-              <div className="h-[116px] w-[116px] bg-[#f3f5f8] animate-pulse rounded-lg" />
-            )}
-          </div>
-
-          <div className="min-w-0 flex-1 space-y-2.5 w-full">
-            <div>
-              <p className="text-[11px] font-medium text-[#64748b]">
-                Your ME Network deposit address
-              </p>
-              <button
-                type="button"
-                onClick={() => void copyAddress()}
-                className="mt-1 w-full flex items-center justify-between gap-2 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-left font-mono text-xs font-semibold text-[#0f172a] hover:border-[#cfd7e3] transition-colors cursor-pointer"
-              >
-                <span className="truncate">{address}</span>
-                {copied ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5 text-[#64748b] shrink-0" />
-                )}
-              </button>
+        {asset === 'BRIDGE' ? (
+          <div className="rounded-xl border border-[#e8ecf2] bg-[#f8f9fb] p-4 space-y-3.5 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded-md bg-white border border-[#e2e8f0] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0f172a]">
+                BSC · BEP-20
+              </span>
+              <span className="rounded-md bg-white border border-[#e2e8f0] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0f172a]">
+                TRON · TRC-20
+              </span>
+              <span className="text-[#64748b]">→</span>
+              <span className="rounded-md bg-[#eff6ff] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0f4c81]">
+                Meta Earth Network
+              </span>
             </div>
 
-            <p className="text-[11.5px] text-[#525d6d] leading-relaxed">
-              Send <span className="font-mono font-medium">{asset}</span> from
-              ME Pass, MetaMask, or any wallet on ME Network Testnet. Funds
-              reflect automatically on-chain.
-            </p>
+            <ol className="space-y-1.5 text-[#334155] list-decimal list-inside leading-relaxed">
+              <li>
+                Open <strong className="font-semibold text-[#0f172a]">ME Pass</strong> →{' '}
+                <strong className="font-semibold text-[#0f172a]">Explore</strong> →{' '}
+                <strong className="font-semibold text-[#0f172a]">Meta Earth Bridge</strong>.
+              </li>
+              <li>
+                Bridge <strong className="font-semibold text-[#0f172a]">USDT or USDC</strong> from{' '}
+                <strong className="font-semibold text-[#0f172a]">BSC (BEP-20)</strong> or{' '}
+                <strong className="font-semibold text-[#0f172a]">TRON (TRC-20)</strong> to Meta Earth Network.
+              </li>
+              <li>
+                Send from ME Pass to your TekPay wallet address below:
+              </li>
+            </ol>
+
+            <button
+              type="button"
+              onClick={() => void copyAddress()}
+              className="w-full flex items-center justify-between gap-2 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-left font-mono text-xs font-semibold text-[#0f172a] hover:border-[#cfd7e3] transition-colors cursor-pointer"
+            >
+              <span className="truncate">{address}</span>
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 text-[#64748b] shrink-0" />
+              )}
+            </button>
           </div>
-        </div>
+        ) : (
+          <div className="rounded-xl border border-[#e8ecf2] bg-[#f8f9fb] p-4 flex flex-col sm:flex-row items-center gap-4">
+            <div className="shrink-0 rounded-xl border border-[#e5e9f0] bg-white p-2">
+              {qrSvg ? (
+                <div
+                  className="h-[116px] w-[116px] [&>svg]:h-full [&>svg]:w-full"
+                  dangerouslySetInnerHTML={{ __html: qrSvg }}
+                />
+              ) : (
+                <div className="h-[116px] w-[116px] bg-[#f3f5f8] animate-pulse rounded-lg" />
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1 space-y-2.5 w-full">
+              <div>
+                <p className="text-[11px] font-medium text-[#64748b]">
+                  Your ME Network deposit address
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void copyAddress()}
+                  className="mt-1 w-full flex items-center justify-between gap-2 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-left font-mono text-xs font-semibold text-[#0f172a] hover:border-[#cfd7e3] transition-colors cursor-pointer"
+                >
+                  <span className="truncate">{address}</span>
+                  {copied ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5 text-[#64748b] shrink-0" />
+                  )}
+                </button>
+              </div>
+
+              <p className="text-[11.5px] text-[#525d6d] leading-relaxed">
+                Send <span className="font-mono font-medium">{asset}</span> from
+                ME Pass, MetaMask, or any wallet on ME Network. Funds reflect
+                automatically on-chain.
+              </p>
+            </div>
+          </div>
+        )}
 
         {checkNote && (
           <p className="text-xs font-medium text-[#0f4c81]">{checkNote}</p>

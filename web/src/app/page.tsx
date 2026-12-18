@@ -19,7 +19,7 @@ export default function HomePage() {
               <div className="lg:col-span-5">
                 <p className="inline-flex items-center gap-2.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#64748b]">
                   <span className="h-px w-5 bg-[#94a3b8]" aria-hidden="true" />
-                  Built for Meta Earth · ME ID Verified
+                  ME Pass Ecosystem DApp · ME ID Verified
                 </p>
 
                 <h1 className="mt-5 text-[46px] sm:text-[58px] lg:text-[62px] font-bold tracking-[-0.036em] text-[#0d1117] leading-[1.04]">
@@ -38,7 +38,7 @@ export default function HomePage() {
                 </h1>
 
                 <p className="mt-6 text-[15.5px] sm:text-[16.5px] font-normal text-[#525d6d] leading-[1.68] max-w-[445px]">
-                  Pay verified merchants in <strong className="font-semibold text-[#0d1117]">MEC</strong> or stablecoins, cash out straight to 300+ Nigerian banks, drop a 2-line checkout onto any storefront, and put hard on-chain caps on AI agents.
+                  Turn your <strong className="font-semibold text-[#0d1117]">ME Pass MEC</strong> and bridged <strong className="font-semibold text-[#0d1117]">USDT/USDC</strong> (BSC &amp; TRON via Meta Earth Bridge) into everyday <code className="font-mono text-[14px] text-[#0d1117]">@tag</code> transfers, 1-minute shops, guest Naira checkout, and 300+ Nigerian bank payouts.
                 </p>
 
                 <div className="mt-8 flex flex-wrap items-center gap-5">
