@@ -1459,16 +1459,6 @@ export function PayTab() {
                   >
                     @dimka
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPayeeQuery(KNOWN_SPOOFED_WALLET);
-                      void verifyPayee(KNOWN_SPOOFED_WALLET);
-                    }}
-                    className="font-medium text-[#991b1b] hover:underline cursor-pointer"
-                  >
-                    Test spoofed payee
-                  </button>
                 </div>
               </div>
 
