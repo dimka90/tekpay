@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   ExternalLink,
   Loader2,
   ShieldAlert,
@@ -274,9 +275,25 @@ export function AiAgentTab({
   // Composer state
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [expandedChecks, setExpandedChecks] = useState<Record<string, boolean>>({});
   const scrollAnchorRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const historyMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!historyOpen) return;
+    function onPointerDown(e: MouseEvent) {
+      if (
+        historyMenuRef.current &&
+        !historyMenuRef.current.contains(e.target as Node)
+      ) {
+        setHistoryOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [historyOpen]);
 
   // On-chain spend limits (TekPayEscrow.setAgentPolicy)
   const [limitsModalOpen, setLimitsModalOpen] = useState(false);
@@ -1030,11 +1047,59 @@ export function AiAgentTab({
 
   const isEmpty = messages.length === 0;
 
+  const historyDropdown =
+    threads.length > 0 ? (
+      <div ref={historyMenuRef} className="relative">
+        <button
+          type="button"
+          onClick={() => setHistoryOpen((v) => !v)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#e5e9f0] bg-white px-3 py-1 text-[11.5px] font-medium text-[#334155] hover:border-[#cfd7e3] hover:text-[#0f172a] transition-colors cursor-pointer"
+        >
+          <Clock className="h-3 w-3 text-[#64748b]" />
+          <span>Recent ({threads.length})</span>
+        </button>
+
+        {historyOpen && (
+          <div className="absolute right-0 z-30 mt-1.5 w-64 rounded-xl border border-[#e2e8f0] bg-white shadow-[0_10px_28px_rgba(15,23,42,0.08)] overflow-hidden">
+            <p className="px-3.5 py-2 text-[11px] font-semibold text-[#64748b] border-b border-[#f1f3f6]">
+              Recent chats
+            </p>
+            <div className="max-h-64 overflow-y-auto divide-y divide-[#f1f3f6]">
+              {threads.slice(0, 8).map((thread) => {
+                const selected = currentThreadId === thread.id;
+                return (
+                  <button
+                    key={thread.id}
+                    type="button"
+                    onClick={() => {
+                      setCurrentThread(thread.id);
+                      setHistoryOpen(false);
+                    }}
+                    className={`w-full px-3.5 py-2.5 text-left text-xs truncate transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-[#f3f5f8] font-semibold text-[#0f172a]'
+                        : 'text-[#525d6d] hover:bg-[#f8f9fb] hover:text-[#0f172a]'
+                    }`}
+                  >
+                    {thread.title}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    ) : null;
+
   return (
     <div className="flex-1 flex flex-col w-full">
       {isEmpty ? (
         /* Centered Empty State — Clean, Calm, Conversational */
-        <div className="flex-1 flex flex-col items-center justify-center w-full max-w-[640px] mx-auto px-1 pb-10">
+        <div className="flex-1 flex flex-col w-full max-w-[680px] mx-auto px-1 pb-10">
+          {threads.length > 0 && (
+            <div className="flex justify-end pb-2">{historyDropdown}</div>
+          )}
+          <div className="flex-1 flex flex-col items-center justify-center w-full max-w-[640px] mx-auto">
           <h1 className="text-[26px] sm:text-[28px] font-semibold tracking-[-0.03em] text-[#0f172a] text-center">
             What would you like to do?
           </h1>
@@ -1118,6 +1183,7 @@ export function AiAgentTab({
               On-chain spend limits: {maxPerTx} tUSDT/tx · {dailyCap} tUSDT/day
             </span>
           </button>
+          </div>
         </div>
       ) : (
         /* Active Conversational Thread */
@@ -1128,6 +1194,7 @@ export function AiAgentTab({
               {activeThread?.title || 'Ask TekPay'}
             </p>
             <div className="flex items-center gap-2 shrink-0">
+              {historyDropdown}
               <button
                 type="button"
                 onClick={() => setLimitsModalOpen(true)}
