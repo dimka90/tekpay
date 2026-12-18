@@ -326,16 +326,19 @@ function WorkspaceInner() {
                       </p>
                       <p className="mt-0.5 text-[12.5px] text-[#64748b] truncate">
                         {item.subtitle}
-                        {item.txHash && (
+                        {(item.explorerUrl || item.txHash) && (
                           <>
                             {' · '}
                             <a
-                              href={`https://www.explorer-testnet.me/tx/${item.txHash}`}
+                              href={
+                                item.explorerUrl ||
+                                `https://www.explorer-testnet.me/tx/${item.txHash}`
+                              }
                               target="_blank"
                               rel="noreferrer"
                               className="text-[#0f4c81] hover:underline"
                             >
-                              View tx
+                              {item.explorerLabel || 'View tx'}
                             </a>
                           </>
                         )}

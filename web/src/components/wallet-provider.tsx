@@ -38,6 +38,12 @@ import {
   TEKPAY_USD_ABI,
   TEKPAY_USD_ADDRESS,
 } from '@/lib/me-network';
+import {
+  BSC_EXPLORER_URL,
+  BSC_MAINNET_CHAIN_ID,
+  BSC_MAINNET_RPC_URL,
+  bscMainnetChain,
+} from '@/lib/me-bridge';
 import { formatWalletError } from '@/lib/wallet-errors';
 
 interface Eip1193Provider {
@@ -52,8 +58,15 @@ export interface ActivityEntry {
   subtitle: string;
   amountLabel: string;
   direction: 'out' | 'in' | 'guard';
-  status: 'Settled' | 'Escrow Locked' | 'Blocked' | 'Sandbox Settled';
+  status:
+    | 'Settled'
+    | 'Escrow Locked'
+    | 'Blocked'
+    | 'Sandbox Settled'
+    | 'Bridge Submitted';
   txHash?: string;
+  explorerUrl?: string;
+  explorerLabel?: string;
   timestampIso: string;
 }
 
@@ -90,7 +103,9 @@ interface WalletContextValue {
   enterGuestDemo: () => Promise<void>;
   disconnect: () => Promise<void>;
   ensureMeNetwork: () => Promise<boolean>;
+  ensureBscMainnet: () => Promise<boolean>;
   getWalletClient: () => Promise<ReturnType<typeof createWalletClient> | null>;
+  getBscWalletClient: () => Promise<ReturnType<typeof createWalletClient> | null>;
   refreshBalances: () => Promise<void>;
   statusMessage: string | null;
   clearStatus: () => void;
@@ -373,7 +388,19 @@ function CoreWalletProvider({
       });
       setChainId(ME_CHAIN_ID);
       return true;
-    } catch {
+    } catch (switchErr) {
+      const code = (switchErr as { code?: number })?.code;
+      const msg = String((switchErr as { message?: string })?.message || '');
+      const isMissingChain =
+        code === 4902 || /unrecognized chain|not been added/i.test(msg);
+      if (!isMissingChain) {
+        setStatusMessage(
+          code === 4001
+            ? 'Network switch cancelled. Switch to ME Network to continue.'
+            : 'Please switch your wallet to ME Network Testnet (Chain ID 400).'
+        );
+        return false;
+      }
       try {
         await provider.request({
           method: 'wallet_addEthereumChain',
@@ -395,6 +422,71 @@ function CoreWalletProvider({
       }
     }
   }, [authMode, privyProviderGetter]);
+
+  const ensureBscMainnet = useCallback(async (): Promise<boolean> => {
+    const provider =
+      authMode === 'privy' && privyProviderGetter
+        ? await privyProviderGetter()
+        : getInjectedEthereum();
+    if (!provider) return false;
+    const bscHex = `0x${BSC_MAINNET_CHAIN_ID.toString(16)}`;
+    try {
+      await provider.request({
+        method: 'wallet_switchEthereumChain',
+        params: [{ chainId: bscHex }],
+      });
+      setChainId(BSC_MAINNET_CHAIN_ID);
+      return true;
+    } catch (switchErr) {
+      const code = (switchErr as { code?: number })?.code;
+      const msg = String((switchErr as { message?: string })?.message || '');
+      const isMissingChain =
+        code === 4902 || /unrecognized chain|not been added/i.test(msg);
+      if (!isMissingChain) {
+        setStatusMessage(
+          code === 4001
+            ? 'Network switch cancelled. Switch to BNB Smart Chain to bridge.'
+            : 'Please switch your wallet to BNB Smart Chain (Chain ID 56).'
+        );
+        return false;
+      }
+      try {
+        await provider.request({
+          method: 'wallet_addEthereumChain',
+          params: [
+            {
+              chainId: bscHex,
+              chainName: 'BNB Smart Chain',
+              nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
+              rpcUrls: [BSC_MAINNET_RPC_URL],
+              blockExplorerUrls: [BSC_EXPLORER_URL],
+            },
+          ],
+        });
+        setChainId(BSC_MAINNET_CHAIN_ID);
+        return true;
+      } catch {
+        setStatusMessage('Please switch your wallet to BNB Smart Chain (Chain ID 56).');
+        return false;
+      }
+    }
+  }, [authMode, privyProviderGetter]);
+
+  // Keep local chainId state synced with external wallet network switches (e.g. BSC <-> ME)
+  useEffect(() => {
+    const eth = getInjectedEthereum();
+    if (!eth?.on || !eth?.removeListener) return;
+    const handleChainChanged = (hexId: unknown) => {
+      if (typeof hexId === 'string') {
+        const parsed = parseInt(hexId, 16);
+        if (Number.isFinite(parsed)) setChainId(parsed);
+      }
+    };
+    eth.on('chainChanged', handleChainChanged);
+    return () => {
+      eth.removeListener?.('chainChanged', handleChainChanged);
+    };
+  }, []);
 
   /**
    * Real cryptographic EIP-191 Sign-In with Ethereum (SIWE) wallet login:
@@ -574,6 +666,20 @@ function CoreWalletProvider({
     });
   }, [address, authMode, privyProviderGetter]);
 
+  const getBscWalletClient = useCallback(async () => {
+    if (!address || authMode === 'guest' || authMode === 'email') return null;
+    const provider =
+      authMode === 'privy' && privyProviderGetter
+        ? await privyProviderGetter()
+        : getInjectedEthereum();
+    if (!provider) return null;
+    return createWalletClient({
+      account: address,
+      chain: bscMainnetChain,
+      transport: custom(provider),
+    });
+  }, [address, authMode, privyProviderGetter]);
+
   const addActivity = useCallback(
     (entry: Omit<ActivityEntry, 'id' | 'timestampIso'>) => {
       setActivities((prev) => [
@@ -614,7 +720,9 @@ function CoreWalletProvider({
         enterGuestDemo,
         disconnect,
         ensureMeNetwork,
+        ensureBscMainnet,
         getWalletClient,
+        getBscWalletClient,
         refreshBalances,
         statusMessage,
         clearStatus: () => setStatusMessage(null),
@@ -734,7 +842,7 @@ export function TekPayWalletProvider({ children }: { children: ReactNode }) {
         config={{
           loginMethods: ['google', 'email', 'wallet'],
           defaultChain: privyChain,
-          supportedChains: [privyChain],
+          supportedChains: [privyChain, bscMainnetChain],
           embeddedWallets: {
             ethereum: {
               createOnLogin: 'users-without-wallets',

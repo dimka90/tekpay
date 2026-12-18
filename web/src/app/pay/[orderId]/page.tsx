@@ -78,6 +78,7 @@ export default function HostedPayPage({
 
   const {
     address,
+    authMode,
     email: userEmail,
     currency,
     fx,
@@ -86,6 +87,7 @@ export default function HostedPayPage({
     privyConfigured,
     connectWithPrivy,
     connectInjectedWallet,
+    ensureMeNetwork,
     getWalletClient,
     addActivity,
   } = useTekPayWallet();
@@ -310,6 +312,17 @@ export default function HostedPayPage({
     const activeToken: 'tUSDT' | 'MEC' = method === 'MEC' ? 'MEC' : 'tUSDT';
     setPayingLabel(`Confirm ${netAmount.toFixed(2)} ${activeToken} in wallet…`);
     try {
+      const canSignOnChain = Boolean(
+        address && (authMode === 'wallet' || authMode === 'privy') && isContractsDeployed()
+      );
+      if (canSignOnChain) {
+        const onMe = await ensureMeNetwork();
+        if (!onMe) {
+          throw new Error(
+            'Please switch your wallet to ME Network to complete this payment.'
+          );
+        }
+      }
       const walletClient = await getWalletClient();
       if (walletClient && isContractsDeployed() && address) {
         const res = await sendP2POnChain({

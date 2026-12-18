@@ -17,6 +17,7 @@ import {
   type ReceiptModalData,
 } from '@/components/receipt-modal';
 import { InlineCryptoDepositCard } from '@/components/workspace/ask-bank-cards';
+import { InlineMetaEarthBridgePanel } from '@/components/workspace/me-bridge-panel';
 import type { NigerianBank, NubanResolutionResult } from '@/lib/banks';
 import { formatNgnRate } from '@/lib/fx';
 import { explorerTxUrl } from '@/lib/me-network';
@@ -120,8 +121,8 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
     null
   );
 
-  // Deposit (Naira via In-App Paystack OR Direct Crypto MEC / tUSDT)
-  const [depositSource, setDepositSource] = useState<'naira' | 'crypto'>('naira');
+  // Deposit (Naira via In-App Paystack, Testnet Crypto, OR Live BSC Mainnet Bridge)
+  const [depositSource, setDepositSource] = useState<'naira' | 'crypto' | 'bridge'>('naira');
   const [depositNgn, setDepositNgn] = useState(prefill?.depositNgn ?? '5000');
   const [depositToken, setDepositToken] = useState<'tUSDT' | 'MEC'>('tUSDT');
   const [depositSession, setDepositSession] =
@@ -131,6 +132,22 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
   const [depositError, setDepositError] = useState<string | null>(null);
   const [receiptModal, setReceiptModal] = useState<ReceiptModalData | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Support deep link ?tab=bank&rail=bridge (or &direction=deposit)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const rail = params.get('rail');
+    if (rail === 'bridge') {
+      setDirection('deposit');
+      setDepositSource('bridge');
+    } else if (rail === 'crypto') {
+      setDirection('deposit');
+      setDepositSource('crypto');
+    } else if (params.get('direction') === 'deposit') {
+      setDirection('deposit');
+    }
+  }, []);
 
   // Auto-verify Paystack redirect callback (?tab=bank&reference=...)
   useEffect(() => {
@@ -506,7 +523,7 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
             }`}
           >
             <ArrowDownLeft className="h-3.5 w-3.5 shrink-0" />
-            <span className="whitespace-nowrap">Deposit Naira</span>
+            <span className="whitespace-nowrap">Deposit</span>
           </button>
         </div>
       </div>
@@ -804,42 +821,67 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
           )}
         </section>
       ) : (
-        /* DEPOSIT FLOW — In-App Paystack Checkout OR Direct Crypto MEC / tUSDT */
+        /* DEPOSIT FLOW — In-App Paystack Checkout, Testnet Crypto, OR Live BSC Mainnet Bridge */
         <div className="space-y-4">
           <div
             role="tablist"
             aria-label="Deposit source"
-            className="inline-flex items-center rounded-xl bg-[#eef1f5] p-1 text-xs"
+            className="grid grid-cols-3 w-full sm:w-auto sm:inline-flex items-center rounded-xl bg-[#eef1f5] p-1 text-xs gap-0.5"
           >
             <button
               type="button"
               role="tab"
               aria-selected={depositSource === 'naira'}
               onClick={() => setDepositSource('naira')}
-              className={`rounded-lg px-3.5 py-1.5 font-semibold transition-colors cursor-pointer ${
+              className={`rounded-lg px-2.5 sm:px-3.5 py-1.5 font-semibold text-center whitespace-nowrap transition-colors cursor-pointer ${
                 depositSource === 'naira'
                   ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
                   : 'text-[#525d6d] hover:text-[#0f172a]'
               }`}
             >
-              Naira (In-App Paystack)
+              Naira
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={depositSource === 'crypto'}
               onClick={() => setDepositSource('crypto')}
-              className={`rounded-lg px-3.5 py-1.5 font-semibold transition-colors cursor-pointer ${
+              className={`rounded-lg px-2.5 sm:px-3.5 py-1.5 font-semibold text-center whitespace-nowrap transition-colors cursor-pointer ${
                 depositSource === 'crypto'
                   ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
                   : 'text-[#525d6d] hover:text-[#0f172a]'
               }`}
             >
-              Crypto (ME / BSC / TRON)
+              Crypto (Testnet)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={depositSource === 'bridge'}
+              onClick={() => setDepositSource('bridge')}
+              className={`rounded-lg px-2.5 sm:px-3.5 py-1.5 font-semibold text-center whitespace-nowrap transition-colors cursor-pointer ${
+                depositSource === 'bridge'
+                  ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                  : 'text-[#525d6d] hover:text-[#0f172a]'
+              }`}
+            >
+              BSC Bridge
             </button>
           </div>
 
-          {depositSource === 'crypto' ? (
+          {depositSource === 'bridge' ? (
+            <section className="rounded-2xl border border-[#e8ecf2] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4">
+              <div>
+                <h2 className="text-sm font-semibold text-[#0f172a]">
+                  Meta Earth Bridge — USDT / USDC from BNB Smart Chain
+                </h2>
+                <p className="text-xs text-[#64748b] mt-0.5">
+                  Official Meta Earth Gravity Bridge · BSC Mainnet (BEP-20) → ME Network Mainnet
+                </p>
+              </div>
+              <InlineMetaEarthBridgePanel />
+            </section>
+          ) : depositSource === 'crypto' ? (
             <InlineCryptoDepositCard initialAsset={depositToken} />
           ) : (
             <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">

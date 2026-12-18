@@ -23,6 +23,7 @@ import {
   TEKPAY_USD_ABI,
   TEKPAY_USD_ADDRESS,
 } from '@/lib/me-network';
+import { bscScanAddressUrl, ME_BSC_BRIDGE_CONTRACT } from '@/lib/me-bridge';
 import { formatWalletError } from '@/lib/wallet-errors';
 
 const VERIFIED_LIVE_TXS = [
@@ -350,8 +351,24 @@ export function ProofTab() {
         <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
           <div className="divide-y divide-[#f1f3f6]">
             {[
-              { label: 'TekPayEscrow.sol', addr: TEKPAY_ESCROW_ADDRESS },
-              { label: 'TekPayUSD.sol (tUSDT)', addr: TEKPAY_USD_ADDRESS },
+              {
+                label: 'TekPayEscrow.sol (ME Testnet)',
+                addr: TEKPAY_ESCROW_ADDRESS,
+                explorerHref: explorerAddressUrl(TEKPAY_ESCROW_ADDRESS),
+                explorerLabel: 'ME Explorer',
+              },
+              {
+                label: 'TekPayUSD.sol (tUSDT · ME Testnet)',
+                addr: TEKPAY_USD_ADDRESS,
+                explorerHref: explorerAddressUrl(TEKPAY_USD_ADDRESS),
+                explorerLabel: 'ME Explorer',
+              },
+              {
+                label: 'Meta Earth Bridge (BSC Mainnet → ME Mainnet)',
+                addr: ME_BSC_BRIDGE_CONTRACT,
+                explorerHref: bscScanAddressUrl(ME_BSC_BRIDGE_CONTRACT),
+                explorerLabel: 'BscScan',
+              },
             ].map((c) => (
               <div
                 key={c.label}
@@ -360,10 +377,12 @@ export function ProofTab() {
                 <div className="min-w-0">
                   <p className="font-semibold text-[#0f172a]">{c.label}</p>
                   <p className="font-mono text-[11.5px] text-[#525d6d] break-all mt-0.5">
-                    {isContractsDeployed() ? c.addr : 'Pending deploy'}
+                    {isContractsDeployed() || c.addr === ME_BSC_BRIDGE_CONTRACT
+                      ? c.addr
+                      : 'Pending deploy'}
                   </p>
                 </div>
-                {isContractsDeployed() && (
+                {(isContractsDeployed() || c.addr === ME_BSC_BRIDGE_CONTRACT) && (
                   <div className="flex items-center gap-3 shrink-0">
                     {c.addr === TEKPAY_USD_ADDRESS && (
                       <button
@@ -381,12 +400,12 @@ export function ProofTab() {
                       </button>
                     )}
                     <a
-                      href={explorerAddressUrl(c.addr)}
+                      href={c.explorerHref}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 text-[#0f4c81] font-semibold hover:underline"
                     >
-                      <span>Explorer</span>
+                      <span>{c.explorerLabel}</span>
                       <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   </div>

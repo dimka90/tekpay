@@ -97,7 +97,7 @@ type ChatMessageCard =
     }
   | {
       type: 'crypto_deposit';
-      initialAsset: 'tUSDT' | 'MEC';
+      initialAsset: 'tUSDT' | 'MEC' | 'BRIDGE';
     }
   | {
       type: 'cashout';
@@ -666,8 +666,18 @@ export function AiAgentTab({
         return;
       }
 
-      // 2a. Direct Crypto Deposit intent (MEC / tUSDT / USDC / wallet address)
+      // 2a. Direct Crypto Deposit & Live Meta Earth BSC Bridge intent
+      // Avoid hijacking peer payments like "Send 10 tUSDT to @bridge" or "Pay @bnb"
+      const hasRecipientHandle = /@[a-z0-9_.-]{2,}/i.test(lower);
+      const isBridgeAsk =
+        !hasRecipientHandle &&
+        (/\b(meta\s*earth\s*bridge|bep[\s-]?20|from\s+(bsc|bnb))\b/i.test(lower) ||
+          (/\b(bridge|bsc|bnb)\b/i.test(lower) &&
+            !/\bbank\s*bridge\b/i.test(lower) &&
+            !/^\s*(send|pay)\s+\d+/i.test(lower)));
+
       const isCryptoDepositAsk =
+        isBridgeAsk ||
         (/\b(deposit|receive|fund|add)\b.*\b(mec|usdc|usdt|tusdt|crypto|token)\b/i.test(
           lower
         ) &&
@@ -677,14 +687,18 @@ export function AiAgentTab({
         );
 
       if (isCryptoDepositAsk) {
-        const initialAsset: 'tUSDT' | 'MEC' =
-          /\bmec\b/i.test(lower) && !/\b(tusdt|usdc|usdt)\b/i.test(lower)
+        const initialAsset: 'tUSDT' | 'MEC' | 'BRIDGE' = isBridgeAsk
+          ? 'BRIDGE'
+          : /\bmec\b/i.test(lower) && !/\b(tusdt|usdc|usdt)\b/i.test(lower)
             ? 'MEC'
             : 'tUSDT';
         appendAssistant({
           id: `a_${Date.now().toString(36)}`,
           role: 'assistant',
-          text: `Send ${initialAsset === 'MEC' ? 'MEC' : 'tUSDT (USDC)'} on ME Network Testnet to your deposit address below, or claim 1,000 test tUSDT from the faucet.`,
+          text:
+            initialAsset === 'BRIDGE'
+              ? 'Bridge USDT or USDC straight from BNB Smart Chain (BEP-20) to ME Network Mainnet using Meta Earth’s official on-chain bridge below.'
+              : `Send ${initialAsset === 'MEC' ? 'MEC' : 'tUSDT (USDC)'} on ME Network to your deposit address below, or claim 1,000 test tUSDT from the faucet.`,
           card: {
             type: 'crypto_deposit',
             initialAsset,

@@ -32,6 +32,7 @@ import {
 import { lockBankCashoutEscrowOnChain } from '@/lib/onchain-escrow';
 import { formatWalletError } from '@/lib/wallet-errors';
 import { openPaystackInApp } from '@/lib/paystack-inline';
+import { InlineMetaEarthBridgePanel } from '@/components/workspace/me-bridge-panel';
 
 export interface InlinePaystackDepositSession {
   reference: string;
@@ -94,7 +95,7 @@ export async function fetchBanksCached(): Promise<NigerianBank[]> {
 export function InlineCryptoDepositCard({
   initialAsset = 'tUSDT',
 }: {
-  initialAsset?: 'tUSDT' | 'MEC';
+  initialAsset?: 'tUSDT' | 'MEC' | 'BRIDGE';
 }) {
   const {
     address,
@@ -219,15 +220,25 @@ export function InlineCryptoDepositCard({
     }
   }
 
-  if (!hasRealWallet) {
+  if (!hasRealWallet && asset !== 'BRIDGE') {
     return (
       <div className="rounded-2xl border border-[#e8ecf2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-3.5">
-        <p className="text-sm font-semibold text-[#0f172a]">
-          Deposit MEC or tUSDT (USDC)
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-semibold text-[#0f172a]">
+            Deposit MEC, tUSDT, or bridge from BSC
+          </p>
+          <button
+            type="button"
+            onClick={() => setAsset('BRIDGE')}
+            className="text-xs font-semibold text-[#0f4c81] hover:underline cursor-pointer"
+          >
+            Open BSC Bridge →
+          </button>
+        </div>
         <p className="text-xs text-[#525d6d] leading-relaxed">
           Sign in with Email, Google, or MetaMask to reveal your personal ME
-          Network Testnet deposit address and scannable QR code.
+          Network deposit address and scannable QR code — or bridge real
+          USDT/USDC directly from BNB Smart Chain via Meta Earth Bridge.
         </p>
         <button
           type="button"
@@ -248,13 +259,13 @@ export function InlineCryptoDepositCard({
           <div>
             <p className="text-sm font-semibold text-[#0f172a]">
               {asset === 'BRIDGE'
-                ? 'Fund from BSC or TRON via Meta Earth Bridge'
+                ? 'Bridge USDT / USDC from BNB Smart Chain'
                 : `Deposit ${asset === 'tUSDT' ? 'tUSDT (USDC)' : 'MEC'} directly`}
             </p>
             <p className="text-xs text-[#64748b] mt-0.5">
               {asset === 'BRIDGE'
-                ? 'Official Meta Earth Bridge · BEP-20 & TRC-20 → ME Network'
-                : 'ME Network'}
+                ? 'Real Mainnet Bridge · BSC (BEP-20) → ME Network Mainnet'
+                : 'ME Network Testnet · Test workspace funds'}
             </p>
           </div>
           <div
@@ -264,9 +275,9 @@ export function InlineCryptoDepositCard({
           >
             {(
               [
-                { id: 'tUSDT', label: 'tUSDT / USDC' },
-                { id: 'MEC', label: 'MEC' },
-                { id: 'BRIDGE', label: 'BSC / TRON' },
+                { id: 'tUSDT', label: 'tUSDT (Testnet)' },
+                { id: 'MEC', label: 'MEC (Testnet)' },
+                { id: 'BRIDGE', label: 'BSC Bridge (Mainnet)' },
               ] as const
             ).map((tk) => (
               <button
@@ -286,49 +297,7 @@ export function InlineCryptoDepositCard({
         </div>
 
         {asset === 'BRIDGE' ? (
-          <div className="rounded-xl border border-[#e8ecf2] bg-[#f8f9fb] p-4 space-y-3.5 text-xs">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="rounded-md bg-white border border-[#e2e8f0] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0f172a]">
-                BSC · BEP-20
-              </span>
-              <span className="rounded-md bg-white border border-[#e2e8f0] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0f172a]">
-                TRON · TRC-20
-              </span>
-              <span className="text-[#64748b]">→</span>
-              <span className="rounded-md bg-[#eff6ff] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0f4c81]">
-                Meta Earth Network
-              </span>
-            </div>
-
-            <ol className="space-y-1.5 text-[#334155] list-decimal list-inside leading-relaxed">
-              <li>
-                Open <strong className="font-semibold text-[#0f172a]">ME Pass</strong> →{' '}
-                <strong className="font-semibold text-[#0f172a]">Explore</strong> →{' '}
-                <strong className="font-semibold text-[#0f172a]">Meta Earth Bridge</strong>.
-              </li>
-              <li>
-                Bridge <strong className="font-semibold text-[#0f172a]">USDT or USDC</strong> from{' '}
-                <strong className="font-semibold text-[#0f172a]">BSC (BEP-20)</strong> or{' '}
-                <strong className="font-semibold text-[#0f172a]">TRON (TRC-20)</strong> to Meta Earth Network.
-              </li>
-              <li>
-                Send from ME Pass to your TekPay wallet address below:
-              </li>
-            </ol>
-
-            <button
-              type="button"
-              onClick={() => void copyAddress()}
-              className="w-full flex items-center justify-between gap-2 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-left font-mono text-xs font-semibold text-[#0f172a] hover:border-[#cfd7e3] transition-colors cursor-pointer"
-            >
-              <span className="truncate">{address}</span>
-              {copied ? (
-                <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-              ) : (
-                <Copy className="h-3.5 w-3.5 text-[#64748b] shrink-0" />
-              )}
-            </button>
-          </div>
+          <InlineMetaEarthBridgePanel />
         ) : (
           <div className="rounded-xl border border-[#e8ecf2] bg-[#f8f9fb] p-4 flex flex-col sm:flex-row items-center gap-4">
             <div className="shrink-0 rounded-xl border border-[#e5e9f0] bg-white p-2">
@@ -370,42 +339,44 @@ export function InlineCryptoDepositCard({
           </div>
         )}
 
-        {checkNote && (
+        {asset !== 'BRIDGE' && checkNote && (
           <p className="text-xs font-medium text-[#0f4c81]">{checkNote}</p>
         )}
-        {faucetError && (
+        {asset !== 'BRIDGE' && faucetError && (
           <p className="text-xs font-medium text-[#991b1b]">{faucetError}</p>
         )}
 
-        <div className="pt-2 border-t border-[#f1f3f6] flex flex-wrap items-center justify-between gap-2.5">
-          <button
-            type="button"
-            disabled={checking}
-            onClick={() => void checkIncomingDeposit()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] disabled:opacity-50 transition-colors cursor-pointer"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`}
-            />
-            <span>{checking ? 'Checking ME Network…' : 'Check balance'}</span>
-          </button>
+        {asset !== 'BRIDGE' && (
+          <div className="pt-2 border-t border-[#f1f3f6] flex flex-wrap items-center justify-between gap-2.5">
+            <button
+              type="button"
+              disabled={checking}
+              onClick={() => void checkIncomingDeposit()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`}
+              />
+              <span>{checking ? 'Checking ME Network…' : 'Check balance'}</span>
+            </button>
 
-          <button
-            type="button"
-            disabled={claimingFaucet}
-            onClick={() => void claimTestFaucet()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
-          >
-            {claimingFaucet ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5 text-sky-300" />
-            )}
-            <span>
-              {claimingFaucet ? 'Minting on ME Network…' : 'Claim 1,000 test tUSDT'}
-            </span>
-          </button>
-        </div>
+            <button
+              type="button"
+              disabled={claimingFaucet}
+              onClick={() => void claimTestFaucet()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              {claimingFaucet ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5 text-sky-300" />
+              )}
+              <span>
+                {claimingFaucet ? 'Minting on ME Network…' : 'Claim 1,000 test tUSDT'}
+              </span>
+            </button>
+          </div>
+        )}
       </div>
 
       {receiptModal && (
