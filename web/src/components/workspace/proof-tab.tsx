@@ -14,6 +14,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useTekPayWallet } from '@/components/wallet-provider';
+import { HtmlCodeBlock } from '@/components/html-code-block';
 import {
   explorerAddressUrl,
   explorerTxUrl,
@@ -565,9 +566,7 @@ export function ProofTab() {
               )}
             </button>
           </div>
-          <pre className="overflow-x-auto rounded-xl bg-[#0d1117] p-4 text-xs font-mono text-slate-200 leading-relaxed">
-            {LIVE_SDK_SNIPPET}
-          </pre>
+          <HtmlCodeBlock code={LIVE_SDK_SNIPPET} filename="tekpay-checkout.html" />
         </section>
       )}
     </div>

@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { WorkspaceShell } from '@/components/workspace-shell';
+import { HtmlCodeBlock } from '@/components/html-code-block';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import { formatFiat } from '@/lib/fx';
 import type { MerchantShop, ShopProductItem } from '@/lib/shops';
@@ -1655,9 +1656,10 @@ export default function MyShopPage() {
                   </button>
                 </div>
 
-                <pre className="overflow-x-auto rounded-xl bg-[#0d1117] p-4 text-[11.5px] font-mono text-slate-200 leading-relaxed">
-                  {embedSnippet}
-                </pre>
+                <HtmlCodeBlock
+                  code={embedSnippet}
+                  filename={`${savedShop.slug || 'shop'}-checkout.html`}
+                />
               </section>
             )}
           </div>
