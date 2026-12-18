@@ -23,6 +23,10 @@ import { WorkspaceShell } from '@/components/workspace-shell';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import { formatFiat } from '@/lib/fx';
 import type { MerchantShop, ShopProductItem } from '@/lib/shops';
+import {
+  fetchAndSyncMyShops,
+  saveCachedShops,
+} from '@/lib/local-shops-cache';
 
 interface DraftProduct {
   id: string;
@@ -156,15 +160,9 @@ export default function MyShopPage() {
     }
     let alive = true;
     setLoading(true);
-    fetch('/api/shops?mine=1', { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((data) => {
+    fetchAndSyncMyShops(address)
+      .then((list) => {
         if (!alive) return;
-        const list: MerchantShop[] = Array.isArray(data?.shops)
-          ? data.shops
-          : data?.shop
-            ? [data.shop]
-            : [];
         setMyShops(list);
         if (list.length > 0) {
           selectShop(list[0]);
@@ -247,6 +245,7 @@ export default function MyShopPage() {
         ? data.shops
         : [published];
       setMyShops(updatedList);
+      saveCachedShops(address, updatedList);
       selectShop(published);
       setSaveNotice(successMsg);
       return true;
