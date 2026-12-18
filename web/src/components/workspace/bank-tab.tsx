@@ -19,6 +19,10 @@ import {
 } from '@/components/receipt-modal';
 import { InlineCryptoDepositCard } from '@/components/workspace/ask-bank-cards';
 import { InlineMetaEarthBridgePanel } from '@/components/workspace/me-bridge-panel';
+import {
+  SwitchLiveOfframpCard,
+  SwitchLiveOnrampCard,
+} from '@/components/workspace/switch-rails';
 import type { NigerianBank, NubanResolutionResult } from '@/lib/banks';
 import { formatNgnRate } from '@/lib/fx';
 import { parseMeBridgeDestination } from '@/lib/me-bridge';
@@ -161,11 +165,36 @@ export function BankTab({
   const [receiptModal, setReceiptModal] = useState<ReceiptModalData | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Support deep link ?tab=bank&rail=bridge(&chain=tron)
+  // Dual-mode Live (Switch) vs Testnet (Paystack) Naira rails
+  const [switchConfig, setSwitchConfig] = useState<{
+    configured: boolean;
+    autoBridgeReady: boolean;
+  }>({ configured: false, autoBridgeReady: false });
+  const [nairaRailMode, setNairaRailMode] = useState<'live' | 'testnet'>('live');
+  const showLiveSwitch = switchConfig.configured && nairaRailMode === 'live';
+
+  useEffect(() => {
+    fetch('/api/switch/config', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.ok) {
+          setSwitchConfig({
+            configured: Boolean(data.configured),
+            autoBridgeReady: Boolean(data.autoBridgeReady),
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  // Support deep link ?tab=bank&rail=bridge(&chain=tron)&mode=testnet
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const rail = params.get('rail');
+    if (params.get('mode') === 'testnet') {
+      setNairaRailMode('testnet');
+    }
     if (params.get('chain') === 'tron') {
       setBridgeInitialChain('tron');
     }
@@ -188,6 +217,7 @@ export function BankTab({
     if (!psRef) return;
 
     setDirection('deposit');
+    setNairaRailMode('testnet');
     url.searchParams.delete('reference');
     url.searchParams.delete('trxref');
     window.history.replaceState({}, '', url.pathname + url.search);
@@ -580,6 +610,54 @@ export function BankTab({
     }
   }
 
+  function renderRailModeHeader(context: 'deposit' | 'withdraw') {
+    if (!switchConfig.configured) return null;
+    const isLive = nairaRailMode === 'live';
+    return (
+      <div className="border-b border-[#f1f3f6] px-5 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2.5">
+        <span className="text-xs font-semibold text-[#0f172a]">
+          {isLive
+            ? context === 'deposit'
+              ? 'Live Naira · Switch'
+              : 'Live Bank Payout · Switch'
+            : context === 'deposit'
+              ? 'Testnet Naira · Paystack'
+              : 'Testnet Bank · Paystack'}
+        </span>
+        <div
+          role="group"
+          aria-label="Naira rail mode"
+          className="inline-grid grid-cols-2 rounded-lg bg-[#eef1f5] p-0.5 text-[11.5px]"
+        >
+          <button
+            type="button"
+            aria-pressed={isLive}
+            onClick={() => setNairaRailMode('live')}
+            className={`rounded-md px-3 py-1 font-semibold transition-colors cursor-pointer ${
+              isLive
+                ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                : 'text-[#525d6d] hover:text-[#0f172a]'
+            }`}
+          >
+            Live
+          </button>
+          <button
+            type="button"
+            aria-pressed={!isLive}
+            onClick={() => setNairaRailMode('testnet')}
+            className={`rounded-md px-3 py-1 font-semibold transition-colors cursor-pointer ${
+              !isLive
+                ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                : 'text-[#525d6d] hover:text-[#0f172a]'
+            }`}
+          >
+            Testnet
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       {/* Clean Single-Purpose Page Header */}
@@ -590,10 +668,14 @@ export function BankTab({
           </h1>
           <p className="mt-0.5 text-xs text-[#525d6d] tabular-nums">
             {activeDirection === 'deposit'
-              ? `Naira, BNB Chain, TRON, or Testnet · ${formatNgnRate(fx.rates.NGN)} / USD`
+              ? switchConfig.configured
+                ? 'Naira (Live & Testnet), BNB Chain, TRON, or Testnet'
+                : `Naira, BNB Chain, TRON, or Testnet · ${formatNgnRate(fx.rates.NGN)} / USD`
               : withdrawRail === 'wallet'
                 ? 'Send tUSDT or MEC to any external wallet'
-                : `${bankTotal} Nigerian banks · ${formatNgnRate(fx.rates.NGN)} / USD`}
+                : showLiveSwitch
+                  ? 'Live Nigerian bank payouts via Switch'
+                  : `${bankTotal} Nigerian banks · ${formatNgnRate(fx.rates.NGN)} / USD`}
           </p>
         </div>
 
@@ -836,8 +918,11 @@ export function BankTab({
                 )}
               </div>
             </section>
+          ) : showLiveSwitch ? (
+            <SwitchLiveOfframpCard headerSlot={renderRailModeHeader('withdraw')} />
           ) : (
         <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+          {renderRailModeHeader('withdraw')}
           <div className="p-5 sm:p-6 space-y-5">
             {/* Searchable Bank Combobox */}
             <div className="relative" ref={bankBoxRef}>
@@ -1192,8 +1277,18 @@ export function BankTab({
             </section>
           ) : depositSource === 'crypto' ? (
             <InlineCryptoDepositCard initialAsset={depositToken} />
+          ) : showLiveSwitch ? (
+            <SwitchLiveOnrampCard
+              autoBridgeReady={switchConfig.autoBridgeReady}
+              onOpenBscDeposit={() => {
+                setBridgeInitialChain('bsc');
+                setDepositSource('bridge');
+              }}
+              headerSlot={renderRailModeHeader('deposit')}
+            />
           ) : (
             <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+              {renderRailModeHeader('deposit')}
               <div className="p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label

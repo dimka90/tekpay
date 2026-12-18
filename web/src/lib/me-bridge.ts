@@ -155,6 +155,16 @@ export const BEP20_ABI = [
     ],
     outputs: [{ name: '', type: 'bool' }],
   },
+  {
+    type: 'function',
+    name: 'transfer',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'to', type: 'address' },
+      { name: 'amount', type: 'uint256' },
+    ],
+    outputs: [{ name: '', type: 'bool' }],
+  },
 ] as const;
 
 export const ME_BSC_BRIDGE_ABI = [
@@ -1028,4 +1038,100 @@ export async function executeTronToMeBridgeOnChain(params: {
     amountDisplay: parsedAmt.normalized,
     destination: parsedDest.dest,
   };
+}
+
+/**
+ * Sends exact BEP-20 USDT on BNB Smart Chain Mainnet (Chain ID 56) directly
+ * to a verified Switch offramp deposit address so Switch pays out real Naira.
+ */
+export async function transferBscUsdtForSwitchOfframp(params: {
+  walletClient: WalletClient;
+  account: Address;
+  depositAddress: Address;
+  amountUsdt: string | number;
+  onStatus?: (step: string) => void;
+  onSubmitted?: (txHash: Hex, bscScanUrl: string) => void;
+}): Promise<{
+  status: 'confirmed' | 'pending';
+  txHash: Hex;
+  bscScanUrl: string;
+}> {
+  const { walletClient, account, depositAddress, amountUsdt, onStatus, onSubmitted } =
+    params;
+
+  const parsedAmt = normalizeBridgeAmountInput(amountUsdt);
+  if (!parsedAmt.ok) {
+    throw new Error('Minimum live bank withdrawal is 1 USDT.');
+  }
+  if (!isAddress(depositAddress)) {
+    throw new Error('Invalid Switch deposit address.');
+  }
+
+  const activeChainId = await walletClient.getChainId();
+  if (activeChainId !== BSC_MAINNET_CHAIN_ID) {
+    throw new Error(
+      `Switch your wallet to BNB Smart Chain (Chain ID 56) to send real USDT.`
+    );
+  }
+
+  const tokenInfo = BSC_BRIDGE_TOKENS.USDT;
+  const amountWei = parseUnits(parsedAmt.normalized, tokenInfo.decimals);
+  const publicClient = createPublicClient({
+    chain: bscMainnetChain,
+    transport: fallback(BSC_MAINNET_RPC_URLS.map((u) => http(u))),
+  });
+
+  onStatus?.('Checking your BNB Chain USDT balance…');
+  const [tokenBal, bnbBal] = await Promise.all([
+    publicClient.readContract({
+      address: tokenInfo.address,
+      abi: BEP20_ABI,
+      functionName: 'balanceOf',
+      args: [account],
+    }),
+    publicClient.getBalance({ address: account }),
+  ]);
+
+  if (tokenBal < amountWei) {
+    const have = floorUnitsString(tokenBal, tokenInfo.decimals, 2);
+    throw new Error(
+      `Insufficient USDT on BNB Chain. Your wallet holds ${have} USDT (need ${parsedAmt.normalized} USDT).`
+    );
+  }
+  if (bnbBal < parseUnits(MIN_BNB_GAS_RESERVE, 18)) {
+    throw new Error(
+      `Your wallet needs at least ${MIN_BNB_GAS_RESERVE} BNB on BNB Chain for gas.`
+    );
+  }
+
+  onStatus?.(`Confirm ${parsedAmt.normalized} USDT transfer in wallet…`);
+  const txHash = await walletClient.writeContract({
+    address: tokenInfo.address,
+    abi: BEP20_ABI,
+    functionName: 'transfer',
+    args: [getAddress(depositAddress), amountWei],
+    account,
+    chain: bscMainnetChain,
+  });
+
+  const url = bscScanTxUrl(txHash);
+  onSubmitted?.(txHash, url);
+
+  onStatus?.('Confirming transfer on BNB Chain…');
+  try {
+    const receipt = await publicClient.waitForTransactionReceipt({
+      hash: txHash,
+      timeout: 90_000,
+    });
+    if (receipt.status !== 'success') {
+      throw new BscBridgeTxError(
+        'USDT transfer reverted on BNB Chain. Check BscScan before retrying.',
+        { txHash, explorerUrl: url, reverted: true }
+      );
+    }
+    return { status: 'confirmed', txHash, bscScanUrl: url };
+  } catch (err) {
+    if (err instanceof BscBridgeTxError) throw err;
+    return { status: 'pending', txHash, bscScanUrl: url };
+  }
 }

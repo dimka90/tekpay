@@ -1,0 +1,1396 @@
+'use client';
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Loader2,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Wallet,
+} from 'lucide-react';
+import type { Address } from 'viem';
+import { useTekPayWallet } from '@/components/wallet-provider';
+import {
+  BscBridgeTxError,
+  hexToMeBech32,
+  parseMeBridgeDestination,
+  transferBscUsdtForSwitchOfframp,
+} from '@/lib/me-bridge';
+import { formatWalletError } from '@/lib/wallet-errors';
+
+interface SwitchBank {
+  code: string;
+  name: string;
+}
+
+interface SwitchQuote {
+  rate: number;
+  settlement: string;
+  expiry: string | null;
+  sourceAmount: number;
+  sourceCurrency: string;
+  destinationAmount: number;
+  destinationCurrency: string;
+}
+
+interface ActiveOnrampSession {
+  reference: string;
+  amountNgn: number;
+  expectedUsdt: number;
+  rate: number;
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+  expiresAt: string | null;
+  userDestMe: string;
+  deliveryMode: 'auto-bridge' | 'direct-bsc';
+  switchStatus: 'waiting' | 'processing' | 'completed' | 'failed' | 'expired';
+  bridgeStatus: 'idle' | 'bridging' | 'bridged' | 'failed' | 'manual';
+  bridgeTxHash: string | null;
+  bridgeExplorerUrl: string | null;
+  bridgeError: string | null;
+  bridgedUsdt: string | null;
+}
+
+interface ActiveOfframpSession {
+  reference: string;
+  amountNgn: number;
+  usdtAmount: number;
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  txHash: string;
+  bscScanUrl: string;
+  status: 'waiting' | 'processing' | 'completed' | 'failed' | 'expired';
+}
+
+const ONRAMP_STORAGE_KEY = 'tekpay.switch.onramp.v1';
+const OFFRAMP_STORAGE_KEY = 'tekpay.switch.offramp.v1';
+
+function readStoredJson<T>(key: string): T | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredJson<T>(key: string, value: T | null) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function formatExpiry(iso: string | null): string | null {
+  if (!iso) return null;
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return null;
+  return new Date(ts).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function shortAddr(addr: string): string {
+  if (addr.length <= 18) return addr;
+  return `${addr.slice(0, 10)}…${addr.slice(-6)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Live Switch Naira Deposit (NGN -> BSC USDT -> Auto-Bridge to ME Mainnet)
+// ---------------------------------------------------------------------------
+
+export function SwitchLiveOnrampCard({
+  autoBridgeReady,
+  onOpenBscDeposit,
+  headerSlot,
+}: {
+  autoBridgeReady: boolean;
+  onOpenBscDeposit: () => void;
+  headerSlot?: ReactNode;
+}) {
+  const { address, authMode, connectWithPrivy, addActivity } =
+    useTekPayWallet();
+  const hasRealWallet = Boolean(address && authMode !== 'guest');
+
+  const [amountNgn, setAmountNgn] = useState('5000');
+  const [destinationInput, setDestinationInput] = useState('');
+  const [holderName, setHolderName] = useState('');
+  const [quote, setQuote] = useState<SwitchQuote | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [session, setSession] = useState<ActiveOnrampSession | null>(null);
+  const [polling, setPolling] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const loggedRefs = useRef<Set<string>>(new Set());
+  const didAutoFillRef = useRef(false);
+  const firstOnrampQuoteRef = useRef(true);
+
+  // Restore active transfer session across reloads
+  useEffect(() => {
+    const saved = readStoredJson<ActiveOnrampSession>(ONRAMP_STORAGE_KEY);
+    if (saved && saved.reference) {
+      setSession(saved);
+    }
+  }, []);
+
+  // Pre-fill ME address from connected wallet once (without fighting user edits)
+  useEffect(() => {
+    if (!address || didAutoFillRef.current) return;
+    didAutoFillRef.current = true;
+    const meAddr = hexToMeBech32(address);
+    setDestinationInput((prev) => (prev.trim() ? prev : meAddr || address));
+  }, [address]);
+
+  // Live Switch NGN -> USDT quote (immediate on first load, debounced on edits)
+  useEffect(() => {
+    if (session) return;
+    const num = Math.round(Number(amountNgn) || 0);
+    if (num < 2000) {
+      setQuote(null);
+      setQuoteError(num > 0 ? 'Minimum live Naira deposit is ₦2,000.' : null);
+      return;
+    }
+
+    let cancelled = false;
+    setQuoteLoading(true);
+    setQuoteError(null);
+    const delay = firstOnrampQuoteRef.current ? 0 : 350;
+    firstOnrampQuoteRef.current = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/switch/quote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ direction: 'onramp', amount: num }),
+        });
+        const data = await res.json();
+        if (cancelled) return;
+        if (!res.ok || !data.ok) {
+          setQuote(null);
+          setQuoteError(data.error || 'Could not fetch live rate.');
+        } else {
+          setQuote(data.quote as SwitchQuote);
+          setQuoteError(null);
+        }
+      } catch {
+        if (!cancelled) {
+          setQuote(null);
+          setQuoteError('Could not load live Naira rate right now.');
+        }
+      } finally {
+        if (!cancelled) setQuoteLoading(false);
+      }
+    }, delay);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [amountNgn, session]);
+
+  const pollSessionStatus = useCallback(
+    async (refToPoll: string) => {
+      setPolling(true);
+      try {
+        const res = await fetch(
+          `/api/switch/onramp/status?reference=${encodeURIComponent(refToPoll)}`,
+          { cache: 'no-store' }
+        );
+        const data = await res.json();
+        if (!res.ok || !data.ok) return;
+
+        setSession((prev) => {
+          if (!prev || prev.reference !== refToPoll) return prev;
+          const ord = data.order as Partial<ActiveOnrampSession> | null;
+          const nextSwitch =
+            (data.status?.normalized as ActiveOnrampSession['switchStatus']) ||
+            prev.switchStatus;
+          const next: ActiveOnrampSession = {
+            ...prev,
+            switchStatus: nextSwitch,
+            bridgeStatus: ord?.bridgeStatus ?? prev.bridgeStatus,
+            bridgeTxHash: ord?.bridgeTxHash ?? prev.bridgeTxHash,
+            bridgeExplorerUrl: ord?.bridgeExplorerUrl ?? prev.bridgeExplorerUrl,
+            bridgeError: ord?.bridgeError ?? null,
+            bridgedUsdt: ord?.bridgedUsdt ?? prev.bridgedUsdt,
+            expectedUsdt:
+              typeof data.status?.destinationAmount === 'number' &&
+              data.status.destinationAmount > 0
+                ? data.status.destinationAmount
+                : prev.expectedUsdt,
+          };
+          writeStoredJson(ONRAMP_STORAGE_KEY, next);
+
+          // Log Activity once on final completion
+          if (
+            next.bridgeStatus === 'bridged' &&
+            next.bridgeTxHash &&
+            !loggedRefs.current.has(next.reference)
+          ) {
+            loggedRefs.current.add(next.reference);
+            addActivity({
+              title: 'Live Naira Deposit → ME Mainnet',
+              subtitle: `₦${next.amountNgn.toLocaleString('en-US')} via Switch · Auto-bridged`,
+              amountLabel: `+${next.bridgedUsdt || next.expectedUsdt.toFixed(2)} USDT`,
+              direction: 'in',
+              status: 'Settled',
+              txHash: next.bridgeTxHash,
+              explorerUrl: next.bridgeExplorerUrl || undefined,
+              explorerLabel: 'BscScan',
+            });
+          } else if (
+            next.deliveryMode === 'direct-bsc' &&
+            next.switchStatus === 'completed' &&
+            !loggedRefs.current.has(next.reference)
+          ) {
+            loggedRefs.current.add(next.reference);
+            addActivity({
+              title: 'Live Naira Deposit (BNB Chain)',
+              subtitle: `₦${next.amountNgn.toLocaleString('en-US')} via Switch`,
+              amountLabel: `+${next.expectedUsdt.toFixed(2)} USDT`,
+              direction: 'in',
+              status: 'Settled',
+            });
+          }
+
+          return next;
+        });
+      } catch {
+        // Keep polling gracefully on transient network blip
+      } finally {
+        setPolling(false);
+      }
+    },
+    [addActivity]
+  );
+
+  // Automatic status polling while active session is pending
+  useEffect(() => {
+    if (!session) return;
+    const isTerminal =
+      session.switchStatus === 'failed' ||
+      session.switchStatus === 'expired' ||
+      session.bridgeStatus === 'bridged' ||
+      (session.deliveryMode === 'direct-bsc' &&
+        session.switchStatus === 'completed');
+    if (isTerminal) return;
+
+    const timer = setInterval(() => {
+      void pollSessionStatus(session.reference);
+    }, 8_000);
+
+    return () => clearInterval(timer);
+  }, [session, pollSessionStatus]);
+
+  async function copyValue(key: string, value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 1600);
+    } catch {
+      // Ignore clipboard failure
+    }
+  }
+
+  const destValidation = useMemo(
+    () =>
+      destinationInput.trim()
+        ? parseMeBridgeDestination(destinationInput)
+        : null,
+    [destinationInput]
+  );
+
+  async function startLiveDeposit() {
+    setError(null);
+    const num = Math.round(Number(amountNgn) || 0);
+    if (num < 2000) {
+      setError('Minimum live Naira deposit is ₦2,000.');
+      return;
+    }
+    const parsedDest = parseMeBridgeDestination(destinationInput);
+    if (!parsedDest.ok) {
+      setError(parsedDest.error);
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const res = await fetch('/api/switch/onramp/initiate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amountNgn: num,
+          destinationInput: destinationInput.trim(),
+          holderName: holderName.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Could not generate transfer account.');
+      }
+
+      const ord = data.order as ActiveOnrampSession;
+      setSession(ord);
+      writeStoredJson(ONRAMP_STORAGE_KEY, ord);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not start live Naira deposit.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function resetSession() {
+    setSession(null);
+    setError(null);
+    writeStoredJson(ONRAMP_STORAGE_KEY, null);
+  }
+
+  const ngnNum = Math.round(Number(amountNgn) || 0);
+
+  return (
+    <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+      {headerSlot}
+
+      {session ? (
+        <div className="p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-semibold text-[#0f172a]">
+                Transfer ₦{session.amountNgn.toLocaleString('en-US')} to complete deposit
+              </p>
+              <p className="mt-0.5 text-xs text-[#525d6d]">
+                {session.deliveryMode === 'auto-bridge'
+                  ? `Auto-deposits ≈ ${session.expectedUsdt.toFixed(2)} USDT to ${shortAddr(session.userDestMe)}`
+                  : `Delivers ≈ ${session.expectedUsdt.toFixed(2)} USDT to BNB Chain for ${shortAddr(session.userDestMe)}`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={resetSession}
+              className="text-xs font-semibold text-[#525d6d] hover:text-[#0f172a] cursor-pointer"
+            >
+              New deposit
+            </button>
+          </div>
+
+          <div className="rounded-xl bg-[#f8f9fb] divide-y divide-[#e8ecf2] text-xs">
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <span className="text-[#525d6d]">Exact amount</span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono font-bold text-sm text-[#0f172a] tabular-nums">
+                  ₦{session.amountNgn.toLocaleString('en-US')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => copyValue('amt', String(session.amountNgn))}
+                  aria-label="Copy Naira amount"
+                  className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-[#0f172a] border border-[#e2e8f0] hover:bg-[#f3f5f8] cursor-pointer"
+                >
+                  {copiedKey === 'amt' ? (
+                    <Check className="h-3 w-3 text-emerald-700" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                  <span>{copiedKey === 'amt' ? 'Copied' : 'Copy'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <span className="text-[#525d6d]">Bank</span>
+              <span className="font-semibold text-[#0f172a] text-right">
+                {session.bankName}
+              </span>
+            </div>
+
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <span className="text-[#525d6d]">Account number</span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono font-bold text-sm text-[#0f172a] tracking-wide">
+                  {session.accountNumber}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => copyValue('acct', session.accountNumber)}
+                  aria-label="Copy bank account number"
+                  className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-[#0f172a] border border-[#e2e8f0] hover:bg-[#f3f5f8] cursor-pointer"
+                >
+                  {copiedKey === 'acct' ? (
+                    <Check className="h-3 w-3 text-emerald-700" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                  <span>{copiedKey === 'acct' ? 'Copied' : 'Copy'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="px-4 py-3 flex items-center justify-between gap-3">
+              <span className="text-[#525d6d]">Account name</span>
+              <span className="font-semibold text-[#0f172a] text-right">
+                {session.accountName}
+              </span>
+            </div>
+
+            {formatExpiry(session.expiresAt) && (
+              <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-[11.5px] text-[#64748b]">
+                <span>Transfer before</span>
+                <span className="font-mono">{formatExpiry(session.expiresAt)}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Live Status Banner */}
+          {session.bridgeStatus === 'bridged' ? (
+            <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 px-4 py-3.5 text-xs space-y-1.5">
+              <p className="font-semibold text-emerald-900 flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
+                <span>
+                  Deposited {session.bridgedUsdt || session.expectedUsdt.toFixed(2)} USDT to ME Network Mainnet
+                </span>
+              </p>
+              {session.bridgeExplorerUrl && (
+                <a
+                  href={session.bridgeExplorerUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
+                >
+                  <span>View bridge tx on BscScan</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+            </div>
+          ) : session.switchStatus === 'completed' &&
+            session.deliveryMode === 'direct-bsc' ? (
+            <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 px-4 py-3.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="font-semibold text-emerald-900 flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
+                <span>
+                  Received {session.expectedUsdt.toFixed(2)} USDT on BNB Chain
+                </span>
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  resetSession();
+                  onOpenBscDeposit();
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] cursor-pointer whitespace-nowrap"
+              >
+                <span>Move to ME Mainnet</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : session.bridgeStatus === 'failed' ? (
+            <div className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-[#991b1b]">
+              <span>
+                {session.bridgeError || 'Auto-deposit hit a temporary RPC delay.'}
+              </span>
+              <button
+                type="button"
+                disabled={polling}
+                onClick={() => void pollSessionStatus(session.reference)}
+                className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-[#991b1b] px-3 py-1.5 font-semibold text-white hover:bg-[#7f1d1d] cursor-pointer"
+              >
+                {polling && <Loader2 className="h-3 w-3 animate-spin" />}
+                <span>Retry deposit</span>
+              </button>
+            </div>
+          ) : session.switchStatus === 'failed' ||
+            session.switchStatus === 'expired' ? (
+            <div className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-4 py-3 text-xs text-[#991b1b] flex items-center justify-between gap-3">
+              <span>
+                {session.switchStatus === 'expired'
+                  ? 'This transfer account expired before payment arrived.'
+                  : 'This transfer could not be completed.'}
+              </span>
+              <button
+                type="button"
+                onClick={resetSession}
+                className="shrink-0 font-semibold underline cursor-pointer"
+              >
+                Start again
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#f3f5f8] px-4 py-3 text-xs text-[#334155]">
+              <span className="inline-flex items-center gap-2 font-medium">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0f4c81] shrink-0" />
+                <span>
+                  {session.switchStatus === 'completed'
+                    ? 'Transfer confirmed — auto-depositing USDT to ME Mainnet…'
+                    : session.switchStatus === 'processing'
+                      ? 'Bank transfer detected — settling USDT…'
+                      : 'Waiting for your bank transfer…'}
+                </span>
+              </span>
+              <button
+                type="button"
+                disabled={polling}
+                onClick={() => void pollSessionStatus(session.reference)}
+                className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw
+                  className={`h-3 w-3 ${polling ? 'animate-spin' : ''}`}
+                />
+                <span>Check now</span>
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="p-5 sm:p-6 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="switch-onramp-ngn"
+                  className="block text-xs font-semibold text-[#525d6d]"
+                >
+                  Deposit amount (NGN ₦)
+                </label>
+                <input
+                  id="switch-onramp-ngn"
+                  type="number"
+                  min="2000"
+                  step="500"
+                  value={amountNgn}
+                  onChange={(e) => {
+                    setAmountNgn(e.target.value);
+                    setError(null);
+                  }}
+                  className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="switch-onramp-holder"
+                  className="block text-xs font-semibold text-[#525d6d]"
+                >
+                  Sender name <span className="font-normal text-[#94a3b8]">(optional)</span>
+                </label>
+                <input
+                  id="switch-onramp-holder"
+                  type="text"
+                  value={holderName}
+                  onChange={(e) => setHolderName(e.target.value)}
+                  placeholder="Name on your bank account"
+                  className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="switch-onramp-dest"
+                  className="text-xs font-semibold text-[#525d6d]"
+                >
+                  ME Pass or wallet address
+                </label>
+                {destValidation && (
+                  <span
+                    className={`text-[11px] font-medium ${
+                      destValidation.ok ? 'text-emerald-700' : 'text-[#991b1b]'
+                    }`}
+                  >
+                    {destValidation.ok ? 'Valid ME destination' : 'Check address'}
+                  </span>
+                )}
+              </div>
+              <input
+                id="switch-onramp-dest"
+                type="text"
+                value={destinationInput}
+                onChange={(e) => {
+                  setDestinationInput(e.target.value);
+                  setError(null);
+                }}
+                placeholder="me1… or 0x… address"
+                className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+              />
+            </div>
+
+            {(quoteError || error) && (
+              <p
+                role="alert"
+                className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-3.5 py-2.5 text-xs text-[#991b1b]"
+              >
+                {error || quoteError}
+              </p>
+            )}
+          </div>
+
+          <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-xs text-[#525d6d]">
+                {autoBridgeReady
+                  ? 'Delivered to ME Network Mainnet'
+                  : 'Delivered as USDT (BNB Chain)'}
+              </p>
+              <p className="mt-0.5 text-2xl font-bold text-[#0f172a] font-mono tabular-nums">
+                {quoteLoading ? (
+                  <span className="inline-flex items-center gap-2 text-base font-sans font-medium text-[#64748b]">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Fetching live rate…</span>
+                  </span>
+                ) : quote ? (
+                  `${quote.destinationAmount.toFixed(2)} USDT`
+                ) : (
+                  '—'
+                )}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[#64748b] tabular-nums">
+                {quote
+                  ? `₦${Math.round(quote.rate).toLocaleString('en-US')} / USD · ${quote.settlement}`
+                  : autoBridgeReady
+                    ? 'Bank transfer converts & bridges automatically'
+                    : '1-click move to ME Mainnet once USDT arrives'}
+              </p>
+            </div>
+
+            {!hasRealWallet && !destinationInput.trim() ? (
+              <button
+                type="button"
+                onClick={connectWithPrivy}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Wallet className="h-3.5 w-3.5" />
+                <span>Sign in to deposit</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={
+                  busy ||
+                  quoteLoading ||
+                  ngnNum < 2000 ||
+                  !destValidation?.ok
+                }
+                onClick={() => void startLiveDeposit()}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {busy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span>
+                  {busy
+                    ? 'Generating account…'
+                    : `Get transfer account`}
+                </span>
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Live Switch Bank Off-Ramp (BSC USDT -> Real Nigerian Bank Account)
+// ---------------------------------------------------------------------------
+
+export function SwitchLiveOfframpCard({
+  headerSlot,
+}: {
+  headerSlot?: ReactNode;
+}) {
+  const {
+    address,
+    authMode,
+    connectWithPrivy,
+    ensureBscMainnet,
+    getBscWalletClient,
+    addActivity,
+  } = useTekPayWallet();
+  const hasRealWallet = Boolean(address && authMode !== 'guest');
+
+  const [banks, setBanks] = useState<SwitchBank[]>([]);
+  const [bankSearch, setBankSearch] = useState('');
+  const [selectedBank, setSelectedBank] = useState<SwitchBank | null>(null);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const bankBoxRef = useRef<HTMLDivElement | null>(null);
+
+  const [accountNumber, setAccountNumber] = useState('');
+  const [resolving, setResolving] = useState(false);
+  const [verifiedName, setVerifiedName] = useState<string | null>(null);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+
+  const [amountUsdt, setAmountUsdt] = useState('10');
+  const [bscUsdtBal, setBscUsdtBal] = useState<string | null>(null);
+  const [bscUsdtMax, setBscUsdtMax] = useState<string | null>(null);
+  const [quote, setQuote] = useState<SwitchQuote | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [failedTxUrl, setFailedTxUrl] = useState<string | null>(null);
+  const [activePayout, setActivePayout] = useState<ActiveOfframpSession | null>(
+    null
+  );
+  const [polling, setPolling] = useState(false);
+  const loggedRefs = useRef<Set<string>>(new Set());
+  const firstOfframpQuoteRef = useRef(true);
+
+  useEffect(() => {
+    const saved = readStoredJson<ActiveOfframpSession>(OFFRAMP_STORAGE_KEY);
+    if (saved && saved.reference) setActivePayout(saved);
+  }, []);
+
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (bankBoxRef.current && !bankBoxRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [dropdownOpen]);
+
+  // Fetch live Switch Nigerian banks
+  useEffect(() => {
+    fetch('/api/switch/banks')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.ok && Array.isArray(data.banks)) {
+          setBanks(data.banks);
+          const def =
+            data.banks.find((b: SwitchBank) => /gtbank|guaranty/i.test(b.name)) ||
+            data.banks[0];
+          if (def) setSelectedBank(def);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  // Fetch connected wallet's live BSC USDT balance
+  useEffect(() => {
+    if (!address || authMode === 'guest') {
+      setBscUsdtBal(null);
+      setBscUsdtMax(null);
+      return;
+    }
+    fetch(`/api/me/bridge?wallet=${encodeURIComponent(address)}`, {
+      cache: 'no-store',
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.balances?.bsc) {
+          setBscUsdtBal(data.balances.bsc.usdt ?? null);
+          setBscUsdtMax(data.balances.bsc.usdtMax ?? null);
+        }
+      })
+      .catch(() => {});
+  }, [address, authMode]);
+
+  // Live Switch USDT -> NGN quote (immediate on first load, debounced on edits)
+  useEffect(() => {
+    const num = Number(amountUsdt);
+    if (!Number.isFinite(num) || num < 1) {
+      setQuote(null);
+      setQuoteError(num > 0 ? 'Minimum live bank withdrawal is 1 USDT.' : null);
+      return;
+    }
+    let cancelled = false;
+    setQuoteLoading(true);
+    setQuoteError(null);
+    const delay = firstOfframpQuoteRef.current ? 0 : 350;
+    firstOfframpQuoteRef.current = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/switch/quote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ direction: 'offramp', amount: num }),
+        });
+        const data = await res.json();
+        if (cancelled) return;
+        if (!res.ok || !data.ok) {
+          setQuote(null);
+          setQuoteError(data.error || 'Could not fetch live payout rate.');
+        } else {
+          setQuote(data.quote as SwitchQuote);
+          setQuoteError(null);
+        }
+      } catch {
+        if (!cancelled) {
+          setQuote(null);
+          setQuoteError('Could not load live payout rate.');
+        }
+      } finally {
+        if (!cancelled) setQuoteLoading(false);
+      }
+    }, delay);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [amountUsdt]);
+
+  const pollOfframpStatus = useCallback(
+    async (refToPoll: string) => {
+      setPolling(true);
+      try {
+        const res = await fetch(
+          `/api/switch/offramp/status?reference=${encodeURIComponent(refToPoll)}`,
+          { cache: 'no-store' }
+        );
+        const data = await res.json();
+        if (!res.ok || !data.ok) return;
+
+        setActivePayout((prev) => {
+          if (!prev || prev.reference !== refToPoll) return prev;
+          const nextStatus =
+            (data.status?.normalized as ActiveOfframpSession['status']) ||
+            prev.status;
+          const next: ActiveOfframpSession = {
+            ...prev,
+            status: nextStatus,
+          };
+          writeStoredJson(OFFRAMP_STORAGE_KEY, next);
+
+          if (
+            next.status === 'completed' &&
+            !loggedRefs.current.has(next.reference)
+          ) {
+            loggedRefs.current.add(next.reference);
+            addActivity({
+              title: `Live Bank Payout → ${next.accountName}`,
+              subtitle: `${next.bankName} · ₦${Math.round(next.amountNgn).toLocaleString('en-US')}`,
+              amountLabel: `-${next.usdtAmount.toFixed(2)} USDT`,
+              direction: 'out',
+              status: 'Settled',
+              txHash: next.txHash,
+              explorerUrl: next.bscScanUrl,
+              explorerLabel: 'BscScan',
+            });
+          }
+          return next;
+        });
+      } catch {
+        // Retry on next interval
+      } finally {
+        setPolling(false);
+      }
+    },
+    [addActivity]
+  );
+
+  useEffect(() => {
+    if (!activePayout) return;
+    if (
+      activePayout.status === 'completed' ||
+      activePayout.status === 'failed' ||
+      activePayout.status === 'expired'
+    ) {
+      return;
+    }
+    const timer = setInterval(() => {
+      void pollOfframpStatus(activePayout.reference);
+    }, 10_000);
+    return () => clearInterval(timer);
+  }, [activePayout, pollOfframpStatus]);
+
+  const filteredBanks = useMemo(() => {
+    const q = bankSearch.trim().toLowerCase();
+    if (!q) return banks.slice(0, 40);
+    return banks
+      .filter(
+        (b) =>
+          b.name.toLowerCase().includes(q) || b.code.toLowerCase().includes(q)
+      )
+      .slice(0, 40);
+  }, [banks, bankSearch]);
+
+  async function verifyAccount() {
+    if (!selectedBank || accountNumber.length !== 10) return;
+    setResolving(true);
+    setLookupError(null);
+    setVerifiedName(null);
+    try {
+      const res = await fetch('/api/switch/lookup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bankCode: selectedBank.code,
+          accountNumber,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setLookupError(data.error || 'Could not verify bank account.');
+      } else {
+        setVerifiedName(data.accountName);
+      }
+    } catch {
+      setLookupError('Network error verifying account.');
+    } finally {
+      setResolving(false);
+    }
+  }
+
+  async function executeLiveOfframp() {
+    if (!selectedBank || !verifiedName || !quote) return;
+    if (!hasRealWallet || !address) {
+      connectWithPrivy();
+      return;
+    }
+
+    const reqAmt = Number(amountUsdt);
+    if (
+      bscUsdtMax !== null &&
+      Number.isFinite(Number(bscUsdtMax)) &&
+      Number(bscUsdtMax) < reqAmt
+    ) {
+      setError(
+        `Insufficient USDT on BNB Chain. Your wallet holds ${bscUsdtBal ?? bscUsdtMax} USDT (need ${reqAmt} USDT).`
+      );
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    setFailedTxUrl(null);
+    setStep('Creating live payout order…');
+    try {
+      const initRes = await fetch('/api/switch/offramp/initiate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amountUsdt: Number(amountUsdt),
+          bankCode: selectedBank.code,
+          accountNumber,
+          accountName: verifiedName,
+          refundAddress: address,
+        }),
+      });
+      const initData = await initRes.json();
+      if (!initRes.ok || !initData.ok) {
+        throw new Error(initData.error || 'Could not initiate bank withdrawal.');
+      }
+
+      const inst = initData.instructions as {
+        reference: string;
+        usdtAmount: number;
+        amountNgn: number;
+        depositAddress: Address;
+      };
+
+      setStep('Switching wallet to BNB Smart Chain…');
+      const onBsc = await ensureBscMainnet();
+      if (!onBsc) {
+        throw new Error('Switch your wallet to BNB Smart Chain (Chain ID 56) to send USDT.');
+      }
+      const walletClient = await getBscWalletClient();
+      if (!walletClient) {
+        throw new Error('Wallet client unavailable. Reconnect and try again.');
+      }
+
+      const txRes = await transferBscUsdtForSwitchOfframp({
+        walletClient,
+        account: address,
+        depositAddress: inst.depositAddress,
+        amountUsdt: inst.usdtAmount,
+        onStatus: setStep,
+        onSubmitted: (txHash, bscScanUrl) => {
+          const pendingSession: ActiveOfframpSession = {
+            reference: inst.reference,
+            amountNgn: inst.amountNgn,
+            usdtAmount: inst.usdtAmount,
+            bankName: selectedBank.name,
+            accountName: verifiedName,
+            accountNumber,
+            txHash,
+            bscScanUrl,
+            status: 'processing',
+          };
+          setActivePayout(pendingSession);
+          writeStoredJson(OFFRAMP_STORAGE_KEY, pendingSession);
+        },
+      });
+
+      const confirmedSession: ActiveOfframpSession = {
+        reference: inst.reference,
+        amountNgn: inst.amountNgn,
+        usdtAmount: inst.usdtAmount,
+        bankName: selectedBank.name,
+        accountName: verifiedName,
+        accountNumber,
+        txHash: txRes.txHash,
+        bscScanUrl: txRes.bscScanUrl,
+        status: 'processing',
+      };
+      setActivePayout(confirmedSession);
+      writeStoredJson(OFFRAMP_STORAGE_KEY, confirmedSession);
+      void pollOfframpStatus(inst.reference);
+    } catch (err) {
+      if (err instanceof BscBridgeTxError && err.bscScanUrl) {
+        setFailedTxUrl(err.bscScanUrl);
+      }
+      setError(
+        formatWalletError(err, 'Live bank withdrawal could not be completed.')
+      );
+    } finally {
+      setBusy(false);
+      setStep('');
+    }
+  }
+
+  const ngnReceive = quote ? Math.round(quote.destinationAmount) : 0;
+
+  return (
+    <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+      {headerSlot}
+
+      <div className="p-5 sm:p-6 space-y-5">
+        {/* Searchable Switch Bank Combobox */}
+        <div className="relative" ref={bankBoxRef}>
+          <label
+            htmlFor="switch-bank-search"
+            className="block text-xs font-semibold text-[#525d6d]"
+          >
+            Bank
+          </label>
+          <div className="mt-1.5 relative">
+            <Search className="h-4 w-4 text-[#525d6d] absolute left-3.5 top-3 pointer-events-none" />
+            <input
+              id="switch-bank-search"
+              type="text"
+              role="combobox"
+              aria-expanded={dropdownOpen}
+              aria-controls="switch-bank-listbox"
+              value={dropdownOpen ? bankSearch : selectedBank?.name || bankSearch}
+              onFocus={() => {
+                setDropdownOpen(true);
+                setBankSearch('');
+              }}
+              onChange={(e) => {
+                setBankSearch(e.target.value);
+                setDropdownOpen(true);
+              }}
+              placeholder="Search OPay, GTBank, Kuda, Moniepoint, Access…"
+              className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] pl-10 pr-3.5 py-2.5 text-sm text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+            />
+          </div>
+
+          {dropdownOpen && (
+            <div
+              id="switch-bank-listbox"
+              role="listbox"
+              className="absolute z-30 mt-1.5 max-h-60 w-full overflow-y-auto rounded-xl border border-[#e5e9f0] bg-white shadow-[0_10px_28px_rgba(15,23,42,0.08)] divide-y divide-[#f1f3f6]"
+            >
+              {filteredBanks.length === 0 ? (
+                <p className="px-4 py-3 text-xs text-[#525d6d]">
+                  No matching bank found.
+                </p>
+              ) : (
+                filteredBanks.map((b) => (
+                  <button
+                    key={`${b.code}-${b.name}`}
+                    type="button"
+                    role="option"
+                    aria-selected={selectedBank?.code === b.code}
+                    onClick={() => {
+                      setSelectedBank(b);
+                      setBankSearch(b.name);
+                      setDropdownOpen(false);
+                      setVerifiedName(null);
+                      setLookupError(null);
+                    }}
+                    className="w-full flex items-center justify-between px-4 py-2.5 text-left text-xs hover:bg-[#f8f9fb] cursor-pointer"
+                  >
+                    <span className="font-medium text-[#0f172a]">{b.name}</span>
+                    <span className="font-mono text-[#525d6d]">{b.code}</span>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* 10-Digit Account Verification */}
+        <div>
+          <label
+            htmlFor="switch-account-input"
+            className="block text-xs font-semibold text-[#525d6d]"
+          >
+            Account number
+          </label>
+          <div className="mt-1.5 flex gap-2">
+            <input
+              id="switch-account-input"
+              type="text"
+              inputMode="numeric"
+              maxLength={10}
+              value={accountNumber}
+              onChange={(e) => {
+                setAccountNumber(e.target.value.replace(/\D/g, '').slice(0, 10));
+                setVerifiedName(null);
+                setLookupError(null);
+              }}
+              placeholder="0123456789"
+              className="flex-1 min-w-0 rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+            />
+            <button
+              type="button"
+              disabled={accountNumber.length !== 10 || !selectedBank || resolving}
+              onClick={() => void verifyAccount()}
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer"
+            >
+              {resolving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>{resolving ? 'Verifying…' : 'Verify Name'}</span>
+            </button>
+          </div>
+        </div>
+
+        {lookupError && (
+          <p className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-4 py-3 text-xs text-[#991b1b]">
+            {lookupError}
+          </p>
+        )}
+
+        {verifiedName && selectedBank && (
+          <div className="rounded-xl bg-[#f3f5f8] px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <p className="font-semibold text-[#0f4c81] flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>{verifiedName}</span>
+              </p>
+              <p className="mt-0.5 text-[#525d6d]">
+                {selectedBank.name} ·{' '}
+                <span className="font-mono text-[#0f172a]">{accountNumber}</span>
+              </p>
+            </div>
+            <span className="text-[11px] font-medium text-[#525d6d]">
+              Verified live via Switch
+            </span>
+          </div>
+        )}
+
+        {/* Amount in BSC USDT */}
+        <div>
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <label
+              htmlFor="switch-offramp-usdt"
+              className="font-semibold text-[#525d6d]"
+            >
+              Amount (USDT on BNB Chain)
+            </label>
+            {bscUsdtBal !== null && (
+              <div className="flex items-center gap-2 text-[11.5px] text-[#64748b] tabular-nums">
+                <span>
+                  Available:{' '}
+                  <strong className="font-mono font-semibold text-[#0f172a]">
+                    {bscUsdtBal} USDT
+                  </strong>
+                </span>
+                {bscUsdtMax && Number(bscUsdtMax) >= 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setAmountUsdt(bscUsdtMax)}
+                    className="font-semibold text-[#0f4c81] hover:underline cursor-pointer"
+                  >
+                    Max
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          <input
+            id="switch-offramp-usdt"
+            type="number"
+            min="1"
+            step="any"
+            value={amountUsdt}
+            onChange={(e) => {
+              setAmountUsdt(e.target.value);
+              setError(null);
+            }}
+            className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+          />
+          {quoteError && (
+            <p className="mt-1.5 text-xs text-[#991b1b]">{quoteError}</p>
+          )}
+        </div>
+      </div>
+
+      <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-4 rounded-b-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <p className="text-xs text-[#525d6d]">You receive in bank</p>
+          <p className="mt-0.5 text-2xl font-bold text-[#0f172a] tabular-nums">
+            {quoteLoading ? (
+              <span className="inline-flex items-center gap-2 text-base font-medium text-[#64748b]">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Calculating…</span>
+              </span>
+            ) : ngnReceive > 0 ? (
+              `₦${ngnReceive.toLocaleString('en-US')}`
+            ) : (
+              '—'
+            )}
+          </p>
+          <p className="mt-0.5 text-[11px] text-[#64748b] tabular-nums">
+            {quote
+              ? `₦${Math.round(quote.rate).toLocaleString('en-US')} / USD · ${quote.settlement}`
+              : 'Real Nigerian bank payout via Switch'}
+          </p>
+        </div>
+
+        {!hasRealWallet ? (
+          <button
+            type="button"
+            onClick={connectWithPrivy}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Wallet className="h-4 w-4 shrink-0" />
+            <span>Sign in to withdraw</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={!verifiedName || !quote || busy}
+            onClick={() => void executeLiveOfframp()}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <ShieldCheck className="h-4 w-4 shrink-0" />
+            )}
+            <span>
+              {busy
+                ? step || 'Processing withdrawal…'
+                : ngnReceive > 0
+                  ? `Withdraw ₦${ngnReceive.toLocaleString('en-US')}`
+                  : 'Withdraw'}
+            </span>
+          </button>
+        )}
+      </div>
+
+      {error && (
+        <div className="border-t border-[#f1f3f6] px-5 sm:px-6 py-3.5 text-xs text-[#991b1b] font-medium space-y-1.5">
+          <p>{error}</p>
+          {failedTxUrl && (
+            <a
+              href={failedTxUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
+            >
+              <span>Inspect tx on BscScan</span>
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          )}
+        </div>
+      )}
+
+      {activePayout && (
+        <div className="border-t border-[#f1f3f6] px-5 sm:px-6 py-4 text-xs space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {activePayout.status === 'completed' ? (
+              <span className="font-semibold text-emerald-700 inline-flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>
+                  ₦{Math.round(activePayout.amountNgn).toLocaleString('en-US')} paid to{' '}
+                  {activePayout.accountName} ({activePayout.bankName})
+                </span>
+              </span>
+            ) : activePayout.status === 'failed' ||
+              activePayout.status === 'expired' ? (
+              <span className="font-semibold text-[#991b1b]">
+                Payout {activePayout.status} — USDT auto-refunds to your wallet
+              </span>
+            ) : (
+              <span className="font-semibold text-[#0f4c81] inline-flex items-center gap-1.5">
+                <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                <span>
+                  USDT sent — settling ₦
+                  {Math.round(activePayout.amountNgn).toLocaleString('en-US')} to{' '}
+                  {activePayout.accountName}…
+                </span>
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setActivePayout(null);
+                writeStoredJson(OFFRAMP_STORAGE_KEY, null);
+              }}
+              className="text-[11px] font-semibold text-[#64748b] hover:text-[#0f172a] cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <a
+              href={activePayout.bscScanUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
+            >
+              <span>View USDT transfer on BscScan</span>
+              <ExternalLink className="h-3 w-3" />
+            </a>
+            {activePayout.status !== 'completed' &&
+              activePayout.status !== 'failed' &&
+              activePayout.status !== 'expired' && (
+                <button
+                  type="button"
+                  disabled={polling}
+                  onClick={() => void pollOfframpStatus(activePayout.reference)}
+                  className="inline-flex items-center gap-1 font-semibold text-[#525d6d] hover:text-[#0f172a] cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`h-3 w-3 ${polling ? 'animate-spin' : ''}`}
+                  />
+                  <span>Check payout</span>
+                </button>
+              )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
