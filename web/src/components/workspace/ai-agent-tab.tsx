@@ -98,6 +98,7 @@ type ChatMessageCard =
   | {
       type: 'crypto_deposit';
       initialAsset: 'tUSDT' | 'MEC' | 'BRIDGE';
+      initialBridgeChain?: 'bsc' | 'tron';
     }
   | {
       type: 'cashout';
@@ -666,13 +667,15 @@ export function AiAgentTab({
         return;
       }
 
-      // 2a. Direct Crypto Deposit & Live Meta Earth BSC Bridge intent
+      // 2a. Direct Crypto Deposit & Live Meta Earth Bridge intent (BNB Chain + TRON)
       // Avoid hijacking peer payments like "Send 10 tUSDT to @bridge" or "Pay @bnb"
       const hasRecipientHandle = /@[a-z0-9_.-]{2,}/i.test(lower);
       const isBridgeAsk =
         !hasRecipientHandle &&
-        (/\b(meta\s*earth\s*bridge|bep[\s-]?20|from\s+(bsc|bnb))\b/i.test(lower) ||
-          (/\b(bridge|bsc|bnb)\b/i.test(lower) &&
+        (/\b(meta\s*earth\s*bridge|bep[\s-]?20|trc[\s-]?20|from\s+(bsc|bnb|tron|trx))\b/i.test(
+          lower
+        ) ||
+          (/\b(bridge|bsc|bnb|tron|trx)\b/i.test(lower) &&
             !/\bbank\s*bridge\b/i.test(lower) &&
             !/^\s*(send|pay)\s+\d+/i.test(lower)));
 
@@ -692,16 +695,22 @@ export function AiAgentTab({
           : /\bmec\b/i.test(lower) && !/\b(tusdt|usdc|usdt)\b/i.test(lower)
             ? 'MEC'
             : 'tUSDT';
+        const initialBridgeChain: 'bsc' | 'tron' = /\b(tron|trx|trc[\s-]?20)\b/i.test(
+          lower
+        )
+          ? 'tron'
+          : 'bsc';
         appendAssistant({
           id: `a_${Date.now().toString(36)}`,
           role: 'assistant',
           text:
             initialAsset === 'BRIDGE'
-              ? 'Bridge USDT or USDC straight from BNB Smart Chain (BEP-20) to ME Network Mainnet using Meta Earth’s official on-chain bridge below.'
+              ? `Bridge USDT or USDC from ${initialBridgeChain === 'tron' ? 'TRON (TRC-20)' : 'BNB Chain (BEP-20)'} straight to ME Network Mainnet below.`
               : `Send ${initialAsset === 'MEC' ? 'MEC' : 'tUSDT (USDC)'} on ME Network to your deposit address below, or claim 1,000 test tUSDT from the faucet.`,
           card: {
             type: 'crypto_deposit',
             initialAsset,
+            initialBridgeChain,
           },
         });
         return;
@@ -1303,6 +1312,7 @@ export function AiAgentTab({
                     {msg.card?.type === 'crypto_deposit' && (
                       <InlineCryptoDepositCard
                         initialAsset={msg.card.initialAsset}
+                        initialBridgeChain={msg.card.initialBridgeChain}
                       />
                     )}
 

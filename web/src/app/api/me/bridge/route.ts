@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import https from 'node:https';
 import { NextRequest, NextResponse } from 'next/server';
 import {
@@ -18,6 +19,9 @@ import {
   hexToMeBech32,
   ME_BSC_BRIDGE_ABI,
   ME_BSC_BRIDGE_CONTRACT,
+  ME_TRON_BRIDGE_CONTRACT,
+  TRON_BRIDGE_TOKENS,
+  TRON_GRID_API_URL,
 } from '@/lib/me-bridge';
 
 export const dynamic = 'force-dynamic';
@@ -25,9 +29,44 @@ export const runtime = 'nodejs';
 
 const MAX_RESPONSE_BYTES = 256 * 1024;
 const HEX_UINT_RE = /^0x[0-9a-fA-F]+$/;
+const BASE58_ALPHABET =
+  '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+
+/**
+ * Strictly decodes and verifies a TRON Base58Check address (`T...` -> 42-char `41...` hex).
+ */
+function decodeTronBase58ToHex41(addr: string): string | null {
+  const trimmed = addr.trim();
+  if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(trimmed)) return null;
+  let num = 0n;
+  for (const ch of trimmed) {
+    const idx = BASE58_ALPHABET.indexOf(ch);
+    if (idx === -1) return null;
+    num = num * 58n + BigInt(idx);
+  }
+  const bytes: number[] = [];
+  while (num > 0n) {
+    bytes.push(Number(num & 0xffn));
+    num >>= 8n;
+  }
+  bytes.reverse();
+  for (const ch of trimmed) {
+    if (ch === '1') bytes.unshift(0);
+    else break;
+  }
+  if (bytes.length !== 25) return null;
+  const payload = Buffer.from(bytes.slice(0, 21));
+  const checksum = Buffer.from(bytes.slice(21));
+  if (payload[0] !== 0x41) return null;
+  const h1 = crypto.createHash('sha256').update(payload).digest();
+  const h2 = crypto.createHash('sha256').update(h1).digest();
+  if (!h2.subarray(0, 4).equals(checksum)) return null;
+  return payload.toString('hex');
+}
 
 export interface BridgePoolTelemetry {
   contractAddress: string;
+  tronContractAddress: string;
   bscChainId: number;
   bscPool: {
     usdt: number | null;
@@ -43,6 +82,11 @@ export interface BridgePoolTelemetry {
   nonceLag: number | null;
   activeRelayers: number;
   relayerHealthy: boolean;
+  tronLastObservedEventNonce: number | null;
+  tronContractEventNonce: number | null;
+  tronNonceLag: number | null;
+  tronActiveRelayers: number;
+  tronRelayerHealthy: boolean;
   live: boolean;
   source: 'me-hub+bsc-rpc' | 'bsc-rpc' | 'me-hub' | 'unavailable';
   fetchedAtIso: string;
@@ -69,17 +113,29 @@ export interface BridgeWalletBalances {
   };
 }
 
+export interface TronWalletBalances {
+  address: string;
+  usdt: string | null;
+  usdc: string | null;
+  usdtMax: string | null;
+  usdcMax: string | null;
+  trx: string | null;
+  degraded: boolean;
+}
+
 let cachedPool: { data: BridgePoolTelemetry; expiresAt: number } | null = null;
 let inflightPoolPromise: Promise<BridgePoolTelemetry> | null = null;
 
-// Short bounded per-wallet cache (10s) to prevent upstream RPC amplification
 const walletCache = new Map<
   string,
   { data: BridgeWalletBalances; expiresAt: number }
 >();
+const tronWalletCache = new Map<
+  string,
+  { data: TronWalletBalances; expiresAt: number }
+>();
 const MAX_WALLET_CACHE = 200;
 
-// Lightweight per-IP sliding window rate limiter (40 req / 60s)
 const ipRateMap = new Map<string, { count: number; resetAt: number }>();
 const MAX_RATE_BUCKETS = 500;
 
@@ -106,14 +162,18 @@ function checkRateLimit(req: NextRequest): boolean {
 
 /**
  * IPv4-first HTTPS JSON helper (`family: 4`).
- * Avoids Node/undici Happy-Eyeballs IPv6 stalls against Cloudflare/AWS endpoints
- * (`bsc-rpc.publicnode.com` and `hub-api.me-network.me`) in Linux/container runtimes.
+ * Avoids Node/undici Happy-Eyeballs IPv6 stalls against Cloudflare/AWS endpoints.
  */
 function httpsJsonRequest<T>(
   url: string,
-  options: { method?: 'GET' | 'POST'; body?: string; timeoutMs?: number } = {}
+  options: {
+    method?: 'GET' | 'POST';
+    body?: string;
+    timeoutMs?: number;
+    extraHeaders?: Record<string, string>;
+  } = {}
 ): Promise<T | null> {
-  const { method = 'GET', body, timeoutMs = 6000 } = options;
+  const { method = 'GET', body, timeoutMs = 6000, extraHeaders } = options;
 
   return new Promise((resolve) => {
     let settled = false;
@@ -126,6 +186,7 @@ function httpsJsonRequest<T>(
 
     const headers: Record<string, string> = {
       Accept: 'application/json',
+      ...(extraHeaders || {}),
     };
     if (body) {
       headers['Content-Type'] = 'application/json';
@@ -240,6 +301,8 @@ async function fetchBridgePoolTelemetryFresh(): Promise<BridgePoolTelemetry> {
     tronTokens,
     bscHeight,
     bscRelayers,
+    tronHeight,
+    tronRelayers,
     rpcBridgeUsdt,
     rpcBridgeUsdc,
     rpcNonceRaw,
@@ -262,9 +325,23 @@ async function fetchBridgePoolTelemetryFresh(): Promise<BridgePoolTelemetry> {
     }>(`${base}/gravity/v1/current_relayer_set?chain_name=bsc`, {
       timeoutMs: 6500,
     }),
+    httpsJsonRequest<{
+      external_block_height?: string;
+      last_observed_event_nonce?: string;
+    }>(`${base}/gravity/v1/last_observed_block_height?chain_name=tron`, {
+      timeoutMs: 6500,
+    }),
+    httpsJsonRequest<{
+      relayer_set?: { members?: Array<{ power?: string }> };
+    }>(`${base}/gravity/v1/current_relayer_set?chain_name=tron`, {
+      timeoutMs: 6500,
+    }),
     bscReadBalanceOf(BSC_BRIDGE_TOKENS.USDT.address, ME_BSC_BRIDGE_CONTRACT),
     bscReadBalanceOf(BSC_BRIDGE_TOKENS.USDC.address, ME_BSC_BRIDGE_CONTRACT),
-    bscRpcCall<Hex>('eth_call', [{ to: ME_BSC_BRIDGE_CONTRACT, data: nonceCallData }, 'latest']),
+    bscRpcCall<Hex>(
+      'eth_call',
+      [{ to: ME_BSC_BRIDGE_CONTRACT, data: nonceCallData }, 'latest']
+    ),
     bscRpcCall<Hex>('eth_blockNumber', []),
   ]);
 
@@ -311,6 +388,12 @@ async function fetchBridgePoolTelemetryFresh(): Promise<BridgePoolTelemetry> {
       ? Number(bscHeight.last_observed_event_nonce)
       : null;
 
+  const tronHubNonce =
+    tronHeight?.last_observed_event_nonce &&
+    /^\d+$/.test(tronHeight.last_observed_event_nonce)
+      ? Number(tronHeight.last_observed_event_nonce)
+      : null;
+
   const hubUsdt = parseSupply6(bscTokens?.bridge_tokens, 'USDT');
   const hubUsdc = parseSupply6(bscTokens?.bridge_tokens, 'USDC');
   const rpcUsdt =
@@ -321,6 +404,7 @@ async function fetchBridgePoolTelemetryFresh(): Promise<BridgePoolTelemetry> {
   const hasHub = Boolean(bscTokens?.bridge_tokens?.length || hubEventNonce !== null);
   const hasRpc = rpcUsdt !== null || rpcUsdc !== null || rpcEventNonce !== null;
   const activeRelayers = bscRelayers?.relayer_set?.members?.length || 0;
+  const tronActiveRelayers = tronRelayers?.relayer_set?.members?.length || 0;
 
   const nonceLag =
     rpcEventNonce !== null && hubEventNonce !== null
@@ -329,6 +413,7 @@ async function fetchBridgePoolTelemetryFresh(): Promise<BridgePoolTelemetry> {
 
   const relayerHealthy =
     (hasHub ? activeRelayers > 0 : hasRpc) && (nonceLag === null || nonceLag <= 5);
+  const tronRelayerHealthy = tronActiveRelayers > 0 || tronHubNonce !== null;
 
   const source: BridgePoolTelemetry['source'] =
     hasHub && hasRpc
@@ -341,6 +426,7 @@ async function fetchBridgePoolTelemetryFresh(): Promise<BridgePoolTelemetry> {
 
   const data: BridgePoolTelemetry = {
     contractAddress: ME_BSC_BRIDGE_CONTRACT,
+    tronContractAddress: ME_TRON_BRIDGE_CONTRACT,
     bscChainId: BSC_MAINNET_CHAIN_ID,
     bscPool: {
       usdt: hubUsdt ?? rpcUsdt,
@@ -359,6 +445,11 @@ async function fetchBridgePoolTelemetryFresh(): Promise<BridgePoolTelemetry> {
     nonceLag,
     activeRelayers,
     relayerHealthy,
+    tronLastObservedEventNonce: tronHubNonce,
+    tronContractEventNonce: null,
+    tronNonceLag: null,
+    tronActiveRelayers,
+    tronRelayerHealthy,
     live: hasHub || hasRpc,
     source,
     fetchedAtIso: new Date().toISOString(),
@@ -455,10 +546,91 @@ async function getWalletBridgeBalances(wallet: Address): Promise<BridgeWalletBal
   return data;
 }
 
+async function getTronWalletBalances(
+  address: string
+): Promise<TronWalletBalances> {
+  const cached = tronWalletCache.get(address);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.data;
+  }
+
+  // Single TronGrid REST call returns TRX balance + all TRC-20 balances.
+  // Retry once after 1.1s if TronGrid's public 1-req/s burst limit throttles a concurrent pool check.
+  const acctUrl = `${TRON_GRID_API_URL}/v1/accounts/${encodeURIComponent(address)}`;
+  const extraHeaders: Record<string, string> | undefined =
+    process.env.TRON_PRO_API_KEY
+      ? { 'TRON-PRO-API-KEY': process.env.TRON_PRO_API_KEY }
+      : undefined;
+  type TronAcctResp = {
+    success?: boolean;
+    data?: Array<{
+      balance?: number;
+      trc20?: Array<Record<string, string>>;
+    }>;
+  };
+  let res = await httpsJsonRequest<TronAcctResp>(acctUrl, {
+    timeoutMs: 5000,
+    extraHeaders,
+  });
+  if (!res || !Array.isArray(res.data)) {
+    await new Promise((r) => setTimeout(r, 1100));
+    res = await httpsJsonRequest<TronAcctResp>(acctUrl, {
+      timeoutMs: 5000,
+      extraHeaders,
+    });
+  }
+
+  if (!res || !Array.isArray(res.data)) {
+    const failed: TronWalletBalances = {
+      address,
+      usdt: null,
+      usdc: null,
+      usdtMax: null,
+      usdcMax: null,
+      trx: null,
+      degraded: true,
+    };
+    return failed;
+  }
+
+  const acct = res.data[0];
+  const trxSun = BigInt(Math.max(0, Math.trunc(Number(acct?.balance || 0))));
+  const findTrc20 = (contractAddr: string): bigint => {
+    for (const entry of acct?.trc20 || []) {
+      const val = entry[contractAddr];
+      if (val && /^\d+$/.test(val)) return BigInt(val);
+    }
+    return 0n;
+  };
+
+  const usdt = findTrc20(TRON_BRIDGE_TOKENS.USDT.address);
+  const usdc = findTrc20(TRON_BRIDGE_TOKENS.USDC.address);
+
+  const data: TronWalletBalances = {
+    address,
+    usdt: floorUnitsString(usdt, 6, 2),
+    usdc: floorUnitsString(usdc, 6, 2),
+    usdtMax: floorUnitsString(usdt, 6, 6).replace(/\.?0+$/, '') || '0',
+    usdcMax: floorUnitsString(usdc, 6, 6).replace(/\.?0+$/, '') || '0',
+    trx: floorUnitsString(trxSun, 6, 2),
+    degraded: false,
+  };
+
+  if (tronWalletCache.size >= MAX_WALLET_CACHE) {
+    const oldestKey = tronWalletCache.keys().next().value;
+    if (oldestKey) tronWalletCache.delete(oldestKey);
+  }
+  tronWalletCache.set(address, {
+    data,
+    expiresAt: Date.now() + 10_000,
+  });
+  return data;
+}
+
 export async function GET(req: NextRequest) {
   if (!checkRateLimit(req)) {
     return NextResponse.json(
-      { ok: false, error: 'Too many bridge telemetry requests. Try again shortly.' },
+      { ok: false, error: 'Too many bridge requests. Try again shortly.' },
       { status: 429 }
     );
   }
@@ -466,18 +638,24 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const rawWallet = (searchParams.get('wallet') || '').trim();
-    const validWallet = rawWallet && isAddress(rawWallet) ? getAddress(rawWallet) : null;
+    const rawTron = (searchParams.get('tronWallet') || '').trim();
 
-    // Fetch pool telemetry & wallet balances concurrently to minimize latency
-    const [pool, walletBalances] = await Promise.all([
+    const validWallet = rawWallet && isAddress(rawWallet) ? getAddress(rawWallet) : null;
+    const validTronHex41 = rawTron ? decodeTronBase58ToHex41(rawTron) : null;
+
+    const [pool, walletBalances, tronBalances] = await Promise.all([
       getBridgePoolTelemetry(),
       validWallet ? getWalletBridgeBalances(validWallet) : Promise.resolve(null),
+      validTronHex41
+        ? getTronWalletBalances(rawTron)
+        : Promise.resolve(null),
     ]);
 
     return NextResponse.json({
       ok: true,
       pool,
       walletBalances,
+      tronBalances,
     });
   } catch {
     return NextResponse.json(
@@ -485,6 +663,7 @@ export async function GET(req: NextRequest) {
         ok: true,
         pool: {
           contractAddress: ME_BSC_BRIDGE_CONTRACT,
+          tronContractAddress: ME_TRON_BRIDGE_CONTRACT,
           bscChainId: BSC_MAINNET_CHAIN_ID,
           bscPool: { usdt: null, usdc: null },
           tronPool: { usdt: null, usdc: null },
@@ -494,11 +673,17 @@ export async function GET(req: NextRequest) {
           nonceLag: null,
           activeRelayers: 0,
           relayerHealthy: false,
+          tronLastObservedEventNonce: null,
+          tronContractEventNonce: null,
+          tronNonceLag: null,
+          tronActiveRelayers: 0,
+          tronRelayerHealthy: false,
           live: false,
           source: 'unavailable',
           fetchedAtIso: new Date().toISOString(),
         } satisfies BridgePoolTelemetry,
         walletBalances: null,
+        tronBalances: null,
       },
       { status: 200 }
     );

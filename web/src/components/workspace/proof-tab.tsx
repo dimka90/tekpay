@@ -23,7 +23,12 @@ import {
   TEKPAY_USD_ABI,
   TEKPAY_USD_ADDRESS,
 } from '@/lib/me-network';
-import { bscScanAddressUrl, ME_BSC_BRIDGE_CONTRACT } from '@/lib/me-bridge';
+import {
+  bscScanAddressUrl,
+  ME_BSC_BRIDGE_CONTRACT,
+  ME_TRON_BRIDGE_CONTRACT,
+  tronScanContractUrl,
+} from '@/lib/me-bridge';
 import { formatWalletError } from '@/lib/wallet-errors';
 
 const VERIFIED_LIVE_TXS = [
@@ -356,18 +361,28 @@ export function ProofTab() {
                 addr: TEKPAY_ESCROW_ADDRESS,
                 explorerHref: explorerAddressUrl(TEKPAY_ESCROW_ADDRESS),
                 explorerLabel: 'ME Explorer',
+                alwaysLive: false,
               },
               {
                 label: 'TekPayUSD.sol (tUSDT · ME Testnet)',
                 addr: TEKPAY_USD_ADDRESS,
                 explorerHref: explorerAddressUrl(TEKPAY_USD_ADDRESS),
                 explorerLabel: 'ME Explorer',
+                alwaysLive: false,
               },
               {
                 label: 'Meta Earth Bridge (BSC Mainnet → ME Mainnet)',
                 addr: ME_BSC_BRIDGE_CONTRACT,
                 explorerHref: bscScanAddressUrl(ME_BSC_BRIDGE_CONTRACT),
                 explorerLabel: 'BscScan',
+                alwaysLive: true,
+              },
+              {
+                label: 'Meta Earth Bridge (TRON Mainnet → ME Mainnet)',
+                addr: ME_TRON_BRIDGE_CONTRACT,
+                explorerHref: tronScanContractUrl(ME_TRON_BRIDGE_CONTRACT),
+                explorerLabel: 'TronScan',
+                alwaysLive: true,
               },
             ].map((c) => (
               <div
@@ -377,12 +392,12 @@ export function ProofTab() {
                 <div className="min-w-0">
                   <p className="font-semibold text-[#0f172a]">{c.label}</p>
                   <p className="font-mono text-[11.5px] text-[#525d6d] break-all mt-0.5">
-                    {isContractsDeployed() || c.addr === ME_BSC_BRIDGE_CONTRACT
+                    {isContractsDeployed() || c.alwaysLive
                       ? c.addr
                       : 'Pending deploy'}
                   </p>
                 </div>
-                {(isContractsDeployed() || c.addr === ME_BSC_BRIDGE_CONTRACT) && (
+                {(isContractsDeployed() || c.alwaysLive) && (
                   <div className="flex items-center gap-3 shrink-0">
                     {c.addr === TEKPAY_USD_ADDRESS && (
                       <button

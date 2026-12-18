@@ -9,7 +9,6 @@ import {
   ExternalLink,
   Loader2,
   RefreshCw,
-  ShieldCheck,
   Wallet,
   X,
 } from 'lucide-react';
@@ -17,11 +16,18 @@ import { useTekPayWallet } from '@/components/wallet-provider';
 import {
   BscBridgeTxError,
   bscScanAddressUrl,
+  connectTronLink,
   executeBscToMeBridgeOnChain,
+  executeTronToMeBridgeOnChain,
+  getTronLinkAddress,
+  isTronLinkInstalled,
   ME_BSC_BRIDGE_CONTRACT,
+  ME_TRON_BRIDGE_CONTRACT,
   MIN_BRIDGE_AMOUNT,
   normalizeBridgeAmountInput,
   parseMeBridgeDestination,
+  tronScanContractUrl,
+  type BridgeChain,
   type BridgeTokenSymbol,
   type ExecuteBscBridgeResult,
 } from '@/lib/me-bridge';
@@ -31,15 +37,16 @@ interface BridgeTelemetryResponse {
   ok: boolean;
   pool?: {
     contractAddress: string;
+    tronContractAddress: string;
     bscChainId: number;
     bscPool: { usdt: number | null; usdc: number | null };
     tronPool: { usdt: number | null; usdc: number | null };
-    lastObservedBscBlock: number | null;
-    lastObservedEventNonce: number | null;
-    bscContractEventNonce: number | null;
     nonceLag: number | null;
     activeRelayers: number;
     relayerHealthy: boolean;
+    tronNonceLag: number | null;
+    tronActiveRelayers: number;
+    tronRelayerHealthy: boolean;
     live: boolean;
   };
   walletBalances?: {
@@ -62,6 +69,15 @@ interface BridgeTelemetryResponse {
       meHub: boolean;
     };
   } | null;
+  tronBalances?: {
+    address: string;
+    usdt: string | null;
+    usdc: string | null;
+    usdtMax: string | null;
+    usdcMax: string | null;
+    trx: string | null;
+    degraded: boolean;
+  } | null;
 }
 
 interface PersistedBridgeReceipt extends ExecuteBscBridgeResult {
@@ -69,7 +85,7 @@ interface PersistedBridgeReceipt extends ExecuteBscBridgeResult {
   createdAtIso: string;
 }
 
-const BRIDGE_RECEIPT_STORAGE_KEY = 'tekpay.bridge.lastReceipt.v1';
+const BRIDGE_RECEIPT_STORAGE_KEY = 'tekpay.bridge.lastReceipt.v2';
 
 function readPersistedReceipt(wallet?: string | null): PersistedBridgeReceipt | null {
   if (typeof window === 'undefined' || !wallet) return null;
@@ -84,7 +100,6 @@ function readPersistedReceipt(wallet?: string | null): PersistedBridgeReceipt | 
     ) {
       return null;
     }
-    // Keep persisted receipts for up to 24 hours
     const ageMs = Date.now() - Date.parse(parsed.createdAtIso || '');
     if (!Number.isFinite(ageMs) || ageMs > 24 * 60 * 60 * 1000) return null;
     return parsed;
@@ -102,11 +117,22 @@ function writePersistedReceipt(receipt: PersistedBridgeReceipt | null) {
       window.localStorage.setItem(BRIDGE_RECEIPT_STORAGE_KEY, JSON.stringify(receipt));
     }
   } catch {
-    // Ignore storage quota / privacy mode errors
+    // Ignore storage quota errors
   }
 }
 
-export function InlineMetaEarthBridgePanel() {
+function shortAddr(addr: string): string {
+  if (addr.length <= 16) return addr;
+  return `${addr.slice(0, 10)}…${addr.slice(-6)}`;
+}
+
+export function InlineMetaEarthBridgePanel({
+  initialChain = 'bsc',
+  showTitle = true,
+}: {
+  initialChain?: BridgeChain;
+  showTitle?: boolean;
+} = {}) {
   const {
     address,
     authMode,
@@ -117,15 +143,17 @@ export function InlineMetaEarthBridgePanel() {
     addActivity,
   } = useTekPayWallet();
 
+  const [chain, setChain] = useState<BridgeChain>(initialChain);
   const [token, setToken] = useState<BridgeTokenSymbol>('USDT');
   const [amountInput, setAmountInput] = useState('10');
   const [destInput, setDestInput] = useState('');
   const [destTouched, setDestTouched] = useState(false);
   const [customDestConfirmed, setCustomDestConfirmed] = useState(false);
 
-  const [telemetry, setTelemetry] = useState<BridgeTelemetryResponse | null>(
-    null
-  );
+  const [tronAddress, setTronAddress] = useState<string | null>(null);
+  const [tronInstalled, setTronInstalled] = useState(false);
+
+  const [telemetry, setTelemetry] = useState<BridgeTelemetryResponse | null>(null);
   const [loadingTelemetry, setLoadingTelemetry] = useState(true);
 
   const [busy, setBusy] = useState(false);
@@ -140,13 +168,18 @@ export function InlineMetaEarthBridgePanel() {
   const canSignEvm = Boolean(
     address && (authMode === 'wallet' || authMode === 'privy')
   );
+  const activeWalletKey = chain === 'tron' ? tronAddress || address : address;
 
-  // Hydrate persisted real-mainnet bridge receipt for connected wallet (survives refresh)
+  // Detect TronLink availability and connected TRON address on client
   useEffect(() => {
-    setReceipt(readPersistedReceipt(address));
-  }, [address]);
+    setTronInstalled(isTronLinkInstalled());
+    setTronAddress(getTronLinkAddress());
+  }, [chain]);
 
-  // Default destination to user's own connected address (unless manually edited)
+  useEffect(() => {
+    setReceipt(readPersistedReceipt(activeWalletKey));
+  }, [activeWalletKey]);
+
   useEffect(() => {
     if (address && !destTouched) {
       setDestInput(address);
@@ -162,7 +195,10 @@ export function InlineMetaEarthBridgePanel() {
 
     setLoadingTelemetry(true);
     try {
-      const qs = address ? `?wallet=${encodeURIComponent(address)}` : '';
+      const params = new URLSearchParams();
+      if (address) params.set('wallet', address);
+      if (tronAddress) params.set('tronWallet', tronAddress);
+      const qs = params.toString() ? `?${params.toString()}` : '';
       const res = await fetch(`/api/me/bridge${qs}`, {
         cache: 'no-store',
         signal: controller.signal,
@@ -170,7 +206,6 @@ export function InlineMetaEarthBridgePanel() {
       const data = (await res.json()) as BridgeTelemetryResponse;
       if (seq !== reqSeqRef.current) return;
       if (data?.ok) {
-        // Guard against stale wallet balance overwrite on rapid account switch
         if (
           data.walletBalances &&
           address &&
@@ -187,7 +222,7 @@ export function InlineMetaEarthBridgePanel() {
         setLoadingTelemetry(false);
       }
     }
-  }, [address]);
+  }, [address, tronAddress]);
 
   useEffect(() => {
     void loadTelemetry();
@@ -196,7 +231,6 @@ export function InlineMetaEarthBridgePanel() {
     };
   }, [loadTelemetry]);
 
-  // Auto-poll ME Mainnet balance every 15s (up to 2 min) while a bridge receipt is visible
   useEffect(() => {
     if (!receipt) return;
     let polls = 0;
@@ -219,40 +253,66 @@ export function InlineMetaEarthBridgePanel() {
       parsedDest.dest.hexAddress.toLowerCase() !== address.toLowerCase()
   );
 
+  const pool = telemetry?.pool;
   const bscBalances = telemetry?.walletBalances?.bsc;
+  const tronBalances = telemetry?.tronBalances;
   const meMainnetBalances = telemetry?.walletBalances?.meMainnet;
-  const bscRpcDegraded = Boolean(telemetry?.walletBalances?.degraded?.bscRpc);
   const meHubDegraded = Boolean(telemetry?.walletBalances?.degraded?.meHub);
 
-  const bscAvailableStr =
-    token === 'USDT' ? bscBalances?.usdt ?? null : bscBalances?.usdc ?? null;
-  const bscMaxStr =
-    token === 'USDT' ? bscBalances?.usdtMax ?? null : bscBalances?.usdcMax ?? null;
-  const bscAvailableNum = bscAvailableStr !== null ? Number(bscAvailableStr) || 0 : 0;
-  const bscBnbStr = bscBalances?.bnb ?? null;
+  const availableStr =
+    chain === 'bsc'
+      ? token === 'USDT'
+        ? bscBalances?.usdt ?? null
+        : bscBalances?.usdc ?? null
+      : token === 'USDT'
+        ? tronBalances?.usdt ?? null
+        : tronBalances?.usdc ?? null;
 
-  const pool = telemetry?.pool;
+  const maxStr =
+    chain === 'bsc'
+      ? token === 'USDT'
+        ? bscBalances?.usdtMax ?? null
+        : bscBalances?.usdcMax ?? null
+      : token === 'USDT'
+        ? tronBalances?.usdtMax ?? null
+        : tronBalances?.usdcMax ?? null;
+
+  const availableNum = availableStr !== null ? Number(availableStr) || 0 : 0;
+  const gasStr =
+    chain === 'bsc'
+      ? bscBalances?.bnb !== null && bscBalances?.bnb !== undefined
+        ? `${bscBalances.bnb} BNB`
+        : null
+      : tronBalances?.trx !== null && tronBalances?.trx !== undefined
+        ? `${tronBalances.trx} TRX`
+        : null;
+
   const relayerLagWarning = Boolean(
-    pool && pool.live && !pool.relayerHealthy
+    pool?.live &&
+      (chain === 'bsc' ? !pool.relayerHealthy : !pool.tronRelayerHealthy)
   );
+
+  async function handleConnectTron() {
+    setError(null);
+    setErrorTxUrl(null);
+    const res = await connectTronLink();
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setTronInstalled(true);
+    setTronAddress(res.address);
+  }
 
   async function handleBridgeSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setErrorTxUrl(null);
 
-    if (!address || authMode === 'guest') {
-      connectWithPrivy();
-      return;
-    }
-    if (!canSignEvm) {
-      await connectInjectedWallet();
-      return;
-    }
     if (!parsedAmount.ok) {
       setError(
         parsedAmount.error.includes('Minimum')
-          ? `Minimum Meta Earth Bridge transfer is ${MIN_BRIDGE_AMOUNT} ${token}.`
+          ? `Minimum bridge amount is ${MIN_BRIDGE_AMOUNT} ${token}.`
           : parsedAmount.error
       );
       return;
@@ -261,31 +321,100 @@ export function InlineMetaEarthBridgePanel() {
       setError(
         parsedDest && !parsedDest.ok
           ? parsedDest.error
-          : 'Enter a valid Meta Earth destination (me1… or 0x…).'
+          : 'Enter a valid ME Pass (me1…) or 0x… address.'
       );
       return;
     }
     if (isCustomDestination && !customDestConfirmed) {
-      setError(
-        'Confirm that you control the custom destination address on ME Network Mainnet.'
-      );
+      setError('Confirm you control the recipient address on ME Network Mainnet.');
+      return;
+    }
+
+    if (chain === 'tron') {
+      if (!tronAddress) {
+        await handleConnectTron();
+        return;
+      }
+      setBusy(true);
+      setStepLabel('Connecting TronLink…');
+      try {
+        const res = await executeTronToMeBridgeOnChain({
+          token,
+          amount: parsedAmount.normalized,
+          destinationInput: destInput,
+          onStatus: (s) => setStepLabel(s),
+          onSubmitted: (txHash, explorerUrl) => {
+            writePersistedReceipt({
+              chain: 'tron',
+              status: 'pending',
+              txHash,
+              bscScanUrl: explorerUrl,
+              explorerUrl,
+              explorerLabel: 'TronScan',
+              symbol: token,
+              amount: parsedAmount.numeric,
+              amountDisplay: parsedAmount.normalized,
+              destination: parsedDest.dest,
+              wallet: tronAddress,
+              createdAtIso: new Date().toISOString(),
+            });
+          },
+        });
+        const finalRec: PersistedBridgeReceipt = {
+          ...res,
+          wallet: tronAddress,
+          createdAtIso: new Date().toISOString(),
+        };
+        writePersistedReceipt(finalRec);
+        setReceipt(finalRec);
+        addActivity({
+          title: `Meta Earth Bridge (${res.symbol})`,
+          subtitle: `TRON → ME Mainnet (${shortAddr(res.destination.meAddress)})`,
+          amountLabel: `${res.amountDisplay} ${res.symbol} (Mainnet)`,
+          direction: 'in',
+          status: 'Bridge Submitted',
+          txHash: res.txHash,
+          explorerUrl: res.explorerUrl,
+          explorerLabel: 'TronScan',
+        });
+        void loadTelemetry();
+      } catch (err) {
+        if (err instanceof BscBridgeTxError) {
+          if (err.reverted) writePersistedReceipt(null);
+          setError(err.message);
+          setErrorTxUrl(err.explorerUrl || null);
+        } else {
+          setError(
+            formatWalletError(err, 'TRON bridge transaction could not be completed.')
+          );
+        }
+      } finally {
+        setBusy(false);
+        setStepLabel(null);
+      }
+      return;
+    }
+
+    // BNB Smart Chain (BEP-20) path
+    if (!address || authMode === 'guest') {
+      connectWithPrivy();
+      return;
+    }
+    if (!canSignEvm) {
+      await connectInjectedWallet();
       return;
     }
 
     setBusy(true);
-    setStepLabel('Switching wallet to BNB Smart Chain…');
+    setStepLabel('Switching to BNB Chain…');
     try {
       const switched = await ensureBscMainnet();
       if (!switched) {
-        throw new Error(
-          'Please approve switching to BNB Smart Chain (Chain ID 56) to bridge.'
-        );
+        throw new Error('Approve switching to BNB Chain in your wallet to bridge.');
       }
       const wc = await getBscWalletClient();
       if (!wc) {
-        throw new Error(
-          'Connect MetaMask or a Privy wallet to sign BNB Smart Chain transactions.'
-        );
+        throw new Error('Connect MetaMask or Privy wallet to bridge from BNB Chain.');
       }
 
       const res = await executeBscToMeBridgeOnChain({
@@ -296,50 +425,49 @@ export function InlineMetaEarthBridgePanel() {
         destinationInput: destInput,
         onStatus: (s) => setStepLabel(s),
         onSubmitted: (txHash, bscScanUrl) => {
-          // Persist immediately on broadcast so refresh or timeout NEVER loses a real-asset tx hash
-          const pendingRecord: PersistedBridgeReceipt = {
+          writePersistedReceipt({
+            chain: 'bsc',
             status: 'pending',
             txHash,
             bscScanUrl,
+            explorerUrl: bscScanUrl,
+            explorerLabel: 'BscScan',
             symbol: token,
             amount: parsedAmount.numeric,
             amountDisplay: parsedAmount.normalized,
             destination: parsedDest.dest,
             wallet: address,
             createdAtIso: new Date().toISOString(),
-          };
-          writePersistedReceipt(pendingRecord);
+          });
         },
       });
 
-      const finalRecord: PersistedBridgeReceipt = {
+      const finalRec: PersistedBridgeReceipt = {
         ...res,
         wallet: address,
         createdAtIso: new Date().toISOString(),
       };
-      writePersistedReceipt(finalRecord);
-      setReceipt(finalRecord);
+      writePersistedReceipt(finalRec);
+      setReceipt(finalRec);
       addActivity({
         title: `Meta Earth Bridge (${res.symbol})`,
-        subtitle: `BSC Mainnet → ME Mainnet (${res.destination.meAddress.slice(0, 12)}…)`,
+        subtitle: `BNB Chain → ME Mainnet (${shortAddr(res.destination.meAddress)})`,
         amountLabel: `${res.amountDisplay} ${res.symbol} (Mainnet)`,
         direction: 'in',
         status: 'Bridge Submitted',
         txHash: res.txHash,
-        explorerUrl: res.bscScanUrl,
+        explorerUrl: res.explorerUrl,
         explorerLabel: 'BscScan',
       });
       void loadTelemetry();
     } catch (err) {
       if (err instanceof BscBridgeTxError) {
-        if (err.reverted) {
-          writePersistedReceipt(null);
-        }
+        if (err.reverted) writePersistedReceipt(null);
         setError(err.message);
-        setErrorTxUrl(err.bscScanUrl || null);
+        setErrorTxUrl(err.explorerUrl || null);
       } else {
         setError(
-          formatWalletError(err, 'Meta Earth Bridge transaction could not be completed.')
+          formatWalletError(err, 'Bridge transaction could not be completed.')
         );
       }
     } finally {
@@ -348,75 +476,118 @@ export function InlineMetaEarthBridgePanel() {
     }
   }
 
+  const contractHref =
+    chain === 'bsc'
+      ? bscScanAddressUrl(ME_BSC_BRIDGE_CONTRACT)
+      : tronScanContractUrl(ME_TRON_BRIDGE_CONTRACT);
+  const explorerName = chain === 'bsc' ? 'BscScan' : 'TronScan';
+
   return (
     <div className="space-y-4">
-      {/* Unified Live Pool + Real Mainnet Status Strip (single cohesive block, no stacked boxes) */}
-      <div className="rounded-xl bg-[#f8f9fb] border border-[#e8ecf2] divide-y divide-[#eaedf2] text-xs">
-        <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#0f172a]">
-              <span
-                aria-hidden="true"
-                className={`h-2 w-2 rounded-full ${
-                  relayerLagWarning
-                    ? 'bg-amber-500'
-                    : pool?.live
-                      ? 'bg-emerald-500'
-                      : 'bg-[#94a3b8]'
-                }`}
-              />
-              <span>BSC Pool</span>
+      {/* Clean Top Row: Title + BNB Chain | TRON Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        {showTitle ? (
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold text-[#0f172a]">
+              Meta Earth Bridge
+            </h2>
+            <span className="rounded-md bg-[#f1f5f9] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#475569]">
+              Mainnet
             </span>
-            <span className="font-mono font-semibold text-[#0f172a] tabular-nums">
-              {pool && pool.bscPool.usdt !== null && pool.bscPool.usdc !== null
-                ? `${pool.bscPool.usdt.toLocaleString('en-US')} USDT · ${pool.bscPool.usdc.toLocaleString('en-US')} USDC`
-                : loadingTelemetry
-                  ? 'Loading live pool…'
-                  : 'BSC Mainnet Bridge'}
-            </span>
-            {pool && pool.activeRelayers > 0 && (
-              <span className="text-[#64748b]">
-                · {pool.activeRelayers} relayers
-                {pool.nonceLag === 0 ? ' synced' : ''}
-              </span>
-            )}
           </div>
+        ) : (
+          <span className="rounded-md bg-[#f1f5f9] px-2 py-0.5 text-[11px] font-semibold text-[#475569]">
+            Mainnet · Real funds
+          </span>
+        )}
 
-          <div className="flex items-center gap-2.5">
-            <a
-              href={bscScanAddressUrl(ME_BSC_BRIDGE_CONTRACT)}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#0f4c81] hover:underline"
-            >
-              <span>
-                {ME_BSC_BRIDGE_CONTRACT.slice(0, 6)}…{ME_BSC_BRIDGE_CONTRACT.slice(-4)}
-              </span>
-              <ExternalLink className="h-3 w-3" />
-            </a>
+        <div
+          role="group"
+          aria-label="Source network"
+          className="inline-grid grid-cols-2 rounded-lg bg-[#eef1f5] p-0.5 text-xs"
+        >
+          {(
+            [
+              { id: 'bsc', label: 'BNB Chain' },
+              { id: 'tron', label: 'TRON' },
+            ] as const
+          ).map((net) => (
             <button
+              key={net.id}
               type="button"
-              disabled={loadingTelemetry}
-              onClick={() => void loadTelemetry()}
-              aria-label="Refresh bridge balances"
-              className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[#64748b] hover:bg-black/5 hover:text-[#0f172a] cursor-pointer"
+              aria-pressed={chain === net.id}
+              onClick={() => {
+                setChain(net.id);
+                setError(null);
+                setErrorTxUrl(null);
+              }}
+              className={`rounded-md px-3 py-1 font-semibold transition-colors cursor-pointer ${
+                chain === net.id
+                  ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                  : 'text-[#525d6d] hover:text-[#0f172a]'
+              }`}
             >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${loadingTelemetry ? 'animate-spin' : ''}`}
-              />
+              {net.label}
             </button>
-          </div>
+          ))}
         </div>
-
-        <p className="px-4 py-2 text-[11.5px] text-[#525d6d]">
-          <strong className="font-semibold text-[#0f172a]">Real Mainnet transfer:</strong>{' '}
-          Moves real BEP-20 USDT/USDC to{' '}
-          <strong className="font-semibold text-[#0f172a]">ME Network Mainnet</strong>{' '}
-          (separate from Testnet <span className="font-mono">tUSDT</span> balances).
-        </p>
       </div>
 
-      {/* Relayer lag / health warning if ME Hub orchestrators are lagging behind BSC contract */}
+      {/* Quiet Single-Line Live Status Bar */}
+      <div className="rounded-xl bg-[#f8f9fb] border border-[#e8ecf2] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[#0f172a]">
+            <span
+              aria-hidden="true"
+              className={`h-2 w-2 rounded-full ${
+                relayerLagWarning
+                  ? 'bg-amber-500'
+                  : pool?.live
+                    ? 'bg-emerald-500'
+                    : 'bg-[#94a3b8]'
+              }`}
+            />
+            <span>{chain === 'bsc' ? 'BEP-20' : 'TRC-20'}</span>
+          </span>
+          <span className="font-mono text-[11.5px] text-[#525d6d] tabular-nums">
+            {chain === 'bsc'
+              ? pool && pool.bscPool.usdt !== null && pool.bscPool.usdc !== null
+                ? `${pool.bscPool.usdt.toLocaleString('en-US')} USDT · ${pool.bscPool.usdc.toLocaleString('en-US')} USDC`
+                : loadingTelemetry
+                  ? 'Loading…'
+                  : 'Live'
+              : tronAddress
+                ? shortAddr(tronAddress)
+                : pool && pool.tronActiveRelayers > 0
+                  ? `${pool.tronActiveRelayers} relayers active`
+                  : 'Live'}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <a
+            href={contractHref}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#0f4c81] hover:underline"
+          >
+            <span>{explorerName}</span>
+            <ExternalLink className="h-3 w-3" />
+          </a>
+          <button
+            type="button"
+            disabled={loadingTelemetry}
+            onClick={() => void loadTelemetry()}
+            aria-label="Refresh balances"
+            className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[#64748b] hover:bg-black/5 hover:text-[#0f172a] cursor-pointer"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${loadingTelemetry ? 'animate-spin' : ''}`}
+            />
+          </button>
+        </div>
+      </div>
+
       {relayerLagWarning && (
         <div
           role="alert"
@@ -424,15 +595,13 @@ export function InlineMetaEarthBridgePanel() {
         >
           <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
           <span>
-            Meta Earth relayers appear delayed
-            {pool?.nonceLag !== null && pool?.nonceLag !== undefined
-              ? ` (${pool.nonceLag} events behind BSC)`
-              : ''}. Check BscScan or try again in a few minutes before bridging real funds.
+            Meta Earth relayers appear delayed. Check {explorerName} or wait a few
+            minutes before bridging.
           </span>
         </div>
       )}
 
-      {/* Confirmed or Submitted-Pending Bridge Receipt (persisted in localStorage) */}
+      {/* Confirmed / Pending Receipt */}
       {receipt ? (
         <div
           className={`rounded-xl border p-4 space-y-3 text-xs ${
@@ -447,7 +616,7 @@ export function InlineMetaEarthBridgePanel() {
             ) : (
               <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" />
             )}
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 space-y-1">
               <p
                 className={`font-semibold ${
                   receipt.status === 'pending'
@@ -456,49 +625,28 @@ export function InlineMetaEarthBridgePanel() {
                 }`}
               >
                 {receipt.status === 'pending'
-                  ? `Bridge transaction submitted on BSC (${receipt.amountDisplay} ${receipt.symbol})`
-                  : `Deposited ${receipt.amountDisplay} ${receipt.symbol} on BNB Smart Chain`}
+                  ? `Submitted ${receipt.amountDisplay} ${receipt.symbol} — awaiting confirmation`
+                  : `Deposited ${receipt.amountDisplay} ${receipt.symbol} on ${receipt.chain === 'tron' ? 'TRON' : 'BNB Chain'}`}
               </p>
               <p
-                className={`mt-0.5 ${
+                className={
                   receipt.status === 'pending'
                     ? 'text-amber-900'
                     : 'text-emerald-800'
-                }`}
+                }
               >
-                {receipt.status === 'pending' ? (
-                  <>
-                    Your BSC transaction was broadcast and may still confirm. Check
-                    BscScan before retrying so you don’t bridge twice. Destination:{' '}
-                    <code className="font-mono break-all">
-                      {receipt.destination.meAddress}
-                    </code>
-                    .
-                  </>
-                ) : (
-                  <>
-                    Meta Earth’s mainnet relayers will mint{' '}
-                    <strong className="font-semibold">
-                      {receipt.amountDisplay} {receipt.symbol}
-                    </strong>{' '}
-                    to{' '}
-                    <code className="font-mono break-all">
-                      {receipt.destination.meAddress}
-                    </code>{' '}
-                    on ME Network Mainnet (~1–2 minutes).
-                  </>
-                )}
+                {receipt.status === 'pending'
+                  ? `Check ${receipt.explorerLabel} before retrying. Recipient: ${shortAddr(receipt.destination.meAddress)}.`
+                  : `Arriving at ${shortAddr(receipt.destination.meAddress)} on ME Mainnet in ~1–2 min.`}
               </p>
-
-              {/* Live ME Mainnet balance right inside receipt view (auto-polls every 15s) */}
               {address &&
                 receipt.destination.hexAddress.toLowerCase() ===
                   address.toLowerCase() && (
-                  <p className="mt-2 font-mono text-[11.5px] text-[#0f172a] tabular-nums">
-                    ME Mainnet balance:{' '}
+                  <p className="font-mono text-[11.5px] text-[#0f172a] tabular-nums">
+                    ME balance:{' '}
                     <strong>
                       {meHubDegraded || !meMainnetBalances
-                        ? 'Unavailable'
+                        ? '—'
                         : `${meMainnetBalances.usdt ?? '—'} USDT · ${meMainnetBalances.usdc ?? '—'} USDC`}
                     </strong>
                   </p>
@@ -508,12 +656,12 @@ export function InlineMetaEarthBridgePanel() {
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <a
-              href={receipt.bscScanUrl}
+              href={receipt.explorerUrl || receipt.bscScanUrl}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
             >
-              <span>View on BscScan</span>
+              <span>View on {receipt.explorerLabel}</span>
               <ExternalLink className="h-3 w-3" />
             </a>
             <button
@@ -522,7 +670,7 @@ export function InlineMetaEarthBridgePanel() {
               onClick={() => void loadTelemetry()}
               className="font-semibold text-[#0f172a] hover:underline cursor-pointer disabled:opacity-50"
             >
-              {loadingTelemetry ? 'Refreshing…' : 'Refresh ME Mainnet balance'}
+              {loadingTelemetry ? 'Refreshing…' : 'Refresh balance'}
             </button>
             <button
               type="button"
@@ -534,36 +682,35 @@ export function InlineMetaEarthBridgePanel() {
               }}
               className="font-medium text-[#525d6d] hover:text-[#0f172a] cursor-pointer ml-auto"
             >
-              {receipt.status === 'pending' ? 'Dismiss & start new' : 'Bridge more'}
+              Bridge more
             </button>
           </div>
         </div>
       ) : (
         <form onSubmit={(e) => void handleBridgeSubmit(e)} className="space-y-4">
-          {/* Unified Amount + BSC Token Selector */}
+          {/* Amount + Token Selector */}
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <label
                 htmlFor="bridge-amount-input"
                 className="font-semibold text-[#525d6d]"
               >
-                Amount to bridge (BSC Mainnet)
+                Amount
               </label>
-              {address && (
+              {(chain === 'bsc' ? Boolean(address) : Boolean(tronAddress)) && (
                 <div className="flex items-center gap-2 text-[11.5px] text-[#64748b] tabular-nums">
                   <span>
-                    BSC balance:{' '}
+                    Balance:{' '}
                     <strong className="font-mono font-semibold text-[#0f172a]">
-                      {bscAvailableStr !== null ? `${bscAvailableStr} ${token}` : '—'}
-                    </strong>{' '}
-                    · {bscBnbStr !== null ? `${bscBnbStr} BNB` : '— BNB'}
-                    {bscRpcDegraded ? ' (RPC degraded)' : ''}
+                      {availableStr !== null ? `${availableStr} ${token}` : '—'}
+                    </strong>
+                    {gasStr ? ` · ${gasStr}` : ''}
                   </span>
-                  {bscMaxStr && bscAvailableNum >= MIN_BRIDGE_AMOUNT && (
+                  {maxStr && availableNum >= MIN_BRIDGE_AMOUNT && (
                     <button
                       type="button"
                       onClick={() => {
-                        setAmountInput(bscMaxStr);
+                        setAmountInput(maxStr);
                         setError(null);
                         setErrorTxUrl(null);
                       }}
@@ -593,7 +740,7 @@ export function InlineMetaEarthBridgePanel() {
               />
               <div
                 role="group"
-                aria-label="BSC bridge token"
+                aria-label="Bridge token"
                 className="inline-grid grid-cols-2 rounded-lg bg-[#e9edf3] p-0.5 shrink-0"
               >
                 {(['USDT', 'USDC'] as const).map((sym) => (
@@ -619,14 +766,14 @@ export function InlineMetaEarthBridgePanel() {
             </div>
           </div>
 
-          {/* Destination on ME Network Mainnet */}
+          {/* Recipient */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2 text-xs">
               <label
                 htmlFor="bridge-dest-input"
                 className="font-semibold text-[#525d6d]"
               >
-                Receive on ME Network Mainnet (me1… or 0x…)
+                Recipient (ME Pass)
               </label>
               {address && destInput.trim().toLowerCase() !== address.toLowerCase() && (
                 <button
@@ -655,32 +802,28 @@ export function InlineMetaEarthBridgePanel() {
                 setError(null);
                 setErrorTxUrl(null);
               }}
-              placeholder="me1… ME Pass address or 0x… wallet"
+              placeholder="me1… or 0x… address"
               className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
             />
             {parsedDest?.ok ? (
               <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#525d6d]">
-                  <span className="truncate">
-                    ME Mainnet receiver:{' '}
-                    <code className="font-mono font-semibold text-[#0f172a]">
-                      {parsedDest.dest.meAddress}
-                    </code>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#64748b]">
+                  <span className="font-mono text-[#334155]">
+                    → {shortAddr(parsedDest.dest.meAddress)}
                   </span>
                   {meMainnetBalances &&
                     address &&
                     parsedDest.dest.hexAddress.toLowerCase() ===
                       address.toLowerCase() && (
-                      <span className="font-mono tabular-nums text-[#64748b] shrink-0">
-                        Derived ME Mainnet:{' '}
+                      <span className="font-mono tabular-nums shrink-0">
+                        ME balance:{' '}
                         {meHubDegraded
-                          ? 'Unavailable'
+                          ? '—'
                           : `${meMainnetBalances.usdt ?? '—'} USDT · ${meMainnetBalances.usdc ?? '—'} USDC`}
                       </span>
                     )}
                 </div>
 
-                {/* Explicit confirmation when sending real mainnet assets to a different address */}
                 {isCustomDestination && (
                   <label className="flex items-start gap-2 rounded-lg bg-[#f8f9fb] border border-[#e2e8f0] px-3 py-2 text-[11.5px] text-[#334155] cursor-pointer">
                     <input
@@ -695,10 +838,9 @@ export function InlineMetaEarthBridgePanel() {
                     <span>
                       I control{' '}
                       <code className="font-mono font-semibold text-[#0f172a]">
-                        {parsedDest.dest.meAddress.slice(0, 14)}…
+                        {shortAddr(parsedDest.dest.meAddress)}
                       </code>{' '}
-                      on ME Network Mainnet (do not bridge directly to an exchange
-                      deposit address or smart contract).
+                      on ME Mainnet (not an exchange deposit address).
                     </span>
                   </label>
                 )}
@@ -724,7 +866,7 @@ export function InlineMetaEarthBridgePanel() {
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
                   >
-                    <span>Inspect tx on BscScan</span>
+                    <span>Inspect on {explorerName}</span>
                     <ExternalLink className="h-3 w-3" />
                   </a>
                 )}
@@ -743,18 +885,57 @@ export function InlineMetaEarthBridgePanel() {
             </div>
           )}
 
-          {/* Action Row */}
+          {/* Clean Single-Line Footer + Action Button */}
           <div className="pt-2 border-t border-[#f1f3f6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-[11.5px] text-[#64748b] flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#0f4c81] shrink-0" />
-              <span>
-                Calls official Meta Earth{' '}
-                <code className="font-mono text-[#0f172a]">sendToMe()</code> on BSC
-                Mainnet (exact approval, min {MIN_BRIDGE_AMOUNT} {token}).
-              </span>
+            <p className="text-[11.5px] text-[#64748b]">
+              Real mainnet funds · Min {MIN_BRIDGE_AMOUNT} {token} · ~1–2 min
             </p>
 
-            {canSignEvm ? (
+            {chain === 'tron' ? (
+              tronAddress ? (
+                <button
+                  type="submit"
+                  disabled={
+                    busy ||
+                    !parsedDest?.ok ||
+                    !parsedAmount.ok ||
+                    (isCustomDestination && !customDestConfirmed)
+                  }
+                  aria-busy={busy}
+                  className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-40 transition-colors cursor-pointer"
+                >
+                  {busy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {busy
+                      ? stepLabel || 'Bridging…'
+                      : `Bridge ${parsedAmount.ok ? parsedAmount.normalized : ''} ${token}`}
+                  </span>
+                </button>
+              ) : tronInstalled ? (
+                <button
+                  type="button"
+                  onClick={() => void handleConnectTron()}
+                  className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+                >
+                  <Wallet className="h-3.5 w-3.5" />
+                  <span>Connect TronLink</span>
+                </button>
+              ) : (
+                <a
+                  href="https://www.tronlink.org/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors"
+                >
+                  <span>Install TronLink</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              )
+            ) : canSignEvm ? (
               <button
                 type="submit"
                 disabled={
@@ -774,7 +955,7 @@ export function InlineMetaEarthBridgePanel() {
                 <span>
                   {busy
                     ? stepLabel || 'Bridging…'
-                    : `Bridge ${parsedAmount.ok ? parsedAmount.normalized : ''} ${token} to ME`}
+                    : `Bridge ${parsedAmount.ok ? parsedAmount.normalized : ''} ${token}`}
                 </span>
               </button>
             ) : (
@@ -784,7 +965,7 @@ export function InlineMetaEarthBridgePanel() {
                 className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
               >
                 <Wallet className="h-3.5 w-3.5" />
-                <span>Connect MetaMask to bridge</span>
+                <span>Connect MetaMask</span>
               </button>
             )}
           </div>

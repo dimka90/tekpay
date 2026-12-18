@@ -94,8 +94,10 @@ export async function fetchBanksCached(): Promise<NigerianBank[]> {
  */
 export function InlineCryptoDepositCard({
   initialAsset = 'tUSDT',
+  initialBridgeChain = 'bsc',
 }: {
   initialAsset?: 'tUSDT' | 'MEC' | 'BRIDGE';
+  initialBridgeChain?: 'bsc' | 'tron';
 }) {
   const {
     address,
@@ -259,13 +261,13 @@ export function InlineCryptoDepositCard({
           <div>
             <p className="text-sm font-semibold text-[#0f172a]">
               {asset === 'BRIDGE'
-                ? 'Bridge USDT / USDC from BNB Smart Chain'
-                : `Deposit ${asset === 'tUSDT' ? 'tUSDT (USDC)' : 'MEC'} directly`}
+                ? 'Meta Earth Bridge'
+                : `Deposit ${asset === 'tUSDT' ? 'tUSDT (USDC)' : 'MEC'}`}
             </p>
             <p className="text-xs text-[#64748b] mt-0.5">
               {asset === 'BRIDGE'
-                ? 'Real Mainnet Bridge · BSC (BEP-20) → ME Network Mainnet'
-                : 'ME Network Testnet · Test workspace funds'}
+                ? 'BNB Chain & TRON → ME Mainnet'
+                : 'ME Network Testnet'}
             </p>
           </div>
           <div
@@ -275,9 +277,9 @@ export function InlineCryptoDepositCard({
           >
             {(
               [
-                { id: 'tUSDT', label: 'tUSDT (Testnet)' },
-                { id: 'MEC', label: 'MEC (Testnet)' },
-                { id: 'BRIDGE', label: 'BSC Bridge (Mainnet)' },
+                { id: 'tUSDT', label: 'tUSDT' },
+                { id: 'MEC', label: 'MEC' },
+                { id: 'BRIDGE', label: 'Bridge' },
               ] as const
             ).map((tk) => (
               <button
@@ -297,7 +299,10 @@ export function InlineCryptoDepositCard({
         </div>
 
         {asset === 'BRIDGE' ? (
-          <InlineMetaEarthBridgePanel />
+          <InlineMetaEarthBridgePanel
+            initialChain={initialBridgeChain}
+            showTitle={false}
+          />
         ) : (
           <div className="rounded-xl border border-[#e8ecf2] bg-[#f8f9fb] p-4 flex flex-col sm:flex-row items-center gap-4">
             <div className="shrink-0 rounded-xl border border-[#e5e9f0] bg-white p-2">

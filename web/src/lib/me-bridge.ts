@@ -29,6 +29,7 @@ export const ME_BSC_BRIDGE_CONTRACT = getAddress(
   '0x84a28dcecf6fe454c61564ec22a2949a5b1e7ed9'
 );
 
+export type BridgeChain = 'bsc' | 'tron';
 export type BridgeTokenSymbol = 'USDT' | 'USDC';
 
 export const BSC_BRIDGE_TOKENS: Record<
@@ -56,6 +57,54 @@ export const BSC_BRIDGE_TOKENS: Record<
     meDenom: 'uusdc',
   },
 };
+
+/**
+ * Official Meta Earth Gravity Bridge on TRON Mainnet (TRC-20).
+ * Verified directly against live ME Hub Mainnet (`/gravity/v1/bridge_tokens?chain_name=tron`,
+ * `last_observed_event_nonce: 76`) and TronGrid `state_lastEventNonce()` (0x4c === 76).
+ */
+export const TRON_EXPLORER_URL = 'https://tronscan.org';
+export const TRON_GRID_API_URL = 'https://api.trongrid.io';
+export const ME_TRON_BRIDGE_CONTRACT = 'TUupXAzUS8HsSxY1Q16YNobZmL2ABrpDmv';
+export const ME_TRON_BRIDGE_HEX41 = '41cfc66040a5cd445e4277b8c1e91136b720c41b83';
+export const TRON_MIN_TRX_GAS_RESERVE = 15;
+
+export const TRON_BRIDGE_TOKENS: Record<
+  BridgeTokenSymbol,
+  {
+    symbol: BridgeTokenSymbol;
+    name: string;
+    address: string;
+    hex41: string;
+    decimals: number;
+    meDenom: string;
+  }
+> = {
+  USDT: {
+    symbol: 'USDT',
+    name: 'Tether USD (TRC-20)',
+    address: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+    hex41: '41a614f803b6fd780986a42c78ec9c7f77e6ded13c',
+    decimals: 6,
+    meDenom: 'uusdt',
+  },
+  USDC: {
+    symbol: 'USDC',
+    name: 'USD Coin (TRC-20)',
+    address: 'TEkxiTehnzSmSe2XqrBj4w32RUN966rdz8',
+    hex41: '413487b63d30b5b2c87fb7ffa8bcfade38eaac1abe',
+    decimals: 6,
+    meDenom: 'uusdc',
+  },
+};
+
+export function tronScanTxUrl(txHash: string): string {
+  return `${TRON_EXPLORER_URL}/#/transaction/${txHash}`;
+}
+
+export function tronScanContractUrl(addr: string): string {
+  return `${TRON_EXPLORER_URL}/#/contract/${addr}`;
+}
 
 export const MIN_BRIDGE_AMOUNT = 1;
 export const MIN_BNB_GAS_RESERVE = '0.0003';
@@ -371,33 +420,40 @@ export function normalizeBridgeAmountInput(
 }
 
 export class BscBridgeTxError extends Error {
-  txHash?: Hex;
+  txHash?: string;
   bscScanUrl?: string;
-  approveTxHash?: Hex;
+  explorerUrl?: string;
+  approveTxHash?: string;
   reverted: boolean;
 
   constructor(
     message: string,
     opts: {
-      txHash?: Hex;
-      approveTxHash?: Hex;
+      txHash?: string;
+      explorerUrl?: string;
+      approveTxHash?: string;
       reverted?: boolean;
     } = {}
   ) {
     super(message);
     this.name = 'BscBridgeTxError';
     this.txHash = opts.txHash;
-    this.bscScanUrl = opts.txHash ? bscScanTxUrl(opts.txHash) : undefined;
+    this.explorerUrl =
+      opts.explorerUrl || (opts.txHash ? bscScanTxUrl(opts.txHash) : undefined);
+    this.bscScanUrl = this.explorerUrl;
     this.approveTxHash = opts.approveTxHash;
     this.reverted = Boolean(opts.reverted);
   }
 }
 
 export interface ExecuteBscBridgeResult {
+  chain: BridgeChain;
   status: 'confirmed' | 'pending';
-  txHash: Hex;
-  approveTxHash?: Hex;
+  txHash: string;
+  approveTxHash?: string;
   bscScanUrl: string;
+  explorerUrl: string;
+  explorerLabel: 'BscScan' | 'TronScan';
   symbol: BridgeTokenSymbol;
   amount: number;
   amountDisplay: string;
@@ -594,10 +650,13 @@ export async function executeBscToMeBridgeOnChain(params: {
     // Transaction was broadcast on BSC Mainnet; return pending receipt with BscScan URL
     // so the user never blindly double-submits a real mainnet transfer!
     return {
+      chain: 'bsc',
       status: 'pending',
       txHash,
       approveTxHash,
       bscScanUrl: url,
+      explorerUrl: url,
+      explorerLabel: 'BscScan',
       symbol: token,
       amount: parsedAmt.numeric,
       amountDisplay: parsedAmt.normalized,
@@ -608,15 +667,362 @@ export async function executeBscToMeBridgeOnChain(params: {
   if (receipt.status !== 'success') {
     throw new BscBridgeTxError(
       'Bridge transaction reverted on BNB Smart Chain. Inspect the BscScan receipt before retrying.',
-      { txHash, approveTxHash, reverted: true }
+      { txHash, explorerUrl: url, approveTxHash, reverted: true }
     );
   }
 
   return {
+    chain: 'bsc',
     status: 'confirmed',
     txHash,
     approveTxHash,
     bscScanUrl: url,
+    explorerUrl: url,
+    explorerLabel: 'BscScan',
+    symbol: token,
+    amount: parsedAmt.numeric,
+    amountDisplay: parsedAmt.normalized,
+    destination: parsedDest.dest,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Live TRON Mainnet (TRC-20) Meta Earth Gravity Bridge via TronLink
+// ---------------------------------------------------------------------------
+
+interface TronWebContractMethod {
+  call: () => Promise<unknown>;
+  send: (opts?: { feeLimit?: number; shouldPollResponse?: boolean }) => Promise<string>;
+}
+
+interface TronWebContractInstance {
+  balanceOf: (addr: string) => TronWebContractMethod;
+  allowance: (owner: string, spender: string) => TronWebContractMethod;
+  approve: (spender: string, amount: string) => TronWebContractMethod;
+  sendToMe: (
+    tokenContract: string,
+    destination: string,
+    amount: string
+  ) => TronWebContractMethod;
+}
+
+interface InjectedTronWeb {
+  ready?: boolean;
+  defaultAddress?: { base58?: string; hex?: string };
+  fullNode?: { host?: string };
+  trx: {
+    getBalance: (addr: string) => Promise<number>;
+    getTransactionInfo: (txId: string) => Promise<{
+      id?: string;
+      receipt?: { result?: string };
+    }>;
+  };
+  contract: (
+    abi: readonly Record<string, unknown>[],
+    address: string
+  ) => TronWebContractInstance;
+}
+
+interface InjectedTronLink {
+  ready?: boolean;
+  tronWeb?: InjectedTronWeb;
+  request?: (args: { method: string }) => Promise<{ code?: number; message?: string }>;
+}
+
+function getInjectedTron(): { tronLink?: InjectedTronLink; tronWeb?: InjectedTronWeb } {
+  if (typeof window === 'undefined') return {};
+  const win = window as unknown as {
+    tronLink?: InjectedTronLink;
+    tronWeb?: InjectedTronWeb;
+  };
+  return {
+    tronLink: win.tronLink,
+    tronWeb: win.tronLink?.tronWeb || win.tronWeb,
+  };
+}
+
+export function isTronLinkInstalled(): boolean {
+  const { tronLink, tronWeb } = getInjectedTron();
+  return Boolean(tronLink || tronWeb);
+}
+
+export function getTronLinkAddress(): string | null {
+  const { tronWeb } = getInjectedTron();
+  const base58 = tronWeb?.defaultAddress?.base58;
+  return base58 && /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(base58) ? base58 : null;
+}
+
+export async function connectTronLink(): Promise<
+  { ok: true; address: string } | { ok: false; error: string }
+> {
+  const { tronLink, tronWeb } = getInjectedTron();
+  if (!tronLink && !tronWeb) {
+    return {
+      ok: false,
+      error: 'Install the TronLink browser extension to bridge TRC-20 USDT/USDC from TRON.',
+    };
+  }
+  try {
+    if (tronLink?.request) {
+      const res = await tronLink.request({ method: 'tron_requestAccounts' });
+      if (res && typeof res.code === 'number' && res.code !== 200) {
+        return {
+          ok: false,
+          error:
+            res.code === 4001
+              ? 'TronLink connection cancelled.'
+              : 'Unlock TronLink and approve connection to continue.',
+        };
+      }
+    }
+    const addr = getTronLinkAddress();
+    if (!addr) {
+      return {
+        ok: false,
+        error: 'Unlock your TronLink wallet to see your TRON address.',
+      };
+    }
+    return { ok: true, address: addr };
+  } catch {
+    return { ok: false, error: 'Could not connect to TronLink.' };
+  }
+}
+
+function parseTronBigInt(raw: unknown): bigint {
+  if (typeof raw === 'bigint') return raw;
+  if (typeof raw === 'number' && Number.isFinite(raw)) return BigInt(Math.trunc(raw));
+  if (typeof raw === 'string') return BigInt(raw);
+  if (raw && typeof raw === 'object') {
+    const obj = raw as { _hex?: string; toString?: () => string; remaining?: unknown };
+    if (obj.remaining !== undefined) return parseTronBigInt(obj.remaining);
+    if (typeof obj._hex === 'string') return BigInt(obj._hex);
+    if (typeof obj.toString === 'function') {
+      const s = obj.toString();
+      if (/^(0x[0-9a-fA-F]+|\d+)$/.test(s)) return BigInt(s);
+    }
+  }
+  return 0n;
+}
+
+async function waitForTronTx(
+  tronWeb: InjectedTronWeb,
+  txId: string,
+  timeoutMs = 75_000
+): Promise<'SUCCESS' | 'REVERTED' | 'TIMEOUT'> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const info = await tronWeb.trx.getTransactionInfo(txId);
+      if (info && info.id) {
+        const res = info.receipt?.result;
+        if (!res || res === 'SUCCESS') return 'SUCCESS';
+        return 'REVERTED';
+      }
+    } catch {
+      // Keep polling until deadline
+    }
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  return 'TIMEOUT';
+}
+
+const TRC20_TRONWEB_ABI = [
+  {
+    name: 'balanceOf',
+    type: 'function',
+    stateMutability: 'view',
+    inputs: [{ name: 'account', type: 'address' }],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    name: 'allowance',
+    type: 'function',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'owner', type: 'address' },
+      { name: 'spender', type: 'address' },
+    ],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    name: 'approve',
+    type: 'function',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'spender', type: 'address' },
+      { name: 'amount', type: 'uint256' },
+    ],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+] as const;
+
+const ME_TRON_BRIDGE_TRONWEB_ABI = [
+  {
+    name: 'sendToMe',
+    type: 'function',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: '_tokenContract', type: 'address' },
+      { name: '_destination', type: 'bytes32' },
+      { name: '_amount', type: 'uint256' },
+    ],
+    outputs: [],
+  },
+] as const;
+
+/**
+ * Executes a real Meta Earth Gravity Bridge transfer from TRON Mainnet (TRC-20)
+ * directly to ME Network Mainnet via `TUupXAzUS8HsSxY1Q16YNobZmL2ABrpDmv.sendToMe(...)`.
+ */
+export async function executeTronToMeBridgeOnChain(params: {
+  token: BridgeTokenSymbol;
+  amount: string | number;
+  destinationInput: string;
+  onStatus?: (step: string) => void;
+  onSubmitted?: (txHash: string, explorerUrl: string) => void;
+}): Promise<ExecuteBscBridgeResult> {
+  const { token, amount, destinationInput, onStatus, onSubmitted } = params;
+
+  const parsedAmt = normalizeBridgeAmountInput(amount);
+  if (!parsedAmt.ok) {
+    throw new Error(
+      parsedAmt.error.includes('Minimum')
+        ? `Minimum bridge amount is ${MIN_BRIDGE_AMOUNT} ${token}.`
+        : parsedAmt.error
+    );
+  }
+
+  const parsedDest = parseMeBridgeDestination(destinationInput);
+  if (!parsedDest.ok) {
+    throw new Error(parsedDest.error);
+  }
+
+  const conn = await connectTronLink();
+  if (!conn.ok) {
+    throw new Error(conn.error);
+  }
+  const { tronWeb } = getInjectedTron();
+  if (!tronWeb) {
+    throw new Error('TronLink wallet is not ready. Unlock TronLink and try again.');
+  }
+
+  // Guard against TronLink accidentally connected to Nile/Shasta testnet
+  const host = String(tronWeb.fullNode?.host || '').toLowerCase();
+  if (host && /(shasta|nile)/i.test(host)) {
+    throw new Error(
+      'Switch TronLink to TRON Mainnet before bridging real USDT or USDC.'
+    );
+  }
+
+  const owner = conn.address;
+  const tokenInfo = TRON_BRIDGE_TOKENS[token];
+  const amountUnits = parseUnits(parsedAmt.normalized, tokenInfo.decimals);
+
+  onStatus?.('Checking your TRON balance…');
+  const tokenContract = tronWeb.contract(TRC20_TRONWEB_ABI, tokenInfo.address);
+  const [rawBal, rawTrxSun, rawAllowance] = await Promise.all([
+    tokenContract.balanceOf(owner).call(),
+    tronWeb.trx.getBalance(owner),
+    tokenContract.allowance(owner, ME_TRON_BRIDGE_CONTRACT).call(),
+  ]);
+
+  const tokenBal = parseTronBigInt(rawBal);
+  const currentAllowance = parseTronBigInt(rawAllowance);
+  const trxBalance = Number(rawTrxSun || 0) / 1e6;
+
+  if (tokenBal < amountUnits) {
+    const have = floorUnitsString(tokenBal, tokenInfo.decimals, 2);
+    throw new Error(
+      `Insufficient ${token} on TRON. Your TronLink holds ${have} ${token} (need ${parsedAmt.normalized} ${token}).`
+    );
+  }
+  if (trxBalance < TRON_MIN_TRX_GAS_RESERVE) {
+    throw new Error(
+      `Your TronLink needs at least ${TRON_MIN_TRX_GAS_RESERVE} TRX for TRON energy fees (have ${trxBalance.toFixed(2)} TRX).`
+    );
+  }
+
+  let approveTxHash: string | undefined;
+  if (currentAllowance < amountUnits) {
+    // TRON USDT requires resetting non-zero allowance to 0 before raising it
+    if (token === 'USDT' && currentAllowance > 0n) {
+      onStatus?.('Resetting previous USDT approval on TRON…');
+      const resetTx = await tokenContract
+        .approve(ME_TRON_BRIDGE_CONTRACT, '0')
+        .send({ feeLimit: 100_000_000 });
+      const resetStatus = await waitForTronTx(tronWeb, resetTx);
+      if (resetStatus === 'REVERTED') {
+        throw new BscBridgeTxError('TRON USDT approval reset reverted.', {
+          txHash: resetTx,
+          explorerUrl: tronScanTxUrl(resetTx),
+          reverted: true,
+        });
+      }
+    }
+
+    onStatus?.(`Step 1/2: Approve ${parsedAmt.normalized} ${token} in TronLink…`);
+    approveTxHash = await tokenContract
+      .approve(ME_TRON_BRIDGE_CONTRACT, amountUnits.toString())
+      .send({ feeLimit: 100_000_000 });
+
+    onStatus?.('Waiting for TRON approval confirmation…');
+    const approveStatus = await waitForTronTx(tronWeb, approveTxHash);
+    if (approveStatus === 'REVERTED') {
+      throw new BscBridgeTxError('TRON token approval reverted on-chain.', {
+        txHash: approveTxHash,
+        explorerUrl: tronScanTxUrl(approveTxHash),
+        approveTxHash,
+        reverted: true,
+      });
+    }
+    if (approveStatus === 'TIMEOUT') {
+      throw new BscBridgeTxError(
+        'TRON approval is taking longer than expected. Check TronScan, then click Bridge again.',
+        {
+          txHash: approveTxHash,
+          explorerUrl: tronScanTxUrl(approveTxHash),
+          approveTxHash,
+          reverted: false,
+        }
+      );
+    }
+  }
+
+  onStatus?.(
+    `${approveTxHash ? 'Step 2/2: ' : ''}Confirm bridge in TronLink…`
+  );
+  const bridgeContract = tronWeb.contract(
+    ME_TRON_BRIDGE_TRONWEB_ABI,
+    ME_TRON_BRIDGE_CONTRACT
+  );
+  const txHash = await bridgeContract
+    .sendToMe(
+      tokenInfo.address,
+      parsedDest.dest.bytes32Destination,
+      amountUnits.toString()
+    )
+    .send({ feeLimit: 120_000_000 });
+
+  const url = tronScanTxUrl(txHash);
+  onSubmitted?.(txHash, url);
+
+  onStatus?.('Confirming deposit on TRON…');
+  const txStatus = await waitForTronTx(tronWeb, txHash);
+  if (txStatus === 'REVERTED') {
+    throw new BscBridgeTxError(
+      'TRON bridge transaction reverted. Inspect TronScan before retrying.',
+      { txHash, explorerUrl: url, approveTxHash, reverted: true }
+    );
+  }
+
+  return {
+    chain: 'tron',
+    status: txStatus === 'SUCCESS' ? 'confirmed' : 'pending',
+    txHash,
+    approveTxHash,
+    bscScanUrl: url,
+    explorerUrl: url,
+    explorerLabel: 'TronScan',
     symbol: token,
     amount: parsedAmt.numeric,
     amountDisplay: parsedAmt.normalized,

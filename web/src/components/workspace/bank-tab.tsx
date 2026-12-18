@@ -121,8 +121,9 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
     null
   );
 
-  // Deposit (Naira via In-App Paystack, Testnet Crypto, OR Live BSC Mainnet Bridge)
+  // Deposit (Naira via In-App Paystack, Testnet Crypto, OR Live Mainnet Bridge)
   const [depositSource, setDepositSource] = useState<'naira' | 'crypto' | 'bridge'>('naira');
+  const [bridgeInitialChain, setBridgeInitialChain] = useState<'bsc' | 'tron'>('bsc');
   const [depositNgn, setDepositNgn] = useState(prefill?.depositNgn ?? '5000');
   const [depositToken, setDepositToken] = useState<'tUSDT' | 'MEC'>('tUSDT');
   const [depositSession, setDepositSession] =
@@ -133,11 +134,14 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
   const [receiptModal, setReceiptModal] = useState<ReceiptModalData | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Support deep link ?tab=bank&rail=bridge (or &direction=deposit)
+  // Support deep link ?tab=bank&rail=bridge(&chain=tron)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const rail = params.get('rail');
+    if (params.get('chain') === 'tron') {
+      setBridgeInitialChain('tron');
+    }
     if (rail === 'bridge') {
       setDirection('deposit');
       setDepositSource('bridge');
@@ -865,21 +869,16 @@ export function BankTab({ prefill }: { prefill?: BankTabPrefill | null } = {}) {
                   : 'text-[#525d6d] hover:text-[#0f172a]'
               }`}
             >
-              BSC Bridge
+              Bridge
             </button>
           </div>
 
           {depositSource === 'bridge' ? (
-            <section className="rounded-2xl border border-[#e8ecf2] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4">
-              <div>
-                <h2 className="text-sm font-semibold text-[#0f172a]">
-                  Meta Earth Bridge — USDT / USDC from BNB Smart Chain
-                </h2>
-                <p className="text-xs text-[#64748b] mt-0.5">
-                  Official Meta Earth Gravity Bridge · BSC Mainnet (BEP-20) → ME Network Mainnet
-                </p>
-              </div>
-              <InlineMetaEarthBridgePanel />
+            <section className="rounded-2xl border border-[#e8ecf2] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+              <InlineMetaEarthBridgePanel
+                key={bridgeInitialChain}
+                initialChain={bridgeInitialChain}
+              />
             </section>
           ) : depositSource === 'crypto' ? (
             <InlineCryptoDepositCard initialAsset={depositToken} />
