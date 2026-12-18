@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isAddress } from 'viem';
 import { isRailPaused } from '@/lib/admin';
-import { getLiveFxRates } from '@/lib/fx';
+import { getLiveFxRates } from '@/lib/fx-server';
 import {
   isRelayerConfigured,
   mintDepositOnChain,

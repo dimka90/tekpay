@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getLiveFxRates } from '@/lib/fx';
+import { getLiveFxRates } from '@/lib/fx-server';
 import { findHandleRecord } from '@/lib/handles';
 import { verifyMeIdOnHub } from '@/lib/me-hub-verify';
 import {

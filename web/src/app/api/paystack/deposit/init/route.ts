@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isAddress } from 'viem';
-import { getLiveFxRates } from '@/lib/fx';
+import { getLiveFxRates } from '@/lib/fx-server';
 import { isRailPaused } from '@/lib/admin';
 import { isRelayerConfigured } from '@/lib/testnet-relayer';
 

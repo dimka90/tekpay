@@ -263,8 +263,15 @@ function WorkspaceInner() {
 
             <div className="border-t border-[#f1f3f6] px-6 sm:px-7 py-3.5 flex items-center justify-between gap-4 text-[13.5px]">
               <span className="text-[#525d6d]">Live exchange rate</span>
-              <span className="font-semibold text-[#0f172a] tabular-nums">
-                {formatNgnRate(ngnPerUsd)} / USD
+              <span
+                title={
+                  fx.switchOfframpRate
+                    ? `Switch live · Deposit ${formatNgnRate(ngnPerUsd)} · Withdraw ${formatNgnRate(fx.switchOfframpRate)}`
+                    : fx.source
+                }
+                className="font-semibold text-[#0f172a] tabular-nums"
+              >
+                {formatNgnRate(ngnPerUsd)} / {fx.switchOnrampRate ? 'USDT' : 'USD'}
               </span>
             </div>
 

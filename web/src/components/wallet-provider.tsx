@@ -113,7 +113,7 @@ interface WalletContextValue {
 
 const DEFAULT_FX: FxRatesSnapshot = {
   base: 'USD',
-  rates: { USD: 1, EUR: 0.927, NGN: 1380, MEC: 1 },
+  rates: { USD: 1, EUR: 0.927, NGN: 1514, MEC: 1 },
   mecUsdPrice: 1,
   source: 'fallback-snapshot',
   updatedAt: new Date(0).toISOString(),
@@ -309,6 +309,14 @@ function CoreWalletProvider({
               base: 'USD',
               rates: data.rates,
               mecUsdPrice: data.mecUsdPrice || 1,
+              switchOnrampRate:
+                typeof data.switchOnrampRate === 'number'
+                  ? data.switchOnrampRate
+                  : undefined,
+              switchOfframpRate:
+                typeof data.switchOfframpRate === 'number'
+                  ? data.switchOfframpRate
+                  : undefined,
               source: data.source || 'live-market',
               updatedAt: data.updatedAt || new Date().toISOString(),
             });
