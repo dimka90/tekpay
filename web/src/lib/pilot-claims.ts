@@ -125,6 +125,12 @@ export function sanitizePublicClaim(c: PilotClaimRecord): PublicPilotClaimItem {
   };
 }
 
+export function listAllPilotClaims(): PilotClaimRecord[] {
+  return [...ensureLoaded()].sort(
+    (a, b) => Date.parse(b.claimedAt) - Date.parse(a.claimedAt)
+  );
+}
+
 export function listPublicPilotClaims(): PublicPilotClaimItem[] {
   return ensureLoaded()
     .filter((c) => c.status !== 'pending')

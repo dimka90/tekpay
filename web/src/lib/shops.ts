@@ -112,6 +112,12 @@ export function getShopBySlug(slug: string): MerchantShop | null {
   return ensureLoaded().get(norm) || null;
 }
 
+export function listAllMerchantShops(): MerchantShop[] {
+  return [...ensureLoaded().values()].sort(
+    (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+  );
+}
+
 export function listShopsByOwner(ownerWallet: string): MerchantShop[] {
   const lower = ownerWallet.trim().toLowerCase();
   if (!lower) return [];

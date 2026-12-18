@@ -1,10 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isAddress } from 'viem';
 import { getLiveFxRates } from '@/lib/fx';
+import { isRailPaused } from '@/lib/admin';
 import { isRelayerConfigured } from '@/lib/testnet-relayer';
 
 export async function POST(req: NextRequest) {
   try {
+    if (isRailPaused('paystack_testnet')) {
+      return NextResponse.json(
+        { ok: false, error: 'Testnet Paystack checkout is temporarily paused by admin.' },
+        { status: 503 }
+      );
+    }
     const paystackKey = (process.env.PAYSTACK_SECRET_KEY || '').trim();
     if (!paystackKey) {
       return NextResponse.json(

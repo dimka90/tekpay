@@ -42,6 +42,27 @@ export function isRelayerConfigured(): boolean {
   return getMinterPrivateKey() !== null;
 }
 
+export async function getTestnetRelayerHealth(): Promise<{
+  configured: boolean;
+  address: Address | null;
+  mecBalance: string | null;
+}> {
+  const pk = getMinterPrivateKey();
+  if (!pk) return { configured: false, address: null, mecBalance: null };
+  const account = privateKeyToAccount(pk);
+  try {
+    const publicClient = createPublicClient({
+      chain: meNetworkTestnet,
+      transport: http(ME_SERVER_EVM_RPC),
+    });
+    const bal = await publicClient.getBalance({ address: account.address });
+    const mec = (Number(bal) / 1e18).toFixed(4);
+    return { configured: true, address: account.address, mecBalance: mec };
+  } catch {
+    return { configured: true, address: account.address, mecBalance: null };
+  }
+}
+
 function getRelayerClients() {
   const pk = getMinterPrivateKey();
   if (!pk) {

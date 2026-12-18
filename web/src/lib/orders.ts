@@ -77,6 +77,12 @@ function persist(list: ShopOrderRecord[]) {
   }
 }
 
+export function listAllShopOrders(): ShopOrderRecord[] {
+  return [...ensureLoaded()].sort(
+    (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+  );
+}
+
 export function listOrdersByMerchant(merchantWallet: string): ShopOrderRecord[] {
   if (!isAddress(merchantWallet)) return [];
   const norm = merchantWallet.toLowerCase();

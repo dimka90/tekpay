@@ -23,6 +23,7 @@ import {
   MIN_BRIDGE_AMOUNT,
   parseMeBridgeDestination,
 } from './me-bridge';
+import { isRailPaused } from './admin';
 
 export type SwitchOrderStatus =
   | 'waiting'
@@ -204,6 +205,12 @@ function persist(map: Map<string, SwitchOnrampOrder>) {
   }
 }
 
+export function listAllSwitchOnrampOrders(): SwitchOnrampOrder[] {
+  return [...ensureLoaded().values()].sort(
+    (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+  );
+}
+
 export function getSwitchOnrampOrder(
   reference: string
 ): SwitchOnrampOrder | null {
@@ -275,6 +282,52 @@ export async function getBscAutoBridgeRelayerStatus(): Promise<{
   }
 }
 
+export async function getBscRelayerFullHealth(): Promise<{
+  configured: boolean;
+  ready: boolean;
+  address: Address | null;
+  bnbBalance: string | null;
+  usdtBalance: string | null;
+}> {
+  const account = getRelayerAccount();
+  if (!account) {
+    return {
+      configured: false,
+      ready: false,
+      address: null,
+      bnbBalance: null,
+      usdtBalance: null,
+    };
+  }
+  try {
+    const publicClient = createBscPublicClient();
+    const [bnbBal, usdtBal] = await Promise.all([
+      publicClient.getBalance({ address: account.address }),
+      publicClient.readContract({
+        address: BSC_BRIDGE_TOKENS.USDT.address,
+        abi: BEP20_ABI,
+        functionName: 'balanceOf',
+        args: [account.address],
+      }),
+    ]);
+    return {
+      configured: true,
+      ready: bnbBal >= parseUnits('0.0004', 18),
+      address: account.address,
+      bnbBalance: floorUnitsString(bnbBal, 18, 4),
+      usdtBalance: floorUnitsString(usdtBal, 18, 2),
+    };
+  } catch {
+    return {
+      configured: true,
+      ready: false,
+      address: account.address,
+      bnbBalance: null,
+      usdtBalance: null,
+    };
+  }
+}
+
 /**
  * Reconciles an already-submitted BSC bridge tx hash without ever broadcasting
  * a duplicate transaction.
@@ -325,7 +378,8 @@ async function reconcileSubmittedBridgeTx(
  */
 export async function triggerAutoBridgeForOrder(
   reference: string,
-  settledUsdtAmount?: number | null
+  settledUsdtAmount?: number | null,
+  options?: { forceRetry?: boolean }
 ): Promise<SwitchOnrampOrder | null> {
   const existing = getSwitchOnrampOrder(reference);
   if (!existing) return null;
@@ -339,12 +393,16 @@ export async function triggerAutoBridgeForOrder(
     return reconcileSubmittedBridgeTx(existing);
   }
 
+  if (isRailPaused('auto_bridge') && !options?.forceRetry) {
+    return existing;
+  }
+
   const inflight = inflightRefs.get(reference);
   if (inflight) return inflight;
 
   // Guard against gas-drain retry storms on failed orders
   const attempts = existing.bridgeAttempts ?? 0;
-  if (existing.bridgeStatus === 'failed') {
+  if (existing.bridgeStatus === 'failed' && !options?.forceRetry) {
     if (attempts >= MAX_BRIDGE_ATTEMPTS) return existing;
     if (existing.lastBridgeAttemptAt) {
       const elapsed = Date.now() - Date.parse(existing.lastBridgeAttemptAt);

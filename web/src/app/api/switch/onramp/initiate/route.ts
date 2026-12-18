@@ -15,6 +15,7 @@ import {
   checkSwitchRateLimit,
   getCanonicalSwitchCallbackUrl,
 } from '@/lib/switch-guard';
+import { isRailPaused } from '@/lib/admin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -22,6 +23,16 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: NextRequest) {
   const limited = checkSwitchRateLimit(req, 'initiate', 8);
   if (limited) return limited;
+
+  if (isRailPaused('switch_onramp')) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: 'Live bank & mobile money deposits are temporarily paused by admin.',
+      },
+      { status: 503 }
+    );
+  }
 
   if (!isSwitchConfigured()) {
     return NextResponse.json(

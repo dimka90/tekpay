@@ -169,6 +169,12 @@ export function validateHandle(
  * Returns only official seeded / merchant handles for public directory discovery
  * (never dumps all personal user handles to prevent identity scraping).
  */
+export function listAllHandles(): TekPayHandleRecord[] {
+  return [...ensureLoaded().values()].sort(
+    (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+  );
+}
+
 export function listPublicMerchantHandles(): PublicHandleRecord[] {
   return [...ensureLoaded().values()]
     .filter((r) => r.kind === 'merchant' || r.immutable)
