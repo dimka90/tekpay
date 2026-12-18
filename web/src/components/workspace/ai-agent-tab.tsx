@@ -36,6 +36,14 @@ import {
   InlineRecurringCard,
   type InlineP2PReceipt,
 } from '@/components/workspace/ask-p2p-cards';
+import {
+  GenUiCapabilitiesWidget,
+  GenUiDepositWidget,
+  GenUiLiveRateWidget,
+  GenUiQuickSendWidget,
+  GenUiWithdrawWidget,
+} from '@/components/workspace/ask-gen-ui';
+import type { SwitchCountryCode } from '@/lib/switch-countries';
 import type { RecurringFrequency } from '@/lib/onchain-recurring';
 import { loadLocalContacts } from '@/lib/local-contacts';
 import { formatWalletError } from '@/lib/wallet-errors';
@@ -80,6 +88,43 @@ interface GuardCheckResponse {
 }
 
 type ChatMessageCard =
+  | {
+      type: 'capabilities';
+      ngnPerUsd: number;
+    }
+  | {
+      type: 'live_rate';
+      depositRate: number;
+      withdrawRate: number | null;
+    }
+  | {
+      type: 'deposit_ui';
+      initialTab: 'live' | 'crypto' | 'testnet';
+      initialCountry: SwitchCountryCode;
+      initialAmount: number | null;
+      switchConfigured: boolean;
+      autoBridgeReady: boolean;
+      ngnPerUsd: number;
+      session?: InlinePaystackDepositSession | null;
+      receipt?: InlineBankReceipt | null;
+    }
+  | {
+      type: 'withdraw_ui';
+      switchConfigured: boolean;
+      ngnPerUsd: number;
+      initialAmountNgn: number | null;
+      initialAmountUsdt: number | null;
+      initialAccountNumber?: string;
+      initialBankHint?: string;
+      receipt?: InlineBankReceipt | null;
+    }
+  | {
+      type: 'quick_send';
+      initialRecipient?: string;
+      initialAmount?: string;
+      initialToken?: 'tUSDT' | 'MEC';
+      suggestedHandles: Array<{ handle: string; displayName: string }>;
+    }
   | {
       type: 'balance';
       totalUsd: number;
@@ -854,7 +899,8 @@ export function AiAgentTab({
               ...t,
               updatedAt: Date.now(),
               messages: t.messages.map((m) =>
-                m.id === messageId && m.card?.type === 'deposit'
+                m.id === messageId &&
+                (m.card?.type === 'deposit' || m.card?.type === 'deposit_ui')
                   ? { ...m, card: { ...m.card, session } }
                   : m
               ),
@@ -875,7 +921,12 @@ export function AiAgentTab({
               updatedAt: Date.now(),
               messages: t.messages.map((m) => {
                 if (m.id !== messageId || !m.card) return m;
-                if (m.card.type === 'deposit' || m.card.type === 'cashout') {
+                if (
+                  m.card.type === 'deposit' ||
+                  m.card.type === 'deposit_ui' ||
+                  m.card.type === 'cashout' ||
+                  m.card.type === 'withdraw_ui'
+                ) {
                   return { ...m, card: { ...m.card, receipt } };
                 }
                 return m;
@@ -1101,6 +1152,59 @@ export function AiAgentTab({
                   </div>
                   <div className="min-w-0 flex-1 space-y-3">
                     <FormattedChatText text={msg.text} />
+
+                    {msg.card?.type === 'capabilities' && (
+                      <GenUiCapabilitiesWidget
+                        ngnPerUsd={msg.card.ngnPerUsd}
+                        onTriggerPrompt={(p) => void handleSend(p)}
+                      />
+                    )}
+
+                    {msg.card?.type === 'live_rate' && (
+                      <GenUiLiveRateWidget
+                        depositRate={msg.card.depositRate}
+                        withdrawRate={msg.card.withdrawRate}
+                        onTriggerPrompt={(p) => void handleSend(p)}
+                      />
+                    )}
+
+                    {msg.card?.type === 'deposit_ui' && (
+                      <GenUiDepositWidget
+                        initialTab={msg.card.initialTab}
+                        initialCountry={msg.card.initialCountry}
+                        initialAmount={msg.card.initialAmount}
+                        switchConfigured={msg.card.switchConfigured}
+                        autoBridgeReady={msg.card.autoBridgeReady}
+                        ngnPerUsd={msg.card.ngnPerUsd}
+                        session={msg.card.session}
+                        receipt={msg.card.receipt}
+                        onSessionChange={(sess) => saveDepositSession(msg.id, sess)}
+                        onSettled={(rcpt) => saveCardReceipt(msg.id, rcpt)}
+                      />
+                    )}
+
+                    {msg.card?.type === 'withdraw_ui' && (
+                      <GenUiWithdrawWidget
+                        switchConfigured={msg.card.switchConfigured}
+                        ngnPerUsd={msg.card.ngnPerUsd}
+                        initialAmountNgn={msg.card.initialAmountNgn}
+                        initialAmountUsdt={msg.card.initialAmountUsdt}
+                        initialAccountNumber={msg.card.initialAccountNumber}
+                        initialBankHint={msg.card.initialBankHint}
+                        receipt={msg.card.receipt}
+                        onSettled={(rcpt) => saveCardReceipt(msg.id, rcpt)}
+                      />
+                    )}
+
+                    {msg.card?.type === 'quick_send' && (
+                      <GenUiQuickSendWidget
+                        initialRecipient={msg.card.initialRecipient}
+                        initialAmount={msg.card.initialAmount}
+                        initialToken={msg.card.initialToken}
+                        suggestedHandles={msg.card.suggestedHandles}
+                        onSubmitSend={(p) => void handleSend(p)}
+                      />
+                    )}
 
                     {msg.card?.type === 'navigate' && (() => {
                       const navCard = msg.card;
@@ -1479,12 +1583,26 @@ export function AiAgentTab({
             })}
 
             {busy && (
-              <div className="flex items-center gap-3">
-                <TekPayMark className="h-6 w-6" />
-                <span className="inline-flex items-center gap-1.5 text-xs text-[#64748b]">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Checking safety &amp; preparing…</span>
-                </span>
+              <div
+                className="flex items-center gap-3"
+                role="status"
+                aria-label="TekPay is thinking"
+              >
+                <TekPayMark className="h-6 w-6 shrink-0" />
+                <div className="inline-flex items-center gap-1.5 rounded-2xl rounded-bl-sm border border-[#e8ecf2] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full bg-[#64748b] tekpay-thinking-dot [animation-delay:0ms]"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full bg-[#64748b] tekpay-thinking-dot [animation-delay:160ms]"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full bg-[#64748b] tekpay-thinking-dot [animation-delay:320ms]"
+                  />
+                </div>
               </div>
             )}
             <div ref={scrollAnchorRef} />

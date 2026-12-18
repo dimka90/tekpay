@@ -18,6 +18,10 @@ import {
 } from '@/lib/scam-guard';
 import { listAllMerchantShops } from '@/lib/shops';
 import { isSwitchConfigured } from '@/lib/switch';
+import {
+  findSwitchCountry,
+  type SwitchCountryCode,
+} from '@/lib/switch-countries';
 import { checkSwitchRateLimit } from '@/lib/switch-guard';
 
 export const runtime = 'nodejs';
@@ -33,11 +37,45 @@ interface LocalContactInput {
 
 type ServerChatCard =
   | {
+      type: 'capabilities';
+      ngnPerUsd: number;
+    }
+  | {
+      type: 'live_rate';
+      depositRate: number;
+      withdrawRate: number | null;
+    }
+  | {
       type: 'balance';
       totalUsd: number;
       tUsdtBalance: string;
       mecBalance: string;
       ngnPerUsd: number;
+    }
+  | {
+      type: 'deposit_ui';
+      initialTab: 'live' | 'crypto' | 'testnet';
+      initialCountry: SwitchCountryCode;
+      initialAmount: number | null;
+      switchConfigured: boolean;
+      autoBridgeReady: boolean;
+      ngnPerUsd: number;
+    }
+  | {
+      type: 'withdraw_ui';
+      switchConfigured: boolean;
+      ngnPerUsd: number;
+      initialAmountNgn: number | null;
+      initialAmountUsdt: number | null;
+      initialAccountNumber?: string;
+      initialBankHint?: string;
+    }
+  | {
+      type: 'quick_send';
+      initialRecipient?: string;
+      initialAmount?: string;
+      initialToken?: 'tUSDT' | 'MEC';
+      suggestedHandles: Array<{ handle: string; displayName: string }>;
     }
   | {
       type: 'deposit';
@@ -102,6 +140,19 @@ type ServerChatCard =
       type: 'proposal';
       proposal: ProposedPayment;
     };
+
+function detectCountryFromText(lower: string): SwitchCountryCode {
+  if (/\b(kenya|kes|m-?pesa)\b/i.test(lower)) return 'KE';
+  if (/\b(ghana|ghs|telecel)\b/i.test(lower)) return 'GH';
+  if (/\b(uganda|ugx)\b/i.test(lower)) return 'UG';
+  if (/\b(tanzania|tzs|halopesa|tigo)\b/i.test(lower)) return 'TZ';
+  if (/\b(rwanda|rwf)\b/i.test(lower)) return 'RW';
+  if (/\b(zambia|zmw|zamtel)\b/i.test(lower)) return 'ZM';
+  if (/\b(ivory|c[oô]te)\b/i.test(lower)) return 'CI';
+  if (/\b(senegal|wave)\b/i.test(lower)) return 'SN';
+  if (/\b(benin)\b/i.test(lower)) return 'BJ';
+  return 'NG';
+}
 
 async function resolveRecipientDeterministically(
   rawRecipient: string | null | undefined,
@@ -184,6 +235,8 @@ function buildFallbackConversationalDecision(
   ): OpenServStructuredReply => ({
     reply,
     action_type,
+    country_code: null,
+    deposit_tab: null,
     amount_ngn: null,
     amount_crypto: null,
     token: null,
@@ -208,7 +261,8 @@ function buildFallbackConversationalDecision(
     )
   ) {
     return empty(
-      'Hey! I am Ask TekPay. Tell me what you want to do — for example, **Deposit ₦5,000**, **Send 10 tUSDT to @kola**, or ask for **today\'s live exchange rate**.'
+      'Hey! I am Ask TekPay — tap any action below or tell me what you want to do.',
+      'capabilities'
     );
   }
   if (/^(thanks|thank\s*you|ok|okay|alright|cool|nice|great|got\s*it|awesome|done)[!.? ]*$/i.test(lower)) {
@@ -217,35 +271,28 @@ function buildFallbackConversationalDecision(
     );
   }
 
-  // 2. "What can you do" / capabilities / help
+  // 2. "What can you do" / capabilities / help -> Gen UI Capabilities Hub
   if (
     /\b(what\s+can\s+you\s+do|help|how\s+does\s+tekpay\s+work|who\s+are\s+you|features|capabilities|what\s+do\s+you\s+do)\b/i.test(
       lower
     )
   ) {
     return empty(
-      [
-        'I help you move and manage money in TekPay safely — nothing leaves your wallet until you confirm:',
-        '1. **Deposit local currency** across 10 African countries (Nigeria Bank Transfer + Kenya, Ghana, Uganda, Tanzania, Rwanda, Zambia, Côte d\'Ivoire, Senegal, Benin Mobile Money) or bridge **USDT/USDC from BNB Chain & TRON**.',
-        '2. **Send to @tags** like **Send 10 tUSDT to @kola** with live ME ID Confirmation-of-Payee protection.',
-        '3. **Withdraw to 300+ Nigerian banks** (e.g. **Cash out ₦70,000 to GTBank**).',
-        '4. **Automate & protect** — set capped recurring payments, claim your **@tag**, check your balance or live rate, or adjust on-chain spend limits.',
-      ].join('\n')
+      'Here is everything you can do directly inside TekPay — tap any option below to start.',
+      'capabilities'
     );
   }
 
-  // 3. Exchange rate question
+  // 3. Exchange rate question -> Gen UI Live Rate & Converter
   if (
     /\b(exchange\s*rate|fx\s*rate|live\s*rate|today'?s.*rate|rate\s*today|what('?s|\s+is)\s+(the\s+)?(live\s+)?rate|how\s+much\s+is\s+(1\s+)?(dollar|usd|usdt))\b/i.test(
       lower
     ) &&
     !/\b(send|pay|deposit|withdraw|cash\s*out)\b/i.test(lower)
   ) {
-    const withdrawNote = ctx.switchOfframpRate
-      ? ` and **₦${ctx.switchOfframpRate.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / USDT** for Nigerian bank withdrawals`
-      : '';
     return empty(
-      `Today's live Switch rate is **${ngnFmt} / USDT** for deposits${withdrawNote}. Minimum live deposit for Nigeria is **$1 (≈ ₦${Math.ceil(ctx.switchOnrampRate || ctx.ngnPerUsd).toLocaleString('en-US')})**.`
+      `Today's live Switch rate is **${ngnFmt} / USDT** — calculate any amount or start right below.`,
+      'live_rate'
     );
   }
 
@@ -261,20 +308,7 @@ function buildFallbackConversationalDecision(
     );
   }
 
-  // 5. African Mobile Money countries deposit -> open Deposit tab
-  if (
-    /\b(kenya|m-?pesa|ghana|uganda|tanzania|rwanda|zambia|ivory|c[oô]te|senegal|benin|mobile\s*money|momo|wave|airtel\s*money)\b/i.test(
-      lower
-    ) &&
-    /\b(deposit|pay|fund|buy|add|top\s*up)\b/i.test(lower)
-  ) {
-    return empty(
-      'You can deposit directly via **Mobile Money** across 9 African markets (Kenya, Ghana, Uganda, Tanzania, Rwanda, Zambia, Côte d\'Ivoire, Senegal & Benin) on the Deposit tab below.',
-      'open_deposit'
-    );
-  }
-
-  // 6. Crypto / BNB / TRON bridge deposit
+  // 5. Crypto / BNB / TRON bridge deposit
   const hasHandle = /@[a-z0-9_.-]{2,}/i.test(lower);
   const isBridgeAsk =
     !hasHandle &&
@@ -306,7 +340,7 @@ function buildFallbackConversationalDecision(
     );
   }
 
-  // 7. Naira deposit (including multi-turn reply with just an amount)
+  // 6. Any fiat deposit ("i want to deposit", "deposit 5000", "deposit from kenya") -> Gen UI Deposit Widget!
   const lastAssistant = [...history].reverse().find((m) => m.role === 'assistant');
   const awaitingDeposit = Boolean(
     lastAssistant &&
@@ -318,19 +352,49 @@ function buildFallbackConversationalDecision(
     (/\b(deposit|fund|top\s*up|add\s+(money|naira|ngn|funds))\b/i.test(lower) &&
       !/\b(withdraw|cash\s*out|send to)\b/i.test(lower))
   ) {
+    const country = detectCountryFromText(lower);
     const m = prompt.match(/(\d[\d,]*(?:\.\d+)?)\s*(k)?/i);
-    if (!m) {
-      return empty(
-        'How much Naira would you like to deposit? (For example **₦5,000**, or open Deposit for all 10 African countries.)'
-      );
-    }
-    const baseNum = Number(m[1].replace(/,/g, ''));
-    const amountNgn = Math.max(100, Math.round(m[2] ? baseNum * 1000 : baseNum));
-    const token: 'tUSDT' | 'MEC' = /\bmec\b/i.test(prompt) ? 'MEC' : 'tUSDT';
+    const amountNum = m
+      ? Math.round(Number(m[1].replace(/,/g, '')) * (m[2] ? 1000 : 1))
+      : null;
+    const depositTab: 'live' | 'crypto' | 'testnet' = /\b(paystack|testnet)\b/i.test(lower)
+      ? 'testnet'
+      : 'live';
     return empty(
-      `Prepared your **₦${amountNgn.toLocaleString('en-US')}** deposit below.`,
-      'deposit_fiat',
-      { amount_ngn: amountNgn, token }
+      'Choose your country and amount below to deposit straight into TekPay.',
+      'deposit_ui',
+      {
+        country_code: country,
+        deposit_tab: depositTab,
+        amount_ngn: amountNum,
+      }
+    );
+  }
+
+  // 7. Withdraw / cashout ("i want to withdraw", "cash out 70k to bank") -> Gen UI Withdraw Widget!
+  if (/\b(withdraw|cash\s*out|payout|send\s+to\s+(my\s+)?bank)\b/i.test(lower)) {
+    const acctMatch = prompt.match(/\b(\d{10})\b/);
+    const numMatch = prompt.match(/(?:₦|ngn\s*)?(\d[\d,]*(?:\.\d+)?)\s*(k)?\s*(usdt|tusdt|usd|\$|ngn|naira)?/i);
+    let amountNgn: number | null = null;
+    let amountCrypto: number | null = null;
+    if (numMatch && (!acctMatch || numMatch[1] !== acctMatch[1])) {
+      const val = Number(numMatch[1].replace(/,/g, '')) * (numMatch[2] ? 1000 : 1);
+      if (numMatch[3] && /usdt|tusdt|usd|\$/i.test(numMatch[3])) {
+        amountCrypto = val;
+      } else if (val >= 500 || /₦|ngn|naira|k/i.test(numMatch[0])) {
+        amountNgn = Math.round(val);
+      } else {
+        amountCrypto = val;
+      }
+    }
+    return empty(
+      'Pick your bank and confirm the payout details right below.',
+      'withdraw_ui',
+      {
+        amount_ngn: amountNgn,
+        amount_crypto: amountCrypto,
+        account_number: acctMatch ? acctMatch[1] : null,
+      }
     );
   }
 
@@ -372,11 +436,27 @@ function buildFallbackConversationalDecision(
     );
   }
 
-  // 11. Actual payment / cashout / escrow / address attempt
+  // 11. Send intent missing recipient or amount -> Gen UI Quick Send Widget!
+  if (
+    /\b(send|pay|transfer)\b/i.test(lower) &&
+    (!/@[a-z0-9_.-]{2,}|0x[a-fA-F0-9]{40}|me1[a-z0-9]{20,}/i.test(prompt) ||
+      !/\d/.test(prompt))
+  ) {
+    const recipientMatch = prompt.match(/(@[a-z0-9_.-]{2,}|0x[a-fA-F0-9]{40}|me1[a-z0-9]{20,})/i);
+    const numMatch = prompt.match(/(\d+(?:\.\d+)?)/);
+    return empty(
+      'Enter the recipient and amount below — I will verify their ME ID before anything leaves your wallet.',
+      'quick_send',
+      {
+        recipient: recipientMatch ? recipientMatch[1] : null,
+        amount_crypto: numMatch ? Number(numMatch[1]) : null,
+      }
+    );
+  }
+
+  // 12. Full payment / escrow / address attempt
   const looksLikePayment =
-    /\b(pay|send|transfer|withdraw|cash\s*out|split|subscribe|monthly|weekly|daily|escrow)\b/i.test(
-      lower
-    ) ||
+    /\b(pay|send|transfer|split|subscribe|monthly|weekly|daily|escrow)\b/i.test(lower) ||
     /@[a-z0-9_.-]{2,}/i.test(lower) ||
     /0x[a-fA-F0-9]{40}/.test(prompt) ||
     /me1[a-z0-9]{20,}/i.test(prompt);
@@ -387,9 +467,9 @@ function buildFallbackConversationalDecision(
     });
   }
 
-  // 12. Anything else / conversational fallback — NEVER trigger a fake smart-contract block!
+  // 13. Anything else -> polite Gen UI redirect
   return empty(
-    'I can help with TekPay payments, deposits, withdrawals, balances, and spend limits. Try something like **Deposit ₦5,000**, **Send 10 tUSDT to @kola**, or ask **What is today\'s live rate?**'
+    'I can help with TekPay payments, deposits, withdrawals, balances, and spend limits. Tap any action below or tell me what you need.'
   );
 }
 
@@ -537,6 +617,23 @@ export async function POST(req: NextRequest) {
         break;
       }
 
+      case 'capabilities': {
+        card = {
+          type: 'capabilities',
+          ngnPerUsd,
+        };
+        break;
+      }
+
+      case 'live_rate': {
+        card = {
+          type: 'live_rate',
+          depositRate: fx.switchOnrampRate || ngnPerUsd,
+          withdrawRate: fx.switchOfframpRate ?? null,
+        };
+        break;
+      }
+
       case 'balance': {
         card = {
           type: 'balance',
@@ -548,18 +645,25 @@ export async function POST(req: NextRequest) {
         break;
       }
 
-      case 'deposit_fiat': {
-        const amountNgn = Math.max(100, Math.round(Number(decision.amount_ngn || 0)));
-        if (amountNgn >= 100 && decision.amount_ngn && decision.amount_ngn > 0) {
-          const token: 'tUSDT' | 'MEC' = decision.token === 'MEC' ? 'MEC' : 'tUSDT';
-          card = {
-            type: 'deposit',
-            amountNgn,
-            estimatedUsdt: Number((amountNgn / ngnPerUsd).toFixed(2)),
-            ngnPerUsd,
-            token,
-          };
-        }
+      case 'deposit_ui': {
+        const resolvedCountry =
+          findSwitchCountry(decision.country_code)?.code ||
+          detectCountryFromText(prompt.toLowerCase());
+        const tab: 'live' | 'crypto' | 'testnet' =
+          decision.deposit_tab || 'live';
+        const amt =
+          typeof decision.amount_ngn === 'number' && decision.amount_ngn > 0
+            ? decision.amount_ngn
+            : null;
+        card = {
+          type: 'deposit_ui',
+          initialTab: tab,
+          initialCountry: resolvedCountry,
+          initialAmount: amt,
+          switchConfigured: context.switchLiveConfigured,
+          autoBridgeReady: context.autoBridgeReady,
+          ngnPerUsd,
+        };
         break;
       }
 
@@ -572,22 +676,44 @@ export async function POST(req: NextRequest) {
         break;
       }
 
-      case 'open_deposit': {
+      case 'withdraw_ui': {
+        const rawNgn =
+          typeof decision.amount_ngn === 'number' && decision.amount_ngn > 0
+            ? Math.round(decision.amount_ngn)
+            : null;
+        const rawCrypto =
+          typeof decision.amount_crypto === 'number' && decision.amount_crypto > 0
+            ? decision.amount_crypto
+            : null;
+        const acct =
+          decision.account_number && /^\d{10}$/.test(decision.account_number.trim())
+            ? decision.account_number.trim()
+            : undefined;
         card = {
-          type: 'navigate',
-          target: 'deposit',
-          label: 'Open Live Deposit (10 African Countries)',
-          detail: 'Nigeria Bank Transfer · Mobile Money across 9 countries · BNB & TRON',
+          type: 'withdraw_ui',
+          switchConfigured: context.switchLiveConfigured,
+          ngnPerUsd,
+          initialAmountNgn: rawNgn,
+          initialAmountUsdt: rawCrypto,
+          initialAccountNumber: acct,
+          initialBankHint: decision.bank_hint || undefined,
         };
         break;
       }
 
-      case 'open_withdraw': {
+      case 'quick_send': {
         card = {
-          type: 'navigate',
-          target: 'withdraw',
-          label: 'Open Withdraw to Bank',
-          detail: 'Live Switch payouts to 300+ Nigerian banks or crypto wallets',
+          type: 'quick_send',
+          initialRecipient: decision.recipient || undefined,
+          initialAmount:
+            typeof decision.amount_crypto === 'number' && decision.amount_crypto > 0
+              ? String(decision.amount_crypto)
+              : undefined,
+          initialToken: decision.token === 'MEC' ? 'MEC' : 'tUSDT',
+          suggestedHandles: context.verifiedHandles.slice(0, 5).map((h) => ({
+            handle: h.handle,
+            displayName: h.displayName,
+          })),
         };
         break;
       }
@@ -626,34 +752,6 @@ export async function POST(req: NextRequest) {
           suggestedMaxPerTx: nextMax,
           suggestedDailyCap: nextDaily,
         };
-        break;
-      }
-
-      case 'cashout': {
-        const token: 'tUSDT' | 'MEC' = decision.token === 'MEC' ? 'MEC' : 'tUSDT';
-        const rawNgn = Number(decision.amount_ngn || 0);
-        const rawCrypto = Number(decision.amount_crypto || 0);
-        if (rawNgn > 0 || rawCrypto > 0) {
-          const amountNgn =
-            rawNgn > 0 ? Math.round(rawNgn) : Math.round(rawCrypto * ngnPerUsd);
-          const tokenAmount =
-            rawCrypto > 0
-              ? rawCrypto.toFixed(2)
-              : (amountNgn / ngnPerUsd).toFixed(2);
-          const acct =
-            decision.account_number && /^\d{10}$/.test(decision.account_number.trim())
-              ? decision.account_number.trim()
-              : undefined;
-          card = {
-            type: 'cashout',
-            amountNgn,
-            tokenAmount,
-            token,
-            ngnPerUsd,
-            accountNumber: acct,
-            bankHint: decision.bank_hint || undefined,
-          };
-        }
         break;
       }
 

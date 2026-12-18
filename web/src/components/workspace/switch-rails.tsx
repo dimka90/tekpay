@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -150,16 +151,23 @@ export function SwitchLiveOnrampCard({
   autoBridgeReady,
   onOpenBscDeposit,
   headerSlot,
+  initialCountry,
+  initialAmount,
 }: {
   autoBridgeReady: boolean;
   onOpenBscDeposit: () => void;
   headerSlot?: ReactNode;
+  initialCountry?: SwitchCountryCode;
+  initialAmount?: number | null;
 }) {
+  const uid = useId();
   const { address, authMode, fx, connectWithPrivy, addActivity } =
     useTekPayWallet();
   const hasRealWallet = Boolean(address && authMode !== 'guest');
 
-  const [countryCode, setCountryCode] = useState<SwitchCountryCode>('NG');
+  const startingCountry = initialCountry || 'NG';
+  const [countryCode, setCountryCode] =
+    useState<SwitchCountryCode>(startingCountry);
   const countryCfg = useMemo(() => getSwitchCountry(countryCode), [countryCode]);
   const liveNgRate = fx.switchOnrampRate || fx.rates.NGN || 1515;
   const effectiveMinAmount = useMemo(() => {
@@ -172,7 +180,11 @@ export function SwitchLiveOnrampCard({
     countryCfg.minUsdExact === 1
       ? `$1 (≈ ${formatSwitchCurrency(effectiveMinAmount, countryCfg)})`
       : formatSwitchCurrency(effectiveMinAmount, countryCfg);
-  const [amountFiat, setAmountFiat] = useState('5000');
+  const [amountFiat, setAmountFiat] = useState(() =>
+    initialAmount && initialAmount > 0
+      ? String(Math.round(initialAmount))
+      : String(getSwitchCountry(startingCountry).defaultAmount)
+  );
   const [destinationInput, setDestinationInput] = useState('');
   const [holderName, setHolderName] = useState('');
   const [showDetails, setShowDetails] = useState(false);
@@ -733,7 +745,7 @@ export function SwitchLiveOnrampCard({
             <div>
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <label
-                  htmlFor="switch-onramp-country"
+                  htmlFor={`switch-onramp-country-${uid}`}
                   className="text-xs font-semibold text-[#525d6d]"
                 >
                   Country &amp; payment rail
@@ -743,7 +755,7 @@ export function SwitchLiveOnrampCard({
                 </span>
               </div>
               <SwitchCountryPicker
-                id="switch-onramp-country"
+                id={`switch-onramp-country-${uid}`}
                 value={countryCfg.code}
                 onChange={handleCountryChange}
               />
@@ -753,7 +765,7 @@ export function SwitchLiveOnrampCard({
             <div>
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <label
-                  htmlFor="switch-onramp-amount"
+                  htmlFor={`switch-onramp-amount-${uid}`}
                   className="text-xs font-semibold text-[#525d6d]"
                 >
                   You pay
@@ -778,7 +790,7 @@ export function SwitchLiveOnrampCard({
                   {countryCfg.symbol.trim()}
                 </span>
                 <input
-                  id="switch-onramp-amount"
+                  id={`switch-onramp-amount-${uid}`}
                   type="number"
                   inputMode="decimal"
                   min={effectiveMinAmount}
@@ -1029,8 +1041,12 @@ export function SwitchLiveOnrampCard({
 
 export function SwitchLiveOfframpCard({
   headerSlot,
+  initialAmountUsdt,
+  initialAccountNumber,
 }: {
   headerSlot?: ReactNode;
+  initialAmountUsdt?: string;
+  initialAccountNumber?: string;
 }) {
   const {
     address,
@@ -1048,12 +1064,14 @@ export function SwitchLiveOfframpCard({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const bankBoxRef = useRef<HTMLDivElement | null>(null);
 
-  const [accountNumber, setAccountNumber] = useState('');
+  const [accountNumber, setAccountNumber] = useState(
+    () => (initialAccountNumber || '').replace(/\D/g, '').slice(0, 10)
+  );
   const [resolving, setResolving] = useState(false);
   const [verifiedName, setVerifiedName] = useState<string | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
 
-  const [amountUsdt, setAmountUsdt] = useState('10');
+  const [amountUsdt, setAmountUsdt] = useState(initialAmountUsdt || '10');
   const [bscUsdtBal, setBscUsdtBal] = useState<string | null>(null);
   const [bscUsdtMax, setBscUsdtMax] = useState<string | null>(null);
   const [quote, setQuote] = useState<SwitchQuote | null>(null);
