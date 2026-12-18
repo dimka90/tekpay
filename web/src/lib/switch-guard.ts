@@ -16,13 +16,58 @@ function extractClientIp(req: NextRequest): string {
   return req.headers.get('x-real-ip')?.trim() || 'unknown';
 }
 
+export function getClientIpForLog(req: NextRequest): string {
+  const ip = extractClientIp(req);
+  if (ip === 'unknown') return 'unknown';
+  return ip.length > 24 ? `${ip.slice(0, 18)}…` : ip;
+}
+
+const TRUSTED_EXPLORER_HOSTS = new Set([
+  'bscscan.com',
+  'www.bscscan.com',
+  'tronscan.org',
+  'www.tronscan.org',
+  'explorer-testnet.me',
+  'www.explorer-testnet.me',
+  'explorer.me-network.me',
+]);
+
+/**
+ * Allows only verified block explorer HTTPS URLs so client-submitted order
+ * records can never inject phishing links into Admin or Merchant tables.
+ */
+export function sanitizeTrustedExplorerUrl(
+  raw: string | null | undefined
+): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (
+      parsed.protocol !== 'https:' ||
+      !TRUSTED_EXPLORER_HOSTS.has(parsed.hostname.toLowerCase())
+    ) {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Lightweight per-IP sliding-window rate limiter to protect Switch API quotas,
  * block account-name enumeration on `/lookup`, and cap live order initiation.
  */
 export function checkSwitchRateLimit(
   req: NextRequest,
-  scope: 'quote' | 'lookup' | 'initiate' | 'status' | 'config',
+  scope:
+    | 'quote'
+    | 'lookup'
+    | 'initiate'
+    | 'status'
+    | 'config'
+    | 'admin'
+    | 'admin_fail',
   maxRequests: number,
   windowMs = 60_000
 ): NextResponse | null {

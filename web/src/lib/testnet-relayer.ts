@@ -18,6 +18,7 @@ import {
   TEKPAY_USD_ABI,
   TEKPAY_USD_ADDRESS,
 } from './me-network';
+import { floorUnitsString } from './me-bridge';
 
 /**
  * Liquidity vault address that receives locked escrow funds on bank cashouts
@@ -53,11 +54,14 @@ export async function getTestnetRelayerHealth(): Promise<{
   try {
     const publicClient = createPublicClient({
       chain: meNetworkTestnet,
-      transport: http(ME_SERVER_EVM_RPC),
+      transport: http(ME_SERVER_EVM_RPC, { timeout: 5_000, retryCount: 1 }),
     });
     const bal = await publicClient.getBalance({ address: account.address });
-    const mec = (Number(bal) / 1e18).toFixed(4);
-    return { configured: true, address: account.address, mecBalance: mec };
+    return {
+      configured: true,
+      address: account.address,
+      mecBalance: floorUnitsString(bal, 18, 4),
+    };
   } catch {
     return { configured: true, address: account.address, mecBalance: null };
   }

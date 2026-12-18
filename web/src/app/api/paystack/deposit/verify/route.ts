@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isAddress } from 'viem';
+import { isRailPaused } from '@/lib/admin';
 import { getLiveFxRates } from '@/lib/fx';
 import {
   isRelayerConfigured,
@@ -28,6 +29,16 @@ const inFlightDeposits = new Map<string, Promise<SettledDepositRecord>>();
 
 export async function POST(req: NextRequest) {
   try {
+    if (isRailPaused('paystack_testnet')) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: 'Testnet Paystack rail is temporarily paused by admin.',
+        },
+        { status: 503 }
+      );
+    }
+
     const paystackKey = (process.env.PAYSTACK_SECRET_KEY || '').trim();
     if (!paystackKey) {
       return NextResponse.json(

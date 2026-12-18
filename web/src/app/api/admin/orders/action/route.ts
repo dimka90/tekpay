@@ -1,31 +1,43 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { recordAdminAudit, requireAdminAuth } from '@/lib/admin';
+import { isRailPaused, recordAdminAudit, requireAdminAuth } from '@/lib/admin';
 import {
   advanceSwitchStatus,
   getSwitchOnrampOrder,
-  saveSwitchOnrampOrder,
+  patchSwitchOnrampOrder,
   triggerAutoBridgeForOrder,
 } from '@/lib/bsc-auto-bridge';
+import { bscScanTxUrl } from '@/lib/me-bridge';
 import { getSwitchPaymentStatus, isSwitchConfigured } from '@/lib/switch';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+const TX_HASH_RE = /^0x[0-9a-fA-F]{64}$/;
+
 export async function POST(req: NextRequest) {
   const denied = requireAdminAuth(req);
   if (denied) return denied;
 
+  let body: {
+    reference?: string;
+    action?: 'reconcile' | 'resolve';
+    status?: 'bridged' | 'failed';
+    note?: string;
+    txHash?: string;
+  };
   try {
-    const body = (await req.json()) as {
-      reference?: string;
-      action?: 'reconcile' | 'resolve';
-      status?: 'bridged' | 'failed';
-      note?: string;
-    };
+    body = (await req.json()) as typeof body;
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: 'Invalid JSON request body.' },
+      { status: 400 }
+    );
+  }
 
+  try {
     const reference = String(body.reference || '').trim();
-    const order = getSwitchOnrampOrder(reference);
-    if (!order) {
+    const existing = getSwitchOnrampOrder(reference);
+    if (!existing) {
       return NextResponse.json(
         { ok: false, error: 'Switch deposit order not found.' },
         { status: 404 }
@@ -40,22 +52,30 @@ export async function POST(req: NextRequest) {
         );
       }
       const status = await getSwitchPaymentStatus(reference);
-      const nextSwitchStatus = advanceSwitchStatus(
-        order.switchStatus,
-        status.normalized
-      );
-      let updated = {
-        ...order,
-        switchStatus: nextSwitchStatus,
-        updatedAt: new Date().toISOString(),
-      };
-      saveSwitchOnrampOrder(updated);
 
+      // Reload freshest persisted order AFTER await so concurrent submitted/bridgeTxHash
+      // updates from the relayer or webhook are NEVER clobbered.
+      let updated = patchSwitchOnrampOrder(reference, (fresh) => ({
+        ...fresh,
+        switchStatus: advanceSwitchStatus(fresh.switchStatus, status.normalized),
+        updatedAt: new Date().toISOString(),
+      }));
+      if (!updated) {
+        return NextResponse.json(
+          { ok: false, error: 'Switch deposit order not found.' },
+          { status: 404 }
+        );
+      }
+
+      const autoBridgePaused = isRailPaused('auto_bridge');
       if (
         updated.switchStatus === 'completed' &&
         updated.deliveryMode === 'auto-bridge' &&
+        !updated.manuallyResolvedAt &&
         updated.bridgeStatus !== 'bridged'
       ) {
+        // triggerAutoBridgeForOrder reconciles submitted receipts safely and
+        // ALWAYS enforces the auto_bridge emergency kill-switch before sending.
         const bridged = await triggerAutoBridgeForOrder(
           reference,
           status.destinationAmount,
@@ -68,7 +88,11 @@ export async function POST(req: NextRequest) {
         'admin',
         'order.reconciled',
         reference,
-        `Switch: ${updated.switchStatus}, Bridge: ${updated.bridgeStatus}`
+        `Switch: ${updated.switchStatus}, Bridge: ${updated.bridgeStatus}${
+          autoBridgePaused && updated.bridgeStatus !== 'bridged'
+            ? ' (auto_bridge paused)'
+            : ''
+        }`
       );
       return NextResponse.json({
         ok: true,
@@ -76,12 +100,14 @@ export async function POST(req: NextRequest) {
         switchStatus: updated.switchStatus,
         bridgeStatus: updated.bridgeStatus,
         bridgeTxHash: updated.bridgeTxHash,
+        autoBridgePaused,
       });
     }
 
     if (body.action === 'resolve') {
       const targetStatus = body.status;
       const note = String(body.note || '').trim().slice(0, 300);
+      const rawTxHash = typeof body.txHash === 'string' ? body.txHash.trim() : '';
       if (
         (targetStatus !== 'bridged' && targetStatus !== 'failed') ||
         note.length < 3
@@ -94,23 +120,86 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
+      if (rawTxHash && !TX_HASH_RE.test(rawTxHash)) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: 'Optional transaction hash must be a valid 0x 64-hex hash.',
+          },
+          { status: 400 }
+        );
+      }
 
-      const updated = {
-        ...order,
-        switchStatus:
-          targetStatus === 'bridged'
-            ? ('completed' as const)
-            : order.switchStatus,
+      const current = getSwitchOnrampOrder(reference);
+      if (!current) {
+        return NextResponse.json(
+          { ok: false, error: 'Switch deposit order not found.' },
+          { status: 404 }
+        );
+      }
+      if (current.manuallyResolvedAt) {
+        return NextResponse.json(
+          { ok: false, error: 'This order was already manually resolved.' },
+          { status: 409 }
+        );
+      }
+      if (current.bridgeStatus === 'bridged' && current.bridgeTxHash) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: 'This order is already confirmed bridged on-chain.',
+          },
+          { status: 409 }
+        );
+      }
+      if (
+        targetStatus === 'failed' &&
+        current.bridgeStatus === 'submitted' &&
+        current.bridgeTxHash
+      ) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error:
+              'Transaction is still submitted on-chain. Run Reconcile first to verify its BSC receipt.',
+          },
+          { status: 409 }
+        );
+      }
+
+      const prevBridgeStatus = current.bridgeStatus;
+      const nowIso = new Date().toISOString();
+      const updated = patchSwitchOnrampOrder(reference, (fresh) => ({
+        ...fresh,
         bridgeStatus: targetStatus,
+        bridgeTxHash: fresh.bridgeTxHash || (rawTxHash || null),
+        bridgeExplorerUrl:
+          fresh.bridgeExplorerUrl || (rawTxHash ? bscScanTxUrl(rawTxHash) : null),
         bridgeError: targetStatus === 'failed' ? note : null,
-        updatedAt: new Date().toISOString(),
-      };
-      saveSwitchOnrampOrder(updated);
-      recordAdminAudit('admin', `order.resolved_${targetStatus}`, reference, note);
+        manuallyResolvedAt: nowIso,
+        manualResolutionNote: note,
+        updatedAt: nowIso,
+      }));
+      if (!updated) {
+        return NextResponse.json(
+          { ok: false, error: 'Switch deposit order not found.' },
+          { status: 404 }
+        );
+      }
+
+      recordAdminAudit(
+        'admin',
+        `order.resolved_${targetStatus}`,
+        reference,
+        `${prevBridgeStatus} -> ${targetStatus}${
+          rawTxHash ? ` (tx ${rawTxHash.slice(0, 12)}…)` : ''
+        }: ${note}`
+      );
       return NextResponse.json({
         ok: true,
         reference,
         bridgeStatus: updated.bridgeStatus,
+        manuallyResolvedAt: updated.manuallyResolvedAt,
       });
     }
 
@@ -119,15 +208,13 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   } catch (err) {
+    console.error('[admin/orders/action] Action failed:', err);
     return NextResponse.json(
       {
         ok: false,
-        error:
-          err instanceof Error
-            ? err.message
-            : 'Could not run admin order action.',
+        error: 'Could not complete admin order action right now.',
       },
-      { status: 400 }
+      { status: 502 }
     );
   }
 }

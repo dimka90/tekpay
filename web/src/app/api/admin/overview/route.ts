@@ -17,6 +17,7 @@ import {
   getSwitchCountry,
   SWITCH_AFRICAN_COUNTRIES,
 } from '@/lib/switch-countries';
+import { sanitizeTrustedExplorerUrl } from '@/lib/switch-guard';
 import { listAllMerchantShops } from '@/lib/shops';
 import { getTestnetRelayerHealth } from '@/lib/testnet-relayer';
 
@@ -63,53 +64,78 @@ export async function GET(req: NextRequest) {
   const nowMs = Date.now();
   const dayMs = 86_400_000;
 
+  // Deduplicate live Switch shop checkouts so a checkout that creates both a
+  // SwitchOnrampOrder and a ShopOrderRecord is NEVER double-counted in totals/charts.
+  const switchKeys = new Set<string>();
+  for (const o of switchOrders) {
+    if (o.reference) switchKeys.add(o.reference.toLowerCase());
+    if (o.bridgeTxHash) switchKeys.add(o.bridgeTxHash.toLowerCase());
+  }
+  const dedupedShopOrders = shopOrders.filter((o) => {
+    const tx = (o.txHash || '').trim().toLowerCase();
+    return !tx || !switchKeys.has(tx);
+  });
+
+  // Only count genuine on-chain/settled Switch orders in volume metrics
+  // (manual resolutions without a txHash do not inflate settled volume).
   const completedSwitch = switchOrders.filter(
     (o) =>
-      o.bridgeStatus === 'bridged' ||
+      (o.bridgeStatus === 'bridged' && Boolean(o.bridgeTxHash)) ||
       (o.deliveryMode === 'direct-bsc' && o.switchStatus === 'completed')
   );
-  const completedShop = shopOrders.filter(
+  const completedShop = dedupedShopOrders.filter(
     (o) => o.status === 'Paid' || o.status === 'Escrow Protected'
   );
 
+  const safeNum = (v: unknown) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+
   const switchVolUsd = completedSwitch.reduce(
-    (sum, o) => sum + (Number(o.bridgedUsdt) || o.expectedUsdt || 0),
+    (sum, o) => sum + (safeNum(o.bridgedUsdt) || safeNum(o.expectedUsdt)),
     0
   );
-  const shopVolUsd = completedShop.reduce((sum, o) => sum + (o.amountUsd || 0), 0);
+  const shopVolUsd = completedShop.reduce(
+    (sum, o) => sum + safeNum(o.amountUsd),
+    0
+  );
 
-  const last24hSwitch = completedSwitch.filter(
-    (o) => nowMs - Date.parse(o.createdAt) <= dayMs
-  );
-  const last24hShop = completedShop.filter(
-    (o) => nowMs - Date.parse(o.createdAt) <= dayMs
-  );
+  const isWithinLast24h = (iso: string) => {
+    const age = nowMs - Date.parse(iso);
+    return Number.isFinite(age) && age >= 0 && age <= dayMs;
+  };
+
+  const last24hSwitch = completedSwitch.filter((o) => isWithinLast24h(o.createdAt));
+  const last24hShop = completedShop.filter((o) => isWithinLast24h(o.createdAt));
   const last24hCount = last24hSwitch.length + last24hShop.length;
   const last24hUsd =
     last24hSwitch.reduce(
-      (s, o) => s + (Number(o.bridgedUsdt) || o.expectedUsdt || 0),
+      (s, o) => s + (safeNum(o.bridgedUsdt) || safeNum(o.expectedUsdt)),
       0
-    ) + last24hShop.reduce((s, o) => s + (o.amountUsd || 0), 0);
+    ) + last24hShop.reduce((s, o) => s + safeNum(o.amountUsd), 0);
 
   const openOrders = switchOrders
     .filter(
       (o) =>
-        o.bridgeStatus === 'failed' ||
-        o.bridgeStatus === 'submitted' ||
-        o.bridgeStatus === 'bridging' ||
-        (o.switchStatus !== 'failed' &&
-          o.switchStatus !== 'expired' &&
-          o.bridgeStatus !== 'bridged' &&
-          !(o.deliveryMode === 'direct-bsc' && o.switchStatus === 'completed'))
+        !o.manuallyResolvedAt &&
+        (o.bridgeStatus === 'failed' ||
+          o.bridgeStatus === 'submitted' ||
+          o.bridgeStatus === 'bridging' ||
+          (o.switchStatus !== 'failed' &&
+            o.switchStatus !== 'expired' &&
+            o.bridgeStatus !== 'bridged' &&
+            !(o.deliveryMode === 'direct-bsc' && o.switchStatus === 'completed')))
     )
     .slice(0, 100);
 
   const needsAttention = switchOrders.filter(
     (o) =>
-      o.bridgeStatus === 'failed' ||
-      (o.switchStatus === 'completed' &&
-        o.deliveryMode === 'auto-bridge' &&
-        o.bridgeStatus !== 'bridged')
+      !o.manuallyResolvedAt &&
+      (o.bridgeStatus === 'failed' ||
+        (o.switchStatus === 'completed' &&
+          o.deliveryMode === 'auto-bridge' &&
+          o.bridgeStatus !== 'bridged'))
   ).length;
 
   // Build 14-day Lagos-time bar chart series (exact 10kobo pattern)
@@ -190,7 +216,7 @@ export async function GET(req: NextRequest) {
         switchStatus: o.switchStatus,
         bridgeStatus: o.bridgeStatus,
         bridgeTxHash: o.bridgeTxHash,
-        bridgeExplorerUrl: o.bridgeExplorerUrl,
+        bridgeExplorerUrl: sanitizeTrustedExplorerUrl(o.bridgeExplorerUrl),
         bridgeError: o.bridgeError,
         bridgeAttempts: o.bridgeAttempts ?? 0,
         createdAt: o.createdAt,

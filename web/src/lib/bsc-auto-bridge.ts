@@ -68,6 +68,8 @@ export interface SwitchOnrampOrder {
   bridgedUsdt: string | null;
   bridgeAttempts?: number;
   lastBridgeAttemptAt?: string | null;
+  manuallyResolvedAt?: string | null;
+  manualResolutionNote?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -84,6 +86,7 @@ const MAX_BRIDGE_ATTEMPTS = 3;
 const RETRY_COOLDOWN_MS = 30_000;
 
 let memoryOrders: Map<string, SwitchOnrampOrder> | null = null;
+let memoryOrdersMtimeMs = 0;
 // Serialized nonce queue + per-reference in-flight lock prevents double-bridging!
 let relayerQueue: Promise<unknown> = Promise.resolve();
 const inflightRefs = new Map<string, Promise<SwitchOnrampOrder>>();
@@ -95,6 +98,7 @@ let cachedRelayerHealth: {
 } | null = null;
 
 function isTerminalOrder(o: SwitchOnrampOrder): boolean {
+  if (o.manuallyResolvedAt) return true;
   if (o.switchStatus === 'failed' || o.switchStatus === 'expired') return true;
   if (o.bridgeStatus === 'bridged') return true;
   if (o.deliveryMode === 'direct-bsc' && o.switchStatus === 'completed') {
@@ -163,27 +167,42 @@ function sanitizeBridgeErrorMessage(err: unknown): string {
   return 'Auto-deposit hit a temporary BNB Chain delay. Please check again shortly.';
 }
 
-function ensureLoaded(): Map<string, SwitchOnrampOrder> {
-  if (memoryOrders) return memoryOrders;
-  const map = new Map<string, SwitchOnrampOrder>();
+function getOrdersFileMtimeMs(): number {
   try {
-    if (fs.existsSync(SWITCH_ORDERS_FILE)) {
+    return fs.statSync(SWITCH_ORDERS_FILE).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
+
+function ensureLoaded(): Map<string, SwitchOnrampOrder> {
+  const mtime = getOrdersFileMtimeMs();
+  if (memoryOrders && mtime === memoryOrdersMtimeMs) return memoryOrders;
+
+  const map = memoryOrders ? new Map(memoryOrders) : new Map<string, SwitchOnrampOrder>();
+  if (mtime > 0) {
+    try {
       const parsed = JSON.parse(
         fs.readFileSync(SWITCH_ORDERS_FILE, 'utf8')
       ) as unknown;
       if (Array.isArray(parsed)) {
+        const fresh = new Map<string, SwitchOnrampOrder>();
         for (const item of parsed) {
           if (item && typeof (item as SwitchOnrampOrder).reference === 'string') {
             const ord = item as SwitchOnrampOrder;
-            map.set(ord.reference, ord);
+            fresh.set(ord.reference, ord);
           }
         }
+        memoryOrders = fresh;
+        memoryOrdersMtimeMs = mtime;
+        return fresh;
       }
+    } catch {
+      // Preserve last-known in-memory orders on transient read/parse failure
     }
-  } catch {
-    // Graceful fallback on ephemeral container
   }
   memoryOrders = map;
+  memoryOrdersMtimeMs = mtime;
   return map;
 }
 
@@ -200,6 +219,7 @@ function persist(map: Map<string, SwitchOnrampOrder>) {
     const list = [...terminal, ...active];
     fs.writeFileSync(tmp, JSON.stringify(list, null, 2), 'utf8');
     fs.renameSync(tmp, SWITCH_ORDERS_FILE);
+    memoryOrdersMtimeMs = getOrdersFileMtimeMs();
   } catch (err) {
     console.error('[bsc-auto-bridge] Failed to persist switch orders:', err);
   }
@@ -223,6 +243,24 @@ export function saveSwitchOnrampOrder(order: SwitchOnrampOrder) {
   persist(map);
 }
 
+/**
+ * Reloads the freshest persisted copy of an order, applies `updater` synchronously,
+ * and writes back atomically so post-`await` callers never clobber concurrent
+ * `submitted` / `bridgeTxHash` updates.
+ */
+export function patchSwitchOnrampOrder(
+  reference: string,
+  updater: (current: SwitchOnrampOrder) => SwitchOnrampOrder
+): SwitchOnrampOrder | null {
+  const map = ensureLoaded();
+  const current = map.get(reference);
+  if (!current) return null;
+  const next = updater(current);
+  map.set(reference, next);
+  persist(map);
+  return next;
+}
+
 function getRelayerAccount() {
   const raw = (process.env.BSC_BRIDGE_RELAYER_PRIVATE_KEY || '').trim();
   if (!raw) return null;
@@ -231,10 +269,14 @@ function getRelayerAccount() {
   return privateKeyToAccount(key);
 }
 
-function createBscPublicClient() {
+function createBscPublicClient(timeoutMs?: number) {
   return createPublicClient({
     chain: bscMainnetChain,
-    transport: fallback(BSC_MAINNET_RPC_URLS.map((u) => http(u))),
+    transport: fallback(
+      BSC_MAINNET_RPC_URLS.map((u) =>
+        timeoutMs ? http(u, { timeout: timeoutMs, retryCount: 1 }) : http(u)
+      )
+    ),
   });
 }
 
@@ -261,7 +303,7 @@ export async function getBscAutoBridgeRelayerStatus(): Promise<{
     };
   }
   try {
-    const publicClient = createBscPublicClient();
+    const publicClient = createBscPublicClient(5_000);
     const bnbBal = await publicClient.getBalance({ address: account.address });
     const bnbStr = floorUnitsString(bnbBal, 18, 4);
     const ready = bnbBal >= parseUnits('0.0004', 18);
@@ -300,7 +342,7 @@ export async function getBscRelayerFullHealth(): Promise<{
     };
   }
   try {
-    const publicClient = createBscPublicClient();
+    const publicClient = createBscPublicClient(5_000);
     const [bnbBal, usdtBal] = await Promise.all([
       publicClient.getBalance({ address: account.address }),
       publicClient.readContract({
@@ -339,33 +381,31 @@ async function reconcileSubmittedBridgeTx(
     return current;
   }
   try {
-    const publicClient = createBscPublicClient();
+    const publicClient = createBscPublicClient(8_000);
     const receipt = await publicClient
       .getTransactionReceipt({ hash: current.bridgeTxHash as Hex })
       .catch(() => null);
     if (!receipt) return current;
 
     if (receipt.status === 'success') {
-      const confirmed: SwitchOnrampOrder = {
-        ...current,
+      const confirmed = patchSwitchOnrampOrder(current.reference, (fresh) => ({
+        ...fresh,
         switchStatus: 'completed',
         bridgeStatus: 'bridged',
         bridgeError: null,
         updatedAt: new Date().toISOString(),
-      };
-      saveSwitchOnrampOrder(confirmed);
-      return confirmed;
+      }));
+      return confirmed || current;
     }
 
-    const reverted: SwitchOnrampOrder = {
-      ...current,
+    const reverted = patchSwitchOnrampOrder(current.reference, (fresh) => ({
+      ...fresh,
       bridgeStatus: 'failed',
       bridgeError:
         'Bridge transaction reverted on BNB Smart Chain. Check BscScan or retry.',
       updatedAt: new Date().toISOString(),
-    };
-    saveSwitchOnrampOrder(reverted);
-    return reverted;
+    }));
+    return reverted || current;
   } catch {
     return current;
   }
@@ -384,6 +424,7 @@ export async function triggerAutoBridgeForOrder(
   const existing = getSwitchOnrampOrder(reference);
   if (!existing) return null;
   if (existing.deliveryMode !== 'auto-bridge') return existing;
+  if (existing.manuallyResolvedAt) return existing;
   if (existing.bridgeStatus === 'bridged' && existing.bridgeTxHash) {
     return existing;
   }
@@ -393,7 +434,8 @@ export async function triggerAutoBridgeForOrder(
     return reconcileSubmittedBridgeTx(existing);
   }
 
-  if (isRailPaused('auto_bridge') && !options?.forceRetry) {
+  // Emergency auto_bridge kill-switch is ALWAYS enforced (even on admin reconcile)
+  if (isRailPaused('auto_bridge')) {
     return existing;
   }
 
@@ -415,11 +457,15 @@ export async function triggerAutoBridgeForOrder(
   const job = (async () => {
     const run = async (): Promise<SwitchOnrampOrder> => {
       const current = getSwitchOnrampOrder(reference) || existing;
+      if (current.manuallyResolvedAt) return current;
       if (current.bridgeStatus === 'bridged' && current.bridgeTxHash) {
         return current;
       }
       if (current.bridgeStatus === 'submitted' && current.bridgeTxHash) {
         return reconcileSubmittedBridgeTx(current);
+      }
+      if (isRailPaused('auto_bridge')) {
+        return current;
       }
 
       const account = getRelayerAccount();
@@ -688,6 +734,8 @@ export function createInitialSwitchOrder(params: {
     bridgedUsdt: null,
     bridgeAttempts: 0,
     lastBridgeAttemptAt: null,
+    manuallyResolvedAt: null,
+    manualResolutionNote: null,
     createdAt: now,
     updatedAt: now,
   };

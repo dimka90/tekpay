@@ -5,6 +5,7 @@ import { explorerTxUrl, ME_MAINNET_EXPLORER_URL } from '@/lib/me-network';
 import { listAllShopOrders } from '@/lib/orders';
 import { listAllPilotClaims, sanitizePublicClaim } from '@/lib/pilot-claims';
 import { listAllMerchantShops } from '@/lib/shops';
+import { sanitizeTrustedExplorerUrl } from '@/lib/switch-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,15 +19,16 @@ export async function GET(req: NextRequest) {
   const claims = listAllPilotClaims()
     .map((c) => {
       const pub = sanitizePublicClaim(c);
+      const rawUrl = c.txHash
+        ? c.network === 'mainnet'
+          ? `${ME_MAINNET_EXPLORER_URL}/tx/${c.txHash}`
+          : explorerTxUrl(c.txHash)
+        : null;
       return {
         ...pub,
         payoutWallet: c.payoutWallet,
         kycLevel: c.kycLevel || null,
-        explorerUrl: c.txHash
-          ? c.network === 'mainnet'
-            ? `${ME_MAINNET_EXPLORER_URL}/tx/${c.txHash}`
-            : explorerTxUrl(c.txHash)
-          : null,
+        explorerUrl: sanitizeTrustedExplorerUrl(rawUrl),
       };
     })
     .filter((c) => {

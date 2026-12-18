@@ -1,10 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { Hex } from 'viem';
+import { isRailPaused } from '@/lib/admin';
 import { explorerTxUrl } from '@/lib/me-network';
 import { verifyAndReleaseEscrowOnChain } from '@/lib/testnet-relayer';
 
 export async function POST(req: NextRequest) {
   try {
+    if (isRailPaused('paystack_testnet')) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: 'Testnet Paystack rail is temporarily paused by admin.',
+        },
+        { status: 503 }
+      );
+    }
+
     const body = (await req.json()) as {
       orderId?: Hex;
       lockTxHash?: Hex;

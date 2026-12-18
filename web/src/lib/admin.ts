@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { NextRequest, NextResponse } from 'next/server';
-import { checkSwitchRateLimit } from './switch-guard';
+import { checkSwitchRateLimit, getClientIpForLog } from './switch-guard';
 
 export const ADMIN_SWITCH_NAMES = [
   'switch_onramp',
@@ -25,10 +25,25 @@ export interface AdminAuditEntry {
 const DATA_DIR = path.join(process.cwd(), '.tekpay-data');
 const CONTROLS_FILE = path.join(DATA_DIR, 'admin-controls.json');
 const AUDIT_FILE = path.join(DATA_DIR, 'admin-audit.json');
-const MAX_AUDIT_ENTRIES = 200;
+const MAX_AUDIT_ENTRIES = 1000;
+const MIN_ADMIN_TOKEN_LEN = 16;
 
-let memorySwitches: Record<AdminSwitchName, boolean> | null = null;
-let memoryAudit: AdminAuditEntry[] | null = null;
+const ENV_PAUSE_KEYS: Record<AdminSwitchName, string> = {
+  switch_onramp: 'PAUSE_SWITCH_ONRAMP',
+  switch_offramp: 'PAUSE_SWITCH_OFFRAMP',
+  auto_bridge: 'PAUSE_AUTO_BRIDGE',
+  paystack_testnet: 'PAUSE_PAYSTACK_TESTNET',
+};
+
+let cachedSwitches: {
+  state: Record<AdminSwitchName, boolean>;
+  mtimeMs: number;
+} | null = null;
+
+let cachedAudit: {
+  entries: AdminAuditEntry[];
+  mtimeMs: number;
+} | null = null;
 
 function defaultSwitches(): Record<AdminSwitchName, boolean> {
   return {
@@ -39,11 +54,41 @@ function defaultSwitches(): Record<AdminSwitchName, boolean> {
   };
 }
 
-function loadSwitches(): Record<AdminSwitchName, boolean> {
-  if (memorySwitches) return memorySwitches;
-  const base = defaultSwitches();
+function applyEnvPauseOverrides(
+  base: Record<AdminSwitchName, boolean>
+): Record<AdminSwitchName, boolean> {
+  const out = { ...base };
+  for (const name of ADMIN_SWITCH_NAMES) {
+    const val = (process.env[ENV_PAUSE_KEYS[name]] || '').trim().toLowerCase();
+    if (val === '1' || val === 'true' || val === 'yes') {
+      out[name] = true;
+    }
+  }
+  return out;
+}
+
+function getFileMtimeMs(filePath: string): number {
   try {
-    if (fs.existsSync(CONTROLS_FILE)) {
+    return fs.statSync(filePath).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Reads kill-switch state with mtime-based invalidation so separate Next.js
+ * route bundles always observe updates. Preserves last-known state on corrupt
+ * JSON rather than silently failing open, and applies env hard-pause overrides.
+ */
+function loadPersistedSwitches(): Record<AdminSwitchName, boolean> {
+  const mtime = getFileMtimeMs(CONTROLS_FILE);
+  if (cachedSwitches && cachedSwitches.mtimeMs === mtime) {
+    return { ...cachedSwitches.state };
+  }
+
+  const base = cachedSwitches ? { ...cachedSwitches.state } : defaultSwitches();
+  if (mtime > 0) {
+    try {
       const parsed = JSON.parse(
         fs.readFileSync(CONTROLS_FILE, 'utf8')
       ) as Record<string, unknown>;
@@ -52,27 +97,32 @@ function loadSwitches(): Record<AdminSwitchName, boolean> {
           base[name] = parsed[name] as boolean;
         }
       }
+    } catch (err) {
+      console.error('[admin] Failed to parse admin-controls.json:', err);
     }
-  } catch {
-    // Graceful fallback
   }
-  memorySwitches = base;
-  return base;
+
+  cachedSwitches = { state: base, mtimeMs: mtime };
+  return { ...base };
 }
 
-function persistSwitches(state: Record<AdminSwitchName, boolean>) {
-  try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const tmp = `${CONTROLS_FILE}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
-    fs.renameSync(tmp, CONTROLS_FILE);
-  } catch {
-    // Graceful fallback
-  }
+function loadSwitches(): Record<AdminSwitchName, boolean> {
+  return applyEnvPauseOverrides(loadPersistedSwitches());
+}
+
+function persistSwitchesOrThrow(state: Record<AdminSwitchName, boolean>) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmp = `${CONTROLS_FILE}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
+  fs.renameSync(tmp, CONTROLS_FILE);
+  cachedSwitches = {
+    state: { ...state },
+    mtimeMs: getFileMtimeMs(CONTROLS_FILE),
+  };
 }
 
 export function getAllAdminSwitches(): Record<AdminSwitchName, boolean> {
-  return { ...loadSwitches() };
+  return loadSwitches();
 }
 
 export function isRailPaused(name: AdminSwitchName): boolean {
@@ -83,41 +133,47 @@ export function setAdminSwitch(
   name: AdminSwitchName,
   paused: boolean
 ): Record<AdminSwitchName, boolean> {
-  const current = loadSwitches();
-  current[name] = paused;
-  persistSwitches(current);
-  return { ...current };
+  const next = { ...loadPersistedSwitches(), [name]: paused };
+  // Persist BEFORE committing to memory so disk failures propagate cleanly
+  persistSwitchesOrThrow(next);
+  return applyEnvPauseOverrides(next);
 }
 
 function loadAudit(): AdminAuditEntry[] {
-  if (memoryAudit) return memoryAudit;
-  let entries: AdminAuditEntry[] = [];
-  try {
-    if (fs.existsSync(AUDIT_FILE)) {
+  const mtime = getFileMtimeMs(AUDIT_FILE);
+  if (cachedAudit && cachedAudit.mtimeMs === mtime) {
+    return cachedAudit.entries;
+  }
+  let entries: AdminAuditEntry[] = cachedAudit ? [...cachedAudit.entries] : [];
+  if (mtime > 0) {
+    try {
       const parsed = JSON.parse(fs.readFileSync(AUDIT_FILE, 'utf8')) as unknown;
       if (Array.isArray(parsed)) {
         entries = parsed as AdminAuditEntry[];
       }
+    } catch (err) {
+      console.error('[admin] Failed to parse admin-audit.json:', err);
     }
-  } catch {
-    entries = [];
   }
-  memoryAudit = entries;
+  cachedAudit = { entries, mtimeMs: mtime };
   return entries;
 }
 
-function persistAudit(entries: AdminAuditEntry[]) {
+function persistAudit(entries: AdminAuditEntry[]): boolean {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     const tmp = `${AUDIT_FILE}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(
-      tmp,
-      JSON.stringify(entries.slice(0, MAX_AUDIT_ENTRIES), null, 2),
-      'utf8'
-    );
+    const trimmed = entries.slice(0, MAX_AUDIT_ENTRIES);
+    fs.writeFileSync(tmp, JSON.stringify(trimmed, null, 2), 'utf8');
     fs.renameSync(tmp, AUDIT_FILE);
-  } catch {
-    // Graceful fallback
+    cachedAudit = {
+      entries: trimmed,
+      mtimeMs: getFileMtimeMs(AUDIT_FILE),
+    };
+    return true;
+  } catch (err) {
+    console.error('[admin] Failed to persist admin-audit.json:', err);
+    return false;
   }
 }
 
@@ -135,10 +191,8 @@ export function recordAdminAudit(
     note,
     createdAt: new Date().toISOString(),
   };
-  const list = loadAudit();
-  list.unshift(entry);
-  if (list.length > MAX_AUDIT_ENTRIES) list.length = MAX_AUDIT_ENTRIES;
-  persistAudit(list);
+  const next = [entry, ...loadAudit()].slice(0, MAX_AUDIT_ENTRIES);
+  persistAudit(next);
   return entry;
 }
 
@@ -150,29 +204,47 @@ function sha256(value: string): Buffer {
   return crypto.createHash('sha256').update(value, 'utf8').digest();
 }
 
+const BEARER_HEADER_RE = /^Bearer ([^\s]+)$/;
+
 /**
- * Shared Bearer admin token guard (identical fail-closed pattern to 10kobo).
- * Refuses everyone when ADMIN_TOKEN is unset.
+ * Shared Bearer admin token guard (fail-closed when ADMIN_TOKEN is unset or
+ * shorter than 16 chars). Uses a dedicated admin rate-limit bucket plus a
+ * 5-minute lockout on repeated 401 failures, and logs denied attempts.
  */
 export function requireAdminAuth(req: NextRequest): NextResponse | null {
-  const limited = checkSwitchRateLimit(req, 'config', 30);
+  const limited = checkSwitchRateLimit(req, 'admin', 30, 60_000);
   if (limited) return limited;
 
   const expected = (process.env.ADMIN_TOKEN || '').trim();
-  if (!expected) {
+  if (expected.length < MIN_ADMIN_TOKEN_LEN) {
     return NextResponse.json(
-      { ok: false, error: 'Admin console is disabled (ADMIN_TOKEN not set).' },
+      {
+        ok: false,
+        error:
+          'Admin console is disabled (set ADMIN_TOKEN with at least 16 characters).',
+      },
       { status: 503 }
     );
   }
 
-  const header = req.headers.get('authorization') || '';
-  const [scheme, token] = header.split(' ');
-  if (
-    scheme !== 'Bearer' ||
-    !token ||
-    !crypto.timingSafeEqual(sha256(token), sha256(expected))
-  ) {
+  const header = (req.headers.get('authorization') || '').trim();
+  const match = header.match(BEARER_HEADER_RE);
+  const token = match?.[1] || '';
+
+  const valid =
+    Boolean(token) &&
+    crypto.timingSafeEqual(sha256(token), sha256(expected));
+
+  if (!valid) {
+    // Track failed attempts in a stricter 5-minute lockout window
+    const lockedOut = checkSwitchRateLimit(req, 'admin_fail', 6, 5 * 60_000);
+    recordAdminAudit(
+      'system',
+      'auth.denied',
+      getClientIpForLog(req),
+      lockedOut ? 'Rate-limited after repeated failed admin auth attempts' : 'Invalid admin token'
+    );
+    if (lockedOut) return lockedOut;
     return NextResponse.json(
       { ok: false, error: 'Not allowed' },
       { status: 401 }
