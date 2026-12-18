@@ -368,17 +368,17 @@ function WorkspaceInner() {
             })}
 
             <Link
-              href="/demo-shop"
+              href="/shop"
               className="rounded-2xl border border-[#e8ecf2] bg-white p-5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.02)] hover:border-[#cfd7e3] transition-colors block"
             >
               <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#f3f5f8] text-[#0f172a]">
                 <Store className="h-4 w-4" />
               </span>
               <p className="mt-4 text-[14px] font-semibold text-[#0f172a]">
-                Demo Shop
+                My Shop
               </p>
               <p className="mt-0.5 text-[12px] text-[#64748b]">
-                2-line checkout SDK
+                Create your storefront
               </p>
             </Link>
           </section>

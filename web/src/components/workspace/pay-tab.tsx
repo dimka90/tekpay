@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   AtSign,
   Check,
   CheckCircle2,
@@ -104,6 +106,8 @@ export function PayTab() {
   const [claimMeIdInput, setClaimMeIdInput] = useState('');
   const [claimBusy, setClaimBusy] = useState(false);
   const [claimErr, setClaimErr] = useState<string | null>(null);
+  const [claimJustSaved, setClaimJustSaved] = useState(false);
+  const [claimSavedNote, setClaimSavedNote] = useState<string | null>(null);
   const [copiedHandle, setCopiedHandle] = useState(false);
 
   // Send & Escrow Checkout state
@@ -177,6 +181,15 @@ export function PayTab() {
   const [subStep, setSubStep] = useState<string | null>(null);
   const [subError, setSubError] = useState<string | null>(null);
 
+  // Support deep-linking straight to the focused Claim @tag view (?tab=pay&claim=tag)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('claim') === 'tag') {
+      setClaimPanelOpen(true);
+    }
+  }, []);
+
   // Load user's @handle & recurring schedules when wallet changes
   useEffect(() => {
     setSchedules(loadRecurringSchedules(address));
@@ -214,6 +227,22 @@ export function PayTab() {
     });
   }
 
+  function openClaimView() {
+    setClaimErr(null);
+    setClaimJustSaved(false);
+    setClaimSavedNote(null);
+    setFaucetNotice(null);
+    setClaimHandleInput(myHandle || '');
+    setClaimPanelOpen(true);
+  }
+
+  function closeClaimView() {
+    setClaimErr(null);
+    setClaimJustSaved(false);
+    setClaimSavedNote(null);
+    setClaimPanelOpen(false);
+  }
+
   async function claimMyHandle() {
     setClaimErr(null);
     if (!address || authMode === 'guest') {
@@ -240,11 +269,14 @@ export function PayTab() {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Could not reserve handle.');
+        throw new Error(data.error || 'Could not reserve @tag.');
       }
       setMyHandle(data.record.handle);
       setMyHandleVerified(Boolean(data.record.verified));
-      setClaimPanelOpen(false);
+      setClaimSavedNote(
+        typeof data.verificationNote === 'string' ? data.verificationNote : null
+      );
+      setClaimJustSaved(true);
       setClaimHandleInput('');
       setClaimMeIdInput('');
     } catch (err) {
@@ -1019,6 +1051,248 @@ export function PayTab() {
     });
   }
 
+  // Dedicated, distraction-free Claim @tag view (no Send form clutter underneath)
+  if (claimPanelOpen) {
+    const cleanPreview = claimHandleInput
+      .trim()
+      .replace(/^@+/, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9_]/g, '')
+      .slice(0, 20);
+    const previewTag = cleanPreview || myHandle || 'yourname';
+    const suggestedHandle = email
+      ? email
+          .split('@')[0]
+          .toLowerCase()
+          .replace(/[^a-z0-9_]/g, '')
+          .slice(0, 16)
+      : '';
+
+    return (
+      <div className="max-w-[560px] mx-auto space-y-5">
+        <button
+          type="button"
+          onClick={closeClaimView}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#525d6d] hover:text-[#0f172a] transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>Back to Pay &amp; Send</span>
+        </button>
+
+        {claimJustSaved && myHandle ? (
+          <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] p-7 sm:p-8 text-center space-y-5">
+            <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 mx-auto">
+              <CheckCircle2 className="h-6 w-6" />
+            </span>
+
+            <div className="space-y-1.5">
+              <h1 className="text-2xl font-bold tracking-tight text-[#0f172a]">
+                @{myHandle} is yours
+              </h1>
+              <p className="text-sm text-[#525d6d] max-w-[40ch] mx-auto">
+                Friends and customers can now send you money simply by typing{' '}
+                <span className="font-semibold text-[#0f172a]">@{myHandle}</span>{' '}
+                instead of pasting a wallet address.
+              </p>
+            </div>
+
+            <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-xl bg-[#f8f9fb] px-4 py-2.5 text-xs">
+              <span className="font-mono font-bold text-[#0f172a]">@{myHandle}</span>
+              {myHandleVerified && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  <CheckCircle2 className="h-3 w-3" />
+                  <span>ME ID Verified</span>
+                </span>
+              )}
+              {address && (
+                <span className="font-mono text-[#64748b]">
+                  · {address.slice(0, 6)}…{address.slice(-4)}
+                </span>
+              )}
+            </div>
+
+            {claimSavedNote && (
+              <p className="text-xs text-[#64748b] max-w-[44ch] mx-auto">
+                {claimSavedNote}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => void copyMyHandle()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-4 py-2.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
+              >
+                {copiedHandle ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 text-[#64748b]" />
+                )}
+                <span>{copiedHandle ? 'Copied' : `Copy @${myHandle}`}</span>
+              </button>
+              <button
+                type="button"
+                onClick={closeClaimView}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+              >
+                <span>Back to Pay &amp; Send</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </section>
+        ) : (
+          <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+            {/* Header */}
+            <div className="p-6 sm:p-7 space-y-3">
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-[#f3f5f8] text-[#0f4c81]">
+                <AtSign className="h-5 w-5" />
+              </span>
+              <div className="space-y-1">
+                <h1 className="text-2xl font-bold tracking-tight text-[#0f172a]">
+                  {myHandle ? 'Update your TekPay @tag' : 'Claim your TekPay @tag'}
+                </h1>
+                <p className="text-sm text-[#525d6d]">
+                  Pick a short name so anyone can pay you without copying long wallet addresses.
+                </p>
+              </div>
+            </div>
+
+            {/* Live Preview Strip */}
+            <div className="border-y border-[#f1f3f6] bg-[#f8f9fb] px-6 sm:px-7 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-mono font-bold text-[#0f172a] text-sm">
+                @{previewTag}
+              </span>
+              <span className="text-[#64748b]">
+                Anyone can type{' '}
+                <span className="font-medium text-[#0f172a]">
+                  &ldquo;Send 10 tUSDT to @{previewTag}&rdquo;
+                </span>
+              </span>
+            </div>
+
+            {/* Focused Form */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void claimMyHandle();
+              }}
+              className="p-6 sm:p-7 space-y-5"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="pay-claim-handle-input"
+                    className="block text-xs font-semibold text-[#0f172a]"
+                  >
+                    Choose your @tag
+                  </label>
+                  {suggestedHandle.length >= 3 && !claimHandleInput && (
+                    <button
+                      type="button"
+                      onClick={() => setClaimHandleInput(suggestedHandle)}
+                      className="text-[11.5px] font-semibold text-[#0f4c81] hover:underline cursor-pointer"
+                    >
+                      Try @{suggestedHandle}
+                    </button>
+                  )}
+                </div>
+                <div className="relative mt-1.5">
+                  <AtSign className="h-4 w-4 text-[#94a3b8] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="pay-claim-handle-input"
+                    type="text"
+                    autoFocus
+                    value={claimHandleInput}
+                    onChange={(e) => {
+                      setClaimHandleInput(e.target.value);
+                      setClaimErr(null);
+                    }}
+                    placeholder="dimka"
+                    aria-describedby="claim-handle-help"
+                    className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] pl-9 pr-3.5 py-2.5 text-sm font-medium text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+                  />
+                </div>
+                <p id="claim-handle-help" className="mt-1.5 text-[11.5px] text-[#64748b]">
+                  Use 3–20 lowercase letters, numbers, or underscores.
+                </p>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="pay-claim-meid-input"
+                  className="block text-xs font-semibold text-[#0f172a]"
+                >
+                  ME Pass address or ME ID{' '}
+                  <span className="font-normal text-[#64748b]">(optional)</span>
+                </label>
+                <input
+                  id="pay-claim-meid-input"
+                  type="text"
+                  value={claimMeIdInput}
+                  onChange={(e) => {
+                    setClaimMeIdInput(e.target.value);
+                    setClaimErr(null);
+                  }}
+                  placeholder="me1… or 13-digit ME ID number"
+                  className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+                />
+                <p className="mt-1.5 text-[11.5px] text-[#64748b]">
+                  Checked live on ME Network Mainnet &amp; Testnet to display a green Verified ME ID badge on your tag.
+                </p>
+              </div>
+
+              {claimErr && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-xs text-[#991b1b] flex items-center justify-between gap-2"
+                >
+                  <span>{claimErr}</span>
+                  <button
+                    type="button"
+                    onClick={() => setClaimErr(null)}
+                    aria-label="Dismiss error"
+                    className="shrink-0 inline-flex h-5 w-5 items-center justify-center rounded-md hover:bg-black/5 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={closeClaimView}
+                  className="rounded-xl border border-[#e2e8f0] bg-white px-4 py-2.5 text-xs font-semibold text-[#525d6d] hover:text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={claimBusy}
+                  aria-busy={claimBusy}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {claimBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>
+                    {claimBusy
+                      ? 'Verifying on ME Hub…'
+                      : !address || authMode === 'guest'
+                        ? 'Sign in to claim @tag'
+                        : cleanPreview
+                          ? `Claim @${cleanPreview}`
+                          : myHandle
+                            ? 'Save @tag'
+                            : 'Claim @tag'}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       {/* Header Bar + Mode Switcher */}
@@ -1072,7 +1346,7 @@ export function PayTab() {
         </div>
       </div>
 
-      {/* TekPay @tag Identity Bar (Claim or Copy your ME ID-linked @handle) */}
+      {/* TekPay @tag Identity Bar (opens dedicated claim view) */}
       <div className="rounded-2xl border border-[#e8ecf2] bg-white px-4 sm:px-5 py-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -1119,83 +1393,13 @@ export function PayTab() {
             ) : null}
             <button
               type="button"
-              onClick={() => setClaimPanelOpen((v) => !v)}
+              onClick={openClaimView}
               className="rounded-xl bg-[#0d1117] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
             >
-              {claimPanelOpen
-                ? 'Close'
-                : myHandle
-                  ? 'Update @tag'
-                  : 'Claim @tag'}
+              {myHandle ? 'Edit @tag' : 'Claim @tag'}
             </button>
           </div>
         </div>
-
-        {claimPanelOpen && (
-          <div className="mt-4 pt-4 border-t border-[#f1f3f6] space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label
-                  htmlFor="pay-claim-handle-input"
-                  className="block text-xs font-semibold text-[#525d6d]"
-                >
-                  Choose your @tag
-                </label>
-                <div className="relative mt-1.5">
-                  <AtSign className="h-3.5 w-3.5 text-[#94a3b8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="pay-claim-handle-input"
-                    type="text"
-                    value={claimHandleInput}
-                    onChange={(e) => setClaimHandleInput(e.target.value)}
-                    placeholder="yourname"
-                    aria-describedby={claimErr ? 'claim-handle-err' : undefined}
-                    className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] pl-8 pr-3 py-2 text-xs font-medium text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
-                  />
-                </div>
-              </div>
-              <div>
-                <label
-                  htmlFor="pay-claim-meid-input"
-                  className="block text-xs font-semibold text-[#525d6d]"
-                >
-                  ME Pass address or ME ID (optional — live Mainnet check)
-                </label>
-                <input
-                  id="pay-claim-meid-input"
-                  type="text"
-                  value={claimMeIdInput}
-                  onChange={(e) => setClaimMeIdInput(e.target.value)}
-                  placeholder="me1… or ME ID number"
-                  className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3 py-2 text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
-                />
-              </div>
-            </div>
-            {claimErr && (
-              <p id="claim-handle-err" role="alert" className="text-xs text-[#991b1b]">
-                {claimErr}
-              </p>
-            )}
-            <div className="flex justify-end">
-              <button
-                type="button"
-                disabled={claimBusy}
-                aria-busy={claimBusy}
-                onClick={() => void claimMyHandle()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
-              >
-                {claimBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                <span>
-                  {claimBusy
-                    ? 'Verifying on ME Hub…'
-                    : !address || authMode === 'guest'
-                      ? 'Sign in to claim'
-                      : 'Save @tag'}
-                </span>
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {faucetNotice && (
