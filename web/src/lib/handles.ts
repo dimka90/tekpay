@@ -175,6 +175,38 @@ export function listPublicMerchantHandles(): PublicHandleRecord[] {
     .map(sanitizePublicHandle);
 }
 
+/**
+ * Privacy-safe prefix/substring search for live recipient autocomplete.
+ * Requires at least 2 characters so the full directory cannot be scraped,
+ * ranks handle prefix matches first, and caps at `limit` sanitized records.
+ */
+export function searchPublicHandles(
+  rawQuery: string,
+  limit = 6
+): PublicHandleRecord[] {
+  const q = normalizeHandle(rawQuery);
+  if (q.length < 2) return [];
+  const cap = Math.min(Math.max(1, limit), 10);
+  const all = [...ensureLoaded().values()].filter((rec) => Boolean(rec.wallet));
+
+  const prefixMatches: TekPayHandleRecord[] = [];
+  const otherMatches: TekPayHandleRecord[] = [];
+
+  for (const rec of all) {
+    const h = rec.handle.toLowerCase();
+    const d = rec.displayName.toLowerCase();
+    if (h.startsWith(q)) {
+      prefixMatches.push(rec);
+    } else if (h.includes(q) || d.includes(q)) {
+      otherMatches.push(rec);
+    }
+  }
+
+  return [...prefixMatches, ...otherMatches]
+    .slice(0, cap)
+    .map(sanitizePublicHandle);
+}
+
 export function findHandleRecord(query: string): TekPayHandleRecord | null {
   const raw = query.trim();
   if (!raw || raw === '@') return null;

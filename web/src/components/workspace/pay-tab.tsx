@@ -43,6 +43,7 @@ import {
 } from '@/lib/onchain-p2p';
 import {
   findLocalContact,
+  loadLocalContacts,
   saveLocalContact,
 } from '@/lib/local-contacts';
 import { formatWalletError } from '@/lib/wallet-errors';
@@ -110,22 +111,20 @@ export function PayTab() {
   const [claimSavedNote, setClaimSavedNote] = useState<string | null>(null);
   const [copiedHandle, setCopiedHandle] = useState(false);
 
-  // Send & Escrow Checkout state
-  const [payeeQuery, setPayeeQuery] = useState<string>('@kola');
-  const [didResult, setDidResult] = useState<DidLookupResult | null>({
-    query: '@kola',
-    verified: true,
-    verifiedNetwork: 'registry',
-    source: 'TekPayEscrow Verified ME ID Registry',
-    profile: {
-      displayName: VERIFIED_MERCHANTS[0].name,
-      handle: VERIFIED_MERCHANTS[0].handle,
-      wallet: VERIFIED_MERCHANTS[0].wallet,
-      meAddress: VERIFIED_MERCHANTS[0].meAddress,
-      meId: VERIFIED_MERCHANTS[0].meId,
-      settledCount: VERIFIED_MERCHANTS[0].settledCount,
-    },
-  });
+  // Send & Escrow Checkout state (starts clean — never pre-filled)
+  const [payeeQuery, setPayeeQuery] = useState<string>('');
+  const [didResult, setDidResult] = useState<DidLookupResult | null>(null);
+  const [searchMatches, setSearchMatches] = useState<
+    Array<{
+      handle: string;
+      displayName: string;
+      wallet: string | null;
+      verified: boolean;
+      source: 'contact' | 'directory';
+    }>
+  >([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchWrapRef = useRef<HTMLDivElement | null>(null);
   const lookupSeqRef = useRef(0);
   const [lookingUp, setLookingUp] = useState(false);
   const [sendMode, setSendMode] = useState<P2PExecutionMode>('direct');
@@ -171,7 +170,7 @@ export function PayTab() {
   // Real On-Chain Capped Recurring Payments state
   const [schedules, setSchedules] = useState<RecurringSchedule[]>([]);
   const [newSubOpen, setNewSubOpen] = useState(false);
-  const [newSubQuery, setNewSubQuery] = useState('@lagoscloud');
+  const [newSubQuery, setNewSubQuery] = useState('');
   const [newSubLabel, setNewSubLabel] = useState('Monthly plan');
   const [newSubAmount, setNewSubAmount] = useState('15');
   const [newSubCap, setNewSubCap] = useState('20');
@@ -296,6 +295,110 @@ export function PayTab() {
       // Ignore clipboard failure
     }
   }
+
+  // Close live recipient search dropdown on outside click
+  useEffect(() => {
+    function onPointerDown(e: MouseEvent) {
+      if (
+        searchWrapRef.current &&
+        !searchWrapRef.current.contains(e.target as Node)
+      ) {
+        setSearchOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, []);
+
+  // Live search-as-you-type autocomplete across private contacts & TekPay @tag directory
+  useEffect(() => {
+    const raw = payeeQuery.trim();
+    const clean = raw.replace(/^@+/, '').toLowerCase();
+
+    // Hide autocomplete once recipient is verified or if pasting a raw 0x/me1 address
+    if (
+      !raw ||
+      didResult ||
+      raw.toLowerCase().startsWith('0x') ||
+      raw.toLowerCase().startsWith('me1') ||
+      /^\d{6,}$/.test(raw)
+    ) {
+      setSearchMatches([]);
+      setSearchOpen(false);
+      return;
+    }
+
+    // Immediate match against user's own private saved contacts (even on 1 char)
+    const localHits = loadLocalContacts(address)
+      .filter(
+        (c) =>
+          !clean ||
+          c.alias.includes(clean) ||
+          c.displayName.toLowerCase().includes(clean)
+      )
+      .slice(0, 4)
+      .map((c) => ({
+        handle: c.alias,
+        displayName: c.displayName,
+        wallet: c.wallet,
+        verified: Boolean(c.meId),
+        source: 'contact' as const,
+      }));
+
+    if (clean.length < 2) {
+      setSearchMatches(localHits);
+      setSearchOpen(localHits.length > 0);
+      return;
+    }
+
+    let alive = true;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/handles?search=${encodeURIComponent(clean)}`,
+          { cache: 'no-store' }
+        );
+        const data = await res.json();
+        if (!alive) return;
+        const dirHits = Array.isArray(data?.results)
+          ? (data.results as Array<{
+              handle: string;
+              displayName: string;
+              wallet: string | null;
+              verified: boolean;
+            }>).map((r) => ({
+              handle: r.handle,
+              displayName: r.displayName,
+              wallet: r.wallet,
+              verified: Boolean(r.verified),
+              source: 'directory' as const,
+            }))
+          : [];
+
+        const seen = new Set<string>();
+        const merged = [...localHits, ...dirHits]
+          .filter((item) => {
+            const key = item.handle.toLowerCase();
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          })
+          .slice(0, 6);
+
+        setSearchMatches(merged);
+        setSearchOpen(merged.length > 0);
+      } catch {
+        if (!alive) return;
+        setSearchMatches(localHits);
+        setSearchOpen(localHits.length > 0);
+      }
+    }, 150);
+
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [payeeQuery, didResult, address]);
 
   // Auto-dismiss transient faucet cancellation/info notices after 6 seconds
   useEffect(() => {
@@ -1427,68 +1530,74 @@ export function PayTab() {
 
       {/* 1. P2P SEND & ME ID ESCROW */}
       {subTab === 'send' && (
-        <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+        <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
           <div className="p-5 sm:p-6 space-y-5">
-            {/* Recipient Lookup */}
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label
-                  htmlFor="payee-lookup-input"
-                  className="text-xs font-semibold text-[#525d6d]"
-                >
-                  Recipient (@tag, ME Pass me1…, ME ID, or 0x wallet)
-                </label>
-                <div className="flex flex-wrap items-center gap-3 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPayeeQuery('@kola');
-                      void verifyPayee('@kola');
-                    }}
-                    className="font-medium text-[#0f4c81] hover:underline cursor-pointer"
-                  >
-                    @kola
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPayeeQuery('@dimka');
-                      void verifyPayee('@dimka');
-                    }}
-                    className="font-medium text-[#0f4c81] hover:underline cursor-pointer"
-                  >
-                    @dimka
-                  </button>
-                </div>
-              </div>
+            {/* Recipient Lookup with Live @tag Search Autocomplete */}
+            <div ref={searchWrapRef} className="relative">
+              <label
+                htmlFor="payee-lookup-input"
+                className="block text-xs font-semibold text-[#525d6d]"
+              >
+                Recipient (@tag, ME Pass me1…, ME ID, or 0x wallet)
+              </label>
 
               <div className="mt-1.5 flex gap-2">
-                <input
-                  id="payee-lookup-input"
-                  type="text"
-                  value={payeeQuery}
-                  onChange={(e) => {
-                    setPayeeQuery(e.target.value);
-                    // Invalidate previous verified lookup immediately so stale payee is never sent
-                    setDidResult(null);
-                    setTrustUnverified(false);
-                    setSendError(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      void verifyPayee();
-                    }
-                  }}
-                  placeholder="@dimka, me1…, 13-digit ME ID, or 0x…"
-                  className="flex-1 min-w-0 rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm sm:text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
-                />
+                <div className="relative flex-1 min-w-0">
+                  <input
+                    id="payee-lookup-input"
+                    type="text"
+                    autoComplete="off"
+                    value={payeeQuery}
+                    onFocus={() => {
+                      if (searchMatches.length > 0 && !didResult) {
+                        setSearchOpen(true);
+                      }
+                    }}
+                    onChange={(e) => {
+                      setPayeeQuery(e.target.value);
+                      // Invalidate previous verified lookup immediately so stale payee is never sent
+                      setDidResult(null);
+                      setTrustUnverified(false);
+                      setSendError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        setSearchOpen(false);
+                      } else if (e.key === 'Enter') {
+                        e.preventDefault();
+                        setSearchOpen(false);
+                        void verifyPayee();
+                      }
+                    }}
+                    placeholder="Search @tag, paste ME ID, me1… or 0x wallet"
+                    className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] pl-3.5 pr-8 py-2.5 text-sm sm:text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+                  />
+                  {payeeQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPayeeQuery('');
+                        setDidResult(null);
+                        setSearchMatches([]);
+                        setSearchOpen(false);
+                        setSendError(null);
+                      }}
+                      aria-label="Clear recipient"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded-md text-[#94a3b8] hover:text-[#0f172a] hover:bg-black/5 cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
                 <button
                   type="button"
-                  onClick={() => void verifyPayee()}
-                  disabled={lookingUp}
+                  onClick={() => {
+                    setSearchOpen(false);
+                    void verifyPayee();
+                  }}
+                  disabled={lookingUp || !payeeQuery.trim()}
                   aria-busy={lookingUp}
-                  className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
+                  className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-40 transition-colors cursor-pointer"
                 >
                   {lookingUp ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1498,6 +1607,54 @@ export function PayTab() {
                   <span>{lookingUp ? 'Checking…' : 'Verify'}</span>
                 </button>
               </div>
+
+              {/* Live Matching @tag Dropdown (scales cleanly to 100s+ tags) */}
+              {searchOpen && searchMatches.length > 0 && (
+                <div
+                  role="listbox"
+                  aria-label="Matching TekPay recipients"
+                  className="absolute left-0 right-0 z-30 mt-1.5 rounded-xl border border-[#e2e8f0] bg-white shadow-[0_10px_28px_rgba(15,23,42,0.08)] overflow-hidden divide-y divide-[#f1f3f6]"
+                >
+                  {searchMatches.map((match) => (
+                    <button
+                      key={`${match.source}-${match.handle}`}
+                      type="button"
+                      role="option"
+                      aria-selected={false}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        const chosen = `@${match.handle}`;
+                        setPayeeQuery(chosen);
+                        setSearchOpen(false);
+                        void verifyPayee(chosen);
+                      }}
+                      className="w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-3 hover:bg-[#f8f9fb] transition-colors cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#0f172a] flex items-center gap-1.5">
+                          <span className="font-mono">@{match.handle}</span>
+                          {match.verified && (
+                            <CheckCircle2 className="h-3.5 w-3.5 text-[#0f4c81] shrink-0" />
+                          )}
+                          {match.source === 'contact' && (
+                            <span className="rounded-full bg-[#f3f5f8] px-2 py-0.5 text-[10px] font-medium text-[#525d6d]">
+                              Saved contact
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-[11px] text-[#64748b] truncate">
+                          {match.displayName}
+                        </p>
+                      </div>
+                      {match.wallet && (
+                        <span className="text-[11px] font-mono text-[#64748b] shrink-0">
+                          {match.wallet.slice(0, 6)}…{match.wallet.slice(-4)}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Confirmation of Payee Banner (persistent live region) */}
@@ -1688,7 +1845,7 @@ export function PayTab() {
             )}
           </div>
 
-          <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-b-2xl border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs text-[#525d6d]">
                 {sendMode === 'escrow' ? 'Escrow total' : 'Transfer total'}

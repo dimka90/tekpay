@@ -4,6 +4,7 @@ import {
   findHandleRecord,
   listPublicMerchantHandles,
   sanitizePublicHandle,
+  searchPublicHandles,
   upsertHandleRecord,
 } from '@/lib/handles';
 import { verifyMeIdOnHub } from '@/lib/me-hub-verify';
@@ -21,7 +22,15 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const q = (searchParams.get('q') || '').trim();
+  const search = (searchParams.get('search') || '').trim();
   const wallet = (searchParams.get('wallet') || '').trim();
+
+  if (search) {
+    return NextResponse.json({
+      ok: true,
+      results: searchPublicHandles(search, 6),
+    });
+  }
 
   if (wallet) {
     const match = findHandleByWallet(wallet);
