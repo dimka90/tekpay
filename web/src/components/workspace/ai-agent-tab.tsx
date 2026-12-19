@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   SquarePen,
+  Trash2,
   X,
 } from 'lucide-react';
 import { createPublicClient, formatUnits, http, parseUnits } from 'viem';
@@ -368,6 +369,7 @@ export function AiAgentTab({
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [expandedChecks, setExpandedChecks] = useState<Record<string, boolean>>({});
   const scrollAnchorRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -381,6 +383,7 @@ export function AiAgentTab({
         !historyMenuRef.current.contains(e.target as Node)
       ) {
         setHistoryOpen(false);
+        setConfirmClearAll(false);
       }
     }
     document.addEventListener('mousedown', onPointerDown);
@@ -962,6 +965,24 @@ export function AiAgentTab({
     setTimeout(() => inputRef.current?.focus(), 20);
   }
 
+  function deleteThread(threadId: string) {
+    updateThreads((prev) => {
+      const next = prev.filter((t) => t.id !== threadId);
+      if (next.length === 0) setHistoryOpen(false);
+      return next;
+    });
+    if (currentThreadId === threadId) {
+      setCurrentThread(null);
+    }
+  }
+
+  function clearAllThreads() {
+    updateThreads(() => []);
+    setCurrentThread(null);
+    setConfirmClearAll(false);
+    setHistoryOpen(false);
+  }
+
   const isEmpty = messages.length === 0;
 
   const historyDropdown =
@@ -969,7 +990,10 @@ export function AiAgentTab({
       <div ref={historyMenuRef} className="relative">
         <button
           type="button"
-          onClick={() => setHistoryOpen((v) => !v)}
+          onClick={() => {
+            setConfirmClearAll(false);
+            setHistoryOpen((v) => !v);
+          }}
           className="inline-flex items-center gap-1.5 rounded-full border border-[#e5e9f0] bg-white px-3 py-1 text-[11.5px] font-medium text-[#334155] hover:border-[#cfd7e3] hover:text-[#0f172a] transition-colors cursor-pointer"
         >
           <Clock className="h-3 w-3 text-[#64748b]" />
@@ -977,29 +1001,78 @@ export function AiAgentTab({
         </button>
 
         {historyOpen && (
-          <div className="absolute right-0 z-30 mt-1.5 w-64 rounded-xl border border-[#e2e8f0] bg-white shadow-[0_10px_28px_rgba(15,23,42,0.08)] overflow-hidden">
-            <p className="px-3.5 py-2 text-[11px] font-semibold text-[#64748b] border-b border-[#f1f3f6]">
-              Recent chats
-            </p>
-            <div className="max-h-64 overflow-y-auto divide-y divide-[#f1f3f6]">
-              {threads.slice(0, 8).map((thread) => {
+          <div className="absolute right-0 z-30 mt-1.5 w-72 rounded-xl border border-[#e2e8f0] bg-white shadow-[0_10px_28px_rgba(15,23,42,0.08)] overflow-hidden">
+            <div className="px-3.5 py-2 border-b border-[#f1f3f6] flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-[#64748b]">
+                Recent chats
+              </span>
+              {confirmClearAll ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={clearAllThreads}
+                    className="text-[11px] font-semibold text-[#991b1b] hover:underline cursor-pointer"
+                  >
+                    Confirm
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearAll(false)}
+                    className="text-[11px] font-medium text-[#64748b] hover:text-[#0f172a] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearAll(true)}
+                  className="text-[11px] font-medium text-[#64748b] hover:text-[#991b1b] transition-colors cursor-pointer"
+                >
+                  Clear all
+                </button>
+              )}
+            </div>
+            <div className="max-h-72 overflow-y-auto divide-y divide-[#f1f3f6]">
+              {threads.map((thread) => {
                 const selected = currentThreadId === thread.id;
                 return (
-                  <button
+                  <div
                     key={thread.id}
-                    type="button"
-                    onClick={() => {
-                      setCurrentThread(thread.id);
-                      setHistoryOpen(false);
-                    }}
-                    className={`w-full px-3.5 py-2.5 text-left text-xs truncate transition-colors cursor-pointer ${
+                    className={`flex items-center gap-1 pr-1.5 transition-colors ${
                       selected
-                        ? 'bg-[#f3f5f8] font-semibold text-[#0f172a]'
-                        : 'text-[#525d6d] hover:bg-[#f8f9fb] hover:text-[#0f172a]'
+                        ? 'bg-[#f3f5f8]'
+                        : 'hover:bg-[#f8f9fb]'
                     }`}
                   >
-                    {thread.title}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentThread(thread.id);
+                        setConfirmClearAll(false);
+                        setHistoryOpen(false);
+                      }}
+                      className={`flex-1 min-w-0 px-3.5 py-2.5 text-left text-xs truncate cursor-pointer ${
+                        selected
+                          ? 'font-semibold text-[#0f172a]'
+                          : 'text-[#525d6d] hover:text-[#0f172a]'
+                      }`}
+                    >
+                      {thread.title}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteThread(thread.id);
+                      }}
+                      aria-label={`Delete chat "${thread.title}"`}
+                      title="Delete chat"
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#94a3b8] hover:bg-[#fef2f2] hover:text-[#991b1b] transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 );
               })}
             </div>
