@@ -70,12 +70,12 @@ export function SiteNav() {
 
   const isSignedIn = Boolean(address);
   const navLinks = [
-    ...(isSignedIn ? [{ href: '/app', label: 'Personal' }] : []),
+    { href: isSignedIn ? '/app' : '/#personal', label: 'Personal' },
     {
       href: isSignedIn && authMode !== 'guest' ? '/shop' : '/demo-shop',
       label: isSignedIn && authMode !== 'guest' ? 'My Shop' : 'Shop',
     },
-    { href: '/app?tab=ai', label: 'AI' },
+    { href: isSignedIn ? '/app?tab=ai' : '/agents', label: 'AI' },
     { href: '/till', label: 'QR Till' },
     { href: '/proof', label: 'Proof of payment' },
   ];
@@ -106,11 +106,11 @@ export function SiteNav() {
             className="hidden lg:flex items-center gap-1"
           >
             {navLinks.map((item) => {
-              const baseHref = item.href.split('?')[0];
+              const baseHref = item.href.split('?')[0].split('#')[0];
               const isExactApp = item.href === '/app' && pathname === '/app';
               const active =
                 isExactApp ||
-                (baseHref !== '/app' && pathname.startsWith(baseHref));
+                (baseHref !== '/' && baseHref !== '/app' && pathname.startsWith(baseHref));
               return (
                 <Link
                   key={item.label}
