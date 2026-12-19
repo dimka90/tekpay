@@ -8,13 +8,17 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  Maximize2,
   Plus,
+  Printer,
   QrCode,
   RefreshCw,
   Store,
   Wallet,
+  X,
 } from 'lucide-react';
 import { SiteNav } from '@/components/site-nav';
+import { TekPayMark } from '@/components/tekpay-logo';
 import { WorkspaceShell } from '@/components/workspace-shell';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import { formatFiat, type DisplayCurrency } from '@/lib/fx';
@@ -25,13 +29,19 @@ import { fetchAndSyncMyShops } from '@/lib/local-shops-cache';
 const CURRENCIES: DisplayCurrency[] = ['USD', 'EUR', 'NGN'];
 
 const CANONICAL_ORIGIN = 'https://tekpay.up.railway.app';
-const PRESET_AMOUNTS = ['5', '15', '25', '50'] as const;
+const PRESET_AMOUNTS = ['5', '10', '25', '50', '100'] as const;
 
 /**
  * Genuine ISO/IEC 18004 scannable QR code rendered as a crisp vector SVG
  * directly from the live /pay/[orderId] checkout URL.
  */
-function ScannableQrCode({ value }: { value: string }) {
+function ScannableQrCode({
+  value,
+  sizeClass = 'h-52 w-52',
+}: {
+  value: string;
+  sizeClass?: string;
+}) {
   const matrix = useMemo(() => {
     const qr = QRCode.create(value, { errorCorrectionLevel: 'M' });
     const size = qr.modules.size;
@@ -50,26 +60,28 @@ function ScannableQrCode({ value }: { value: string }) {
   const viewSize = matrix.size + quietZone * 2;
 
   return (
-    <div className="rounded-2xl border border-[#e8ecf2] bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-      <svg
-        viewBox={`0 0 ${viewSize} ${viewSize}`}
-        className="h-52 w-52 block"
-        shapeRendering="crispEdges"
-        role="img"
-        aria-label={`Scannable TekPay checkout QR code for ${value}`}
-      >
-        <rect width={viewSize} height={viewSize} fill="#ffffff" />
-        {matrix.cells.map((cell) => (
-          <rect
-            key={`${cell.x}-${cell.y}`}
-            x={cell.x + quietZone}
-            y={cell.y + quietZone}
-            width={1}
-            height={1}
-            fill="#0d1117"
-          />
-        ))}
-      </svg>
+    <div className="inline-block rounded-2xl bg-[#f8f9fb] p-3">
+      <div className="rounded-xl bg-white p-2.5 shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
+        <svg
+          viewBox={`0 0 ${viewSize} ${viewSize}`}
+          className={`${sizeClass} block`}
+          shapeRendering="crispEdges"
+          role="img"
+          aria-label={`Scannable TekPay checkout QR code for ${value}`}
+        >
+          <rect width={viewSize} height={viewSize} fill="#ffffff" />
+          {matrix.cells.map((cell) => (
+            <rect
+              key={`${cell.x}-${cell.y}`}
+              x={cell.x + quietZone}
+              y={cell.y + quietZone}
+              width={1}
+              height={1}
+              fill="#0d1117"
+            />
+          ))}
+        </svg>
+      </div>
     </div>
   );
 }
@@ -96,6 +108,7 @@ export default function MerchantTillPage() {
 
   // Selected target: either a created shop's `id` or `'personal'`
   const [selectedTarget, setSelectedTarget] = useState<string>('personal');
+  const [selectedProdId, setSelectedProdId] = useState<string | null>(null);
 
   const [origin, setOrigin] = useState(CANONICAL_ORIGIN);
   const [item, setItem] = useState('In-Store Counter Purchase');
@@ -104,12 +117,22 @@ export default function MerchantTillPage() {
   const [includePromo, setIncludePromo] = useState(true);
   const [orderSeq, setOrderSeq] = useState(101);
   const [copied, setCopied] = useState(false);
+  const [customerViewOpen, setCustomerViewOpen] = useState(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.location.origin) {
       setOrigin(window.location.origin);
     }
   }, []);
+
+  useEffect(() => {
+    if (!customerViewOpen) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setCustomerViewOpen(false);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [customerViewOpen]);
 
   useEffect(() => {
     if (!isSignedInUser || !address) {
@@ -189,14 +212,17 @@ export default function MerchantTillPage() {
   const receiverVerified = isSignedInUser ? myVerified : true;
 
   const numericAmount = Math.max(0.5, Number(amountInput) || 0);
+  const ngnRate = fx.switchOnrampRate || fx.rates.NGN || 0;
+  const ngnEstimate = ngnRate > 0 ? Math.round(numericAmount * ngnRate) : 0;
   const orderId = `TILL-${orderSeq}`;
+  const cleanItemNote = item.trim() || 'In-Person Payment';
 
   const queryParams = new URLSearchParams({
     merchant: receiverWallet,
     shopName: receiverName,
     amount: numericAmount.toFixed(2),
     token,
-    item: item.trim() || 'In-Person Payment',
+    item: cleanItemNote,
     promo: isKolaWallet && includePromo ? 'HARBOR-WELCOME-15' : 'none',
   });
   if (receiverMeId) {
@@ -218,6 +244,7 @@ export default function MerchantTillPage() {
 
   function handleTargetChange(nextId: string) {
     setSelectedTarget(nextId);
+    setSelectedProdId(null);
     const chosen = myShops.find((s) => s.id === nextId);
     if (chosen) {
       setToken(chosen.defaultToken);
@@ -226,15 +253,15 @@ export default function MerchantTillPage() {
 
   const content = (
     <>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3 no-print">
         <div>
           <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#0f172a]">
             QR Till
           </h1>
           <p className="mt-1 text-sm text-[#525d6d]">
             {isSignedInUser
-              ? 'Select one of your shops or your personal wallet to generate a live scannable payment QR.'
-              : 'Try a live scannable ME Network counter QR code — sign in to receive into your own shops or wallet.'}
+              ? 'Generate an instant counter QR — customers pay via Bank, MoMo, BNB, TRON, or ME Wallet.'
+              : 'Try a live scannable counter QR code — sign in to receive payments straight into your wallet.'}
           </p>
         </div>
 
@@ -242,15 +269,15 @@ export default function MerchantTillPage() {
           {isSignedInUser && (
             <Link
               href="/shop"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f4c81] hover:underline"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f8fafc] transition-colors"
             >
-              <Store className="h-3.5 w-3.5" />
-              <span>{myShops.length > 0 ? 'Manage My Shops' : 'Create My Shop'}</span>
+              <Store className="h-3.5 w-3.5 text-[#0f4c81]" />
+              <span>{myShops.length > 0 ? 'My Shops' : 'Create Shop'}</span>
             </Link>
           )}
           {address && (
             <div
-              className="hidden sm:flex items-center rounded-lg bg-[#f3f5f8] p-0.5"
+              className="hidden sm:flex items-center rounded-lg bg-[#eef1f5] p-0.5"
               role="group"
               aria-label="Display currency"
             >
@@ -276,7 +303,7 @@ export default function MerchantTillPage() {
 
       {/* Signed-out / Guest clarity banner */}
       {!isSignedInUser && (
-        <div className="mb-5 rounded-2xl border border-[#e8ecf2] bg-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-5 rounded-2xl border border-[#e8ecf2] bg-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 no-print">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-[#0f172a]">
               Viewing live demo till ({demoMerchant.name})
@@ -296,84 +323,194 @@ export default function MerchantTillPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
-        {/* Counter Controls */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch no-print">
+        {/* Left: POS Counter Controls */}
         <section className="md:col-span-7 rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col justify-between overflow-hidden">
           <div className="p-5 sm:p-6 space-y-5">
-            {/* Shop / Personal Wallet Selector */}
+            {/* Shop / Personal Wallet Pill Switcher */}
             {isSignedInUser && (
-              <div className="space-y-2.5 pb-4 border-b border-[#f1f3f6]">
+              <div className="space-y-2.5 pb-5 border-b border-[#eef1f5]">
                 <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="till-shop-select"
-                    className="block text-xs font-semibold text-[#525d6d]"
-                  >
+                  <span className="text-xs font-semibold text-[#525d6d]">
                     Receive payment for
-                  </label>
+                  </span>
                   <Link
                     href="/shop"
                     className="inline-flex items-center gap-1 text-xs font-semibold text-[#0f4c81] hover:underline"
                   >
                     <Plus className="h-3 w-3" />
-                    <span>{myShops.length > 0 ? 'Add another shop' : 'Create a shop'}</span>
+                    <span>{myShops.length > 0 ? 'Add shop' : 'Create shop'}</span>
                   </Link>
                 </div>
 
-                <select
-                  id="till-shop-select"
-                  value={selectedTarget}
-                  onChange={(e) => handleTargetChange(e.target.value)}
-                  className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-medium text-[#0f172a] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150 cursor-pointer"
+                <div
+                  role="radiogroup"
+                  aria-label="Receiving destination"
+                  className="flex flex-wrap gap-2"
                 >
-                  {myShops.map((shop) => (
-                    <option key={shop.id} value={shop.id}>
-                      {shop.name}
-                    </option>
-                  ))}
-                  <option value="personal">
-                    Personal wallet ({personalLabel})
-                  </option>
-                </select>
-
-                {myShops.length === 0 && (
-                  <p className="text-[11.5px] text-[#64748b]">
-                    No shops created yet — receiving into your personal wallet. Create a shop in{' '}
-                    <Link href="/shop" className="font-semibold text-[#0f4c81] hover:underline">
-                      My Shop
-                    </Link>{' '}
-                    and it will appear here automatically.
-                  </p>
-                )}
+                  {myShops.map((shop) => {
+                    const active = selectedTarget === shop.id;
+                    return (
+                      <button
+                        key={shop.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => handleTargetChange(shop.id)}
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#0d1117] text-white shadow-[0_1px_2px_rgba(13,17,23,0.16)]'
+                            : 'border border-[#dfe5ee] bg-white text-[#525d6d] hover:border-[#c7d1df] hover:text-[#0f172a]'
+                        }`}
+                      >
+                        <Store className="h-3.5 w-3.5 shrink-0" />
+                        <span>{shop.name}</span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={selectedTarget === 'personal'}
+                    onClick={() => handleTargetChange('personal')}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                      selectedTarget === 'personal'
+                        ? 'bg-[#0d1117] text-white shadow-[0_1px_2px_rgba(13,17,23,0.16)]'
+                        : 'border border-[#dfe5ee] bg-white text-[#525d6d] hover:border-[#c7d1df] hover:text-[#0f172a]'
+                    }`}
+                  >
+                    <Wallet className="h-3.5 w-3.5 shrink-0" />
+                    <span>Personal ({personalLabel})</span>
+                  </button>
+                </div>
 
                 {/* Quick-fill product chips when a created shop is selected */}
                 {activeShop && activeShop.products.length > 0 && (
-                  <div className="pt-1 space-y-1.5">
+                  <div className="pt-1.5 space-y-1.5">
                     <span className="block text-[11px] font-medium text-[#64748b]">
-                      Tap a product from {activeShop.name}:
+                      Quick-fill from {activeShop.name}
                     </span>
                     <div className="flex flex-wrap gap-1.5">
-                      {activeShop.products.slice(0, 6).map((prod) => (
-                        <button
-                          key={prod.id}
-                          type="button"
-                          onClick={() => {
-                            setItem(prod.name);
-                            setAmountInput(String(prod.usdPrice));
-                          }}
-                          className="rounded-lg border border-[#e5e9f0] bg-[#fafbfc] px-2.5 py-1 text-[11.5px] font-medium text-[#0f172a] hover:bg-[#f3f5f8] transition-colors cursor-pointer"
-                        >
-                          {prod.name} ·{' '}
-                          <span className="font-mono font-semibold">
-                            ${prod.usdPrice.toFixed(2)}
-                          </span>
-                        </button>
-                      ))}
+                      {activeShop.products.slice(0, 6).map((prod) => {
+                        const chosen = selectedProdId === prod.id;
+                        return (
+                          <button
+                            key={prod.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedProdId(prod.id);
+                              setItem(prod.name);
+                              setAmountInput(String(prod.usdPrice));
+                            }}
+                            className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer tabular-nums ${
+                              chosen
+                                ? 'bg-[#0f4c81] text-white'
+                                : 'border border-[#e2e8f0] bg-[#f8f9fb] text-[#0f172a] hover:bg-white hover:border-[#cbd5e1]'
+                            }`}
+                          >
+                            <span>{prod.name}</span>
+                            <span className="mx-1 opacity-50">·</span>
+                            <span className="font-semibold">
+                              ${prod.usdPrice.toFixed(2)}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
               </div>
             )}
 
+            {/* Amount & Settlement Asset */}
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label
+                  htmlFor="till-amount-input"
+                  className="text-xs font-semibold text-[#525d6d]"
+                >
+                  Amount to charge
+                </label>
+                <div
+                  role="group"
+                  aria-label="Settlement asset"
+                  className="inline-grid grid-cols-2 rounded-lg bg-[#eef1f5] p-0.5"
+                >
+                  {(['tUSDT', 'MEC'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={token === t}
+                      onClick={() => setToken(t)}
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                        token === t
+                          ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                          : 'text-[#525d6d] hover:text-[#0f172a]'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center rounded-xl border border-[#dfe5ee] bg-white px-3.5 py-2.5 hover:border-[#c7d1df] focus-within:border-[#0d1117] focus-within:ring-[3px] focus-within:ring-[#0d1117]/[0.06] transition-[border-color,box-shadow] duration-150">
+                <input
+                  id="till-amount-input"
+                  type="number"
+                  min="0.5"
+                  step="0.5"
+                  value={amountInput}
+                  onChange={(e) => {
+                    setSelectedProdId(null);
+                    setAmountInput(e.target.value);
+                  }}
+                  placeholder="0.00"
+                  className="w-full min-w-0 border-0 bg-transparent font-sans text-2xl font-bold tracking-[-0.02em] text-[#0f172a] placeholder:text-[#cbd5e1] tabular-nums focus:outline-none"
+                />
+                <span className="ml-2 shrink-0 rounded-lg bg-[#f3f5f8] px-2.5 py-1 text-xs font-semibold text-[#0f172a]">
+                  {token}
+                </span>
+              </div>
+
+              {/* Balanced One-Tap Presets */}
+              <div className="mt-2.5 grid grid-cols-5 gap-1.5">
+                {PRESET_AMOUNTS.map((preset) => {
+                  const active = amountInput === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setSelectedProdId(null);
+                        setAmountInput(preset);
+                      }}
+                      className={`rounded-lg py-1.5 text-xs font-sans font-semibold tabular-nums transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#0d1117] text-white'
+                          : 'border border-[#e5e9f0] bg-white text-[#525d6d] hover:border-[#cbd5e1] hover:text-[#0f172a]'
+                      }`}
+                    >
+                      ${preset}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {ngnEstimate > 0 && (
+                <p className="mt-2 text-xs text-[#64748b] tabular-nums">
+                  Customer sees{' '}
+                  <span className="font-semibold text-[#0f172a]">
+                    {formatFiat(numericAmount, currency, fx.rates)}
+                  </span>
+                  {currency !== 'NGN' && (
+                    <span> · ≈ ₦{ngnEstimate.toLocaleString()}</span>
+                  )}
+                </p>
+              )}
+            </div>
+
+            {/* Item / Payment Note */}
             <div>
               <label
                 htmlFor="till-item-input"
@@ -385,139 +522,49 @@ export default function MerchantTillPage() {
                 id="till-item-input"
                 type="text"
                 value={item}
-                onChange={(e) => setItem(e.target.value)}
+                onChange={(e) => {
+                  setSelectedProdId(null);
+                  setItem(e.target.value);
+                }}
                 placeholder="e.g. Coffee & Pastry Counter Order"
-                className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+                className="mt-1.5 h-11 w-full rounded-xl border border-[#dfe5ee] bg-white px-3.5 text-sm text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#c7d1df] focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.06] focus:outline-none transition-[border-color,box-shadow] duration-150"
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="till-amount-input"
-                  className="block text-xs font-semibold text-[#525d6d]"
-                >
-                  Amount ({token})
-                </label>
+            {isKolaWallet && (
+              <label className="pt-4 border-t border-[#eef1f5] flex items-center justify-between gap-3 text-xs cursor-pointer">
+                <div>
+                  <p className="font-semibold text-[#0f172a]">
+                    Allow 1-per-ME-ID welcome discount (-15%)
+                  </p>
+                  <p className="text-[#525d6d] mt-0.5">
+                    Code <code className="font-mono text-[#0f172a]">HARBOR-WELCOME-15</code> · Sybil-proof on ME Hub
+                  </p>
+                </div>
                 <input
-                  id="till-amount-input"
-                  type="number"
-                  min="0.5"
-                  step="0.5"
-                  value={amountInput}
-                  onChange={(e) => setAmountInput(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums hover:border-[#cfd7e3] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+                  type="checkbox"
+                  checked={includePromo}
+                  onChange={(e) => setIncludePromo(e.target.checked)}
+                  className="h-4 w-4 accent-[#0d1117] cursor-pointer shrink-0"
                 />
-                <div className="mt-2 flex items-center gap-1.5">
-                  {PRESET_AMOUNTS.map((preset) => {
-                    const active = amountInput === preset;
-                    return (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setAmountInput(preset)}
-                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold font-mono tabular-nums transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#0d1117] text-white'
-                            : 'bg-[#f3f5f8] text-[#525d6d] hover:text-[#0f172a]'
-                        }`}
-                      >
-                        {preset}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <span className="block text-xs font-semibold text-[#525d6d]">
-                  Settlement asset
-                </span>
-                <div
-                  role="group"
-                  aria-label="Settlement asset"
-                  className="mt-1.5 grid grid-cols-2 rounded-xl bg-[#f3f5f8] p-1"
-                >
-                  {(['tUSDT', 'MEC'] as const).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      aria-pressed={token === t}
-                      onClick={() => setToken(t)}
-                      className={`rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                        token === t
-                          ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
-                          : 'text-[#525d6d] hover:text-[#0f172a]'
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
-                <p className="mt-2 text-xs text-[#525d6d]">
-                  Settled via <code className="font-mono text-[11px]">TekPayEscrow</code>
-                </p>
-              </div>
-            </div>
-
-            {/* Counter Settlement Rules */}
-            <div className="pt-4 border-t border-[#f1f3f6] space-y-3 text-xs">
-              {isKolaWallet && (
-                <label className="flex items-center justify-between gap-3 cursor-pointer">
-                  <div>
-                    <p className="font-semibold text-[#0f172a]">
-                      Allow 1-per-ME-ID welcome discount (-15%)
-                    </p>
-                    <p className="text-[#525d6d] mt-0.5">
-                      Code <code className="font-mono text-[#0f172a]">HARBOR-WELCOME-15</code> · Sybil-proof on ME Hub
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={includePromo}
-                    onChange={(e) => setIncludePromo(e.target.checked)}
-                    className="h-4 w-4 accent-[#0d1117] cursor-pointer shrink-0"
-                  />
-                </label>
-              )}
-
-              <div
-                className={`${
-                  isKolaWallet ? 'pt-3 border-t border-[#f1f3f6]' : ''
-                } grid grid-cols-2 gap-3`}
-              >
-                <div>
-                  <p className="text-[#525d6d]">
-                    {isSignedInUser ? 'Receiving wallet (yours)' : 'Demo merchant wallet'}
-                  </p>
-                  <p className="mt-0.5 font-mono font-semibold text-[#0f172a]">
-                    {receiverWallet.slice(0, 6)}…{receiverWallet.slice(-4)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[#525d6d]">Escrow protection</p>
-                  <p className="mt-0.5 font-semibold text-[#0f172a]">
-                    60-min auto-refund
-                  </p>
-                </div>
-              </div>
-            </div>
+              </label>
+            )}
           </div>
 
-          {/* Quiet Hairline Summary Footer */}
-          <div className="border-t border-[#f1f3f6] px-5 sm:px-6 py-4 bg-[#fafbfc] flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-xs text-[#525d6d]">
-                Payer sees ({currency})
-              </p>
-              <p className="mt-0.5 text-lg font-bold text-[#0f172a] tabular-nums">
-                {formatFiat(numericAmount, currency, fx.rates)}
-              </p>
+          {/* Clean Settlement Footer */}
+          <div className="border-t border-[#eef1f5] px-5 sm:px-6 py-4 bg-[#fafbfc] flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs">
+              <span className="text-[#64748b]">
+                {isSignedInUser ? 'Payouts → ' : 'Demo merchant → '}
+              </span>
+              <span className="font-mono font-semibold text-[#0f172a]">
+                {receiverWallet.slice(0, 6)}…{receiverWallet.slice(-4)}
+              </span>
             </div>
             <button
               type="button"
               onClick={() => setOrderSeq((n) => n + 1)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f3f5f8] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f3f5f8] transition-colors cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5 text-[#525d6d]" />
               <span>New Order ({orderId})</span>
@@ -525,34 +572,69 @@ export default function MerchantTillPage() {
           </div>
         </section>
 
-        {/* Live Scannable QR Sheet */}
-        <section className="md:col-span-5 rounded-2xl border border-[#e8ecf2] bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col items-center justify-between text-center">
-          <div className="w-full flex flex-col items-center">
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0f4c81]">
-              {receiverVerified && <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />}
-              <span>{receiverName}</span>
+        {/* Right: Counter QR Standee Card */}
+        <section className="md:col-span-5 rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col justify-between overflow-hidden">
+          {/* Standee Brand Header */}
+          <div className="border-b border-[#eef1f5] bg-[#fafbfc] px-5 py-3.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <TekPayMark className="h-6 w-6 rounded-md shrink-0" />
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#0f172a] truncate flex items-center gap-1">
+                  <span className="truncate">{receiverName}</span>
+                  {receiverVerified && (
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                  )}
+                </p>
+                <p className="font-mono text-[10.5px] text-[#64748b] truncate">
+                  {receiverMeId
+                    ? `ME ID #${receiverMeId}`
+                    : activeShop
+                      ? `/shop/${activeShop.slug}`
+                      : `${receiverWallet.slice(0, 6)}…${receiverWallet.slice(-4)}`}
+                </p>
+              </div>
             </div>
-            <p className="mt-0.5 font-mono text-[11px] text-[#525d6d]">
-              {receiverMeId
-                ? `ME ID #${receiverMeId}`
-                : activeShop
-                  ? `/shop/${activeShop.slug} · ME Network`
-                  : `${receiverWallet.slice(0, 6)}…${receiverWallet.slice(-4)} · ME Network`}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                <span>Ready</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setCustomerViewOpen(true)}
+                aria-label="Open full-screen customer QR display"
+                title="Customer display"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#e2e8f0] bg-white text-[#525d6d] hover:text-[#0f172a] hover:bg-[#f3f5f8] transition-colors cursor-pointer"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Center Amount + Live QR */}
+          <div className="px-5 py-5 flex flex-col items-center text-center">
+            <p className="font-sans text-[28px] leading-tight font-bold tracking-[-0.03em] text-[#0f172a] tabular-nums">
+              {formatFiat(numericAmount, currency, fx.rates)}
+            </p>
+            <p className="mt-0.5 text-xs text-[#525d6d] tabular-nums max-w-[260px] truncate">
+              {numericAmount.toFixed(2)} {token} · {cleanItemNote}
             </p>
 
             <div className="mt-4">
               <ScannableQrCode value={fullPayUrl} />
             </div>
 
-            <p className="mt-4 text-xl font-bold text-[#0f172a] font-mono tabular-nums">
-              {numericAmount.toFixed(2)} {token}
+            <p className="mt-3.5 text-[11px] font-medium text-[#64748b]">
+              Scan with phone camera ·{' '}
+              <span className="font-mono text-[#0f172a]">{orderId}</span>
             </p>
-            <p className="mt-0.5 text-xs text-[#525d6d] tabular-nums">
-              ≈ {formatFiat(numericAmount, currency, fx.rates)} · {orderId}
+            <p className="mt-1 text-[11px] text-[#94a3b8]">
+              Bank &amp; MoMo (10 countries) · BNB · TRON · ME Wallet
             </p>
           </div>
 
-          <div className="mt-5 w-full flex flex-col gap-2">
+          {/* Standee Action Buttons */}
+          <div className="px-5 pb-5 space-y-2">
             <Link
               href={payPath}
               className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors"
@@ -561,26 +643,126 @@ export default function MerchantTillPage() {
               <span>Open Payer Checkout</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </Link>
-            <button
-              type="button"
-              onClick={() => void copyShareLink()}
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-4 py-2.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
-            >
-              {copied ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-emerald-700" />
-                  <span>Payment Link Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5 text-[#525d6d]" />
-                  <span>Copy Shareable Link</span>
-                </>
-              )}
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => void copyShareLink()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8fafc] transition-colors cursor-pointer"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5 text-[#64748b]" />
+                    <span>Copy link</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCustomerViewOpen(true)}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8fafc] transition-colors cursor-pointer"
+              >
+                <Maximize2 className="h-3.5 w-3.5 text-[#0f4c81]" />
+                <span>Customer view</span>
+              </button>
+            </div>
           </div>
         </section>
       </div>
+
+      {/* Full-Screen Customer Counter Display & Printable Standee */}
+      {customerViewOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Customer QR payment display"
+          className="fixed inset-0 z-50 grid place-items-center bg-[#0d1117]/60 backdrop-blur-xs p-4"
+          onClick={() => setCustomerViewOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl border border-[#e8ecf2] bg-white p-6 sm:p-7 text-center shadow-[0_24px_60px_rgba(15,23,42,0.28)] space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <TekPayMark className="h-7 w-7 rounded-lg shrink-0" />
+                <span className="text-sm font-bold text-[#0f172a] truncate">
+                  {receiverName}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCustomerViewOpen(false)}
+                aria-label="Close customer display"
+                className="no-print inline-flex h-8 w-8 items-center justify-center rounded-xl text-[#64748b] hover:bg-[#f3f5f8] hover:text-[#0f172a] transition-colors cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div>
+              <p className="font-sans text-3xl font-bold tracking-[-0.03em] text-[#0f172a] tabular-nums">
+                {formatFiat(numericAmount, currency, fx.rates)}
+              </p>
+              <p className="mt-1 text-xs text-[#525d6d] tabular-nums">
+                {numericAmount.toFixed(2)} {token}
+                {currency !== 'NGN' && ngnEstimate > 0
+                  ? ` · ≈ ₦${ngnEstimate.toLocaleString()}`
+                  : ''}
+              </p>
+              <p className="mt-1 text-xs font-medium text-[#0f172a]">
+                {cleanItemNote}
+              </p>
+            </div>
+
+            <div className="flex justify-center">
+              <ScannableQrCode value={fullPayUrl} sizeClass="h-60 w-60" />
+            </div>
+
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-[#0f172a]">
+                Scan to pay with TekPay
+              </p>
+              <p className="text-[11px] text-[#64748b]">
+                Bank &amp; MoMo (10 countries) · BNB · TRON · ME Wallet
+              </p>
+              <p className="font-mono text-[11px] text-[#94a3b8]">{orderId}</p>
+            </div>
+
+            <div className="no-print grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f8fafc] transition-colors cursor-pointer"
+              >
+                <Printer className="h-3.5 w-3.5 text-[#525d6d]" />
+                <span>Print QR</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void copyShareLink()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-3.5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>Link copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>Copy link</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 
