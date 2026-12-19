@@ -8,7 +8,6 @@ import {
   CreditCard,
   ExternalLink,
   Loader2,
-  RefreshCw,
   ShieldCheck,
   Sparkles,
   Tag,
@@ -37,12 +36,14 @@ import {
   executeBscToMeBridgeOnChain,
   executeTronToMeBridgeOnChain,
   getTronLinkAddress,
+  hexToMeBech32,
   isTronLinkInstalled,
   MIN_BRIDGE_AMOUNT,
   type BridgeChain,
   type BridgeTokenSymbol,
 } from '@/lib/me-bridge';
 import {
+  explorerAddressUrl,
   explorerTxUrl,
   isContractsDeployed,
   VERIFIED_MERCHANTS,
@@ -551,32 +552,31 @@ export default function HostedPayPage({
         switchSettledRef.current = true;
         const cfg = getSwitchCountry(next.country);
         const localLabel = formatSwitchCurrency(next.sourceAmount, cfg);
-        const txRef = next.bridgeTxHash || next.reference;
-        const expUrl = next.bridgeExplorerUrl || null;
+        const merchantMeAddr = hexToMeBech32(merchantWallet) || merchantWallet;
+        const meExplorerUrl = explorerAddressUrl(merchantMeAddr, 'mainnet');
+        const txRef = next.reference;
         const rec: StoredOrderReceipt = {
           txHash: txRef,
-          channel: `${cfg.name} ${cfg.channelLabel} (${localLabel}) → ${
-            next.bridgeStatus === 'bridged' ? 'ME Mainnet' : 'BNB Chain'
-          }`,
-          explorerUrl: expUrl || '',
-          explorerLabel: expUrl ? 'BscScan' : 'Switch Ref',
+          channel: `${cfg.name} ${cfg.channelLabel} (${localLabel}) · ME Network`,
+          explorerUrl: meExplorerUrl,
+          explorerLabel: 'ME Explorer',
         };
         persistOrderReceipt(rec);
         persistSwitchSession(null);
         setSwitchSession(null);
         setPaidTx(rec.txHash);
         setPaidChannel(rec.channel);
-        setPaidExplorerUrl(expUrl);
-        setPaidExplorerLabel(rec.explorerLabel);
+        setPaidExplorerUrl(meExplorerUrl);
+        setPaidExplorerLabel('ME Explorer');
         addActivity({
           title: matchedMerchant.name,
           subtitle: `${itemName} · Paid ${localLabel} (${cfg.name})`,
           amountLabel: localLabel,
           direction: 'out',
           status: 'Settled',
-          txHash: next.bridgeTxHash || undefined,
-          explorerUrl: expUrl || undefined,
-          explorerLabel: expUrl ? 'BscScan' : undefined,
+          txHash: txRef,
+          explorerUrl: meExplorerUrl,
+          explorerLabel: 'ME Explorer',
         });
         await recordOrderForMerchant({
           amountUsd: rawAmount,
@@ -584,8 +584,8 @@ export default function HostedPayPage({
           method: cfg.channel === 'MOBILEMONEY' ? 'Mobile Money' : 'Naira',
           channel: `${cfg.name} ${cfg.channelLabel} (Switch)`,
           txHash: txRef,
-          explorerUrl: expUrl,
-          explorerLabel: expUrl ? 'BscScan' : null,
+          explorerUrl: meExplorerUrl,
+          explorerLabel: 'ME Explorer',
           status: 'Paid',
         });
         return;
@@ -1749,17 +1749,16 @@ export default function HostedPayPage({
                         </button>
                       </div>
                     ) : (
-                      <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f3f5f8] px-3.5 py-2.5 text-[#334155]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#f3f5f8] px-3.5 py-2.5 text-[#334155]">
                         <span className="inline-flex items-center gap-1.5 font-medium">
                           <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0f4c81] shrink-0" />
                           <span>
-                            {switchSession.bridgeStatus === 'submitted'
-                              ? 'Bridge tx submitted — confirming…'
-                              : switchSession.switchStatus === 'completed'
-                                ? 'Settling to merchant…'
-                                : switchSession.switchStatus === 'processing'
-                                  ? 'Payment detected…'
-                                  : 'Waiting for payment…'}
+                            {switchSession.bridgeStatus === 'submitted' ||
+                            switchSession.switchStatus === 'completed'
+                              ? 'Payment received — settling to merchant…'
+                              : switchSession.switchStatus === 'processing'
+                                ? 'Payment detected…'
+                                : 'Waiting for your transfer…'}
                           </span>
                         </span>
                         <button
@@ -1768,12 +1767,22 @@ export default function HostedPayPage({
                           onClick={() =>
                             void pollSwitchCheckout(switchSession.reference)
                           }
-                          className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline cursor-pointer"
+                          className={
+                            switchSession.switchStatus === 'waiting'
+                              ? 'inline-flex items-center gap-1.5 rounded-lg bg-[#0d1117] px-3 py-1.5 text-[11.5px] font-semibold text-white hover:bg-[#1f2937] disabled:opacity-60 transition-colors cursor-pointer'
+                              : 'inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline cursor-pointer'
+                          }
                         >
-                          <RefreshCw
-                            className={`h-3 w-3 ${switchPolling ? 'animate-spin' : ''}`}
-                          />
-                          <span>Check</span>
+                          {switchPolling && (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          )}
+                          <span>
+                            {switchPolling
+                              ? 'Checking…'
+                              : switchSession.switchStatus === 'waiting'
+                                ? 'I have sent it'
+                                : 'Refresh'}
+                          </span>
                         </button>
                       </div>
                     )}

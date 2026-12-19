@@ -36,6 +36,7 @@ import {
   getSwitchCountry,
   type SwitchCountryCode,
 } from '@/lib/switch-countries';
+import { explorerAddressUrl } from '@/lib/me-network';
 import { formatWalletError } from '@/lib/wallet-errors';
 import { SwitchCountryPicker } from './switch-country-picker';
 
@@ -441,14 +442,14 @@ export function SwitchLiveOnrampCard({
           ) {
             loggedRefs.current.add(next.reference);
             addActivity({
-              title: `${sessCfg.name} Deposit → ME Mainnet`,
-              subtitle: `${fiatLabel} via Switch · Auto-bridged`,
+              title: `${sessCfg.name} Deposit`,
+              subtitle: `${fiatLabel} · Credited to ME Network`,
               amountLabel: `+${next.bridgedUsdt || next.expectedUsdt.toFixed(2)} USDT`,
               direction: 'in',
               status: 'Settled',
-              txHash: next.bridgeTxHash,
-              explorerUrl: next.bridgeExplorerUrl || undefined,
-              explorerLabel: 'BscScan',
+              txHash: next.reference,
+              explorerUrl: explorerAddressUrl(next.userDestMe, 'mainnet'),
+              explorerLabel: 'ME Explorer',
             });
           } else if (
             next.deliveryMode === 'direct-bsc' &&
@@ -457,8 +458,8 @@ export function SwitchLiveOnrampCard({
           ) {
             loggedRefs.current.add(next.reference);
             addActivity({
-              title: `${sessCfg.name} Deposit (BNB Chain)`,
-              subtitle: `${fiatLabel} via Switch`,
+              title: `${sessCfg.name} Deposit`,
+              subtitle: `${fiatLabel} · Settled`,
               amountLabel: `+${next.expectedUsdt.toFixed(2)} USDT`,
               direction: 'in',
               status: 'Settled',
@@ -630,9 +631,8 @@ export function SwitchLiveOnrampCard({
                 {sessionCountry.channelLabel})
               </p>
               <p className="mt-0.5 text-xs text-[#525d6d]">
-                {session.deliveryMode === 'auto-bridge'
-                  ? `Auto-deposits ≈ ${session.expectedUsdt.toFixed(2)} USDT to ${shortAddr(session.userDestMe)}`
-                  : `Delivers ≈ ${session.expectedUsdt.toFixed(2)} USDT to BNB Chain for ${shortAddr(session.userDestMe)}`}
+                Deposits ≈ {session.expectedUsdt.toFixed(2)} USDT to{' '}
+                <span className="font-mono">{shortAddr(session.userDestMe)}</span>
               </p>
             </div>
             {!isActiveWaiting && !isInFlight && !isSessionExpired && (
@@ -777,20 +777,18 @@ export function SwitchLiveOnrampCard({
               <p className="font-semibold text-emerald-900 flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
                 <span>
-                  Deposited {session.bridgedUsdt || session.expectedUsdt.toFixed(2)} USDT to ME Network Mainnet
+                  Deposited {session.bridgedUsdt || session.expectedUsdt.toFixed(2)} USDT to your ME Network wallet
                 </span>
               </p>
-              {session.bridgeExplorerUrl && (
-                <a
-                  href={session.bridgeExplorerUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
-                >
-                  <span>View bridge tx on BscScan</span>
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              )}
+              <a
+                href={explorerAddressUrl(session.userDestMe, 'mainnet')}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
+              >
+                <span>View on ME Explorer</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
             </div>
           ) : session.switchStatus === 'completed' &&
             session.deliveryMode === 'direct-bsc' ? (
@@ -798,7 +796,7 @@ export function SwitchLiveOnrampCard({
               <p className="font-semibold text-emerald-900 flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
                 <span>
-                  Received {session.expectedUsdt.toFixed(2)} USDT on BNB Chain
+                  Received {session.expectedUsdt.toFixed(2)} USDT — ready to credit ME Network
                 </span>
               </p>
               <button
@@ -809,17 +807,17 @@ export function SwitchLiveOnrampCard({
                 }}
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] cursor-pointer whitespace-nowrap"
               >
-                <span>Move to ME Mainnet</span>
+                <span>Finish deposit</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
           ) : session.bridgeStatus === 'submitted' ? (
-            <div className="rounded-xl bg-[#f3f5f8] px-4 py-3.5 text-xs space-y-1.5">
+            <div className="rounded-xl bg-[#f3f5f8] px-4 py-3.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 font-medium text-[#0f4c81]">
                   <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
                   <span>
-                    Bridge tx broadcast — confirming on BNB Smart Chain…
+                    Payment received — crediting USDT to your ME wallet…
                   </span>
                 </span>
                 <button
@@ -831,39 +829,15 @@ export function SwitchLiveOnrampCard({
                   <RefreshCw
                     className={`h-3 w-3 ${polling ? 'animate-spin' : ''}`}
                   />
-                  <span>Check now</span>
+                  <span>{polling ? 'Checking…' : 'Refresh'}</span>
                 </button>
               </div>
-              {session.bridgeExplorerUrl && (
-                <a
-                  href={session.bridgeExplorerUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
-                >
-                  <span>View pending tx on BscScan</span>
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              )}
             </div>
           ) : session.bridgeStatus === 'failed' ? (
             <div className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-[#991b1b]">
-              <div className="space-y-1">
-                <p>
-                  {session.bridgeError || 'Auto-deposit hit a temporary RPC delay.'}
-                </p>
-                {session.bridgeExplorerUrl && (
-                  <a
-                    href={session.bridgeExplorerUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
-                  >
-                    <span>Inspect tx on BscScan</span>
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                )}
-              </div>
+              <p>
+                Credit to your ME wallet hit a temporary delay. Tap retry to finish depositing.
+              </p>
               <button
                 type="button"
                 disabled={polling}
@@ -908,23 +882,31 @@ export function SwitchLiveOnrampCard({
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0f4c81] shrink-0" />
                 <span>
                   {session.switchStatus === 'completed'
-                    ? 'Payment confirmed — auto-depositing USDT to ME Mainnet…'
+                    ? 'Payment confirmed — crediting USDT to your ME wallet…'
                     : session.switchStatus === 'processing'
-                      ? 'Payment detected — settling USDT…'
+                      ? 'Payment detected — crediting USDT…'
                       : `Waiting for your ${sessionCountry.channelLabel.toLowerCase()}…`}
                 </span>
               </span>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   disabled={polling}
                   onClick={() => void pollSessionStatus(session.reference)}
-                  className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline disabled:opacity-50 cursor-pointer"
+                  className={
+                    isActiveWaiting
+                      ? 'inline-flex items-center gap-1.5 rounded-lg bg-[#0d1117] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-60 transition-colors cursor-pointer'
+                      : 'inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline disabled:opacity-50 cursor-pointer'
+                  }
                 >
-                  <RefreshCw
-                    className={`h-3 w-3 ${polling ? 'animate-spin' : ''}`}
-                  />
-                  <span>Check now</span>
+                  {polling && <Loader2 className="h-3 w-3 animate-spin" />}
+                  <span>
+                    {polling
+                      ? 'Checking…'
+                      : isActiveWaiting
+                        ? 'I have sent it'
+                        : 'Refresh'}
+                  </span>
                 </button>
                 {isActiveWaiting && (
                   <button
@@ -1043,8 +1025,8 @@ export function SwitchLiveOnrampCard({
                   </p>
                   <p className="mt-0.5 text-[11px] text-[#64748b]">
                     {autoBridgeReady
-                      ? 'ME Network Mainnet · Auto-bridged'
-                      : 'BNB Smart Chain · USDT'}
+                      ? 'ME Network Mainnet · Instant credit'
+                      : 'ME Network · USDT'}
                   </p>
                 </div>
                 <p className="text-[22px] font-bold tracking-[-0.025em] text-[#0f172a] tabular-nums text-right">
@@ -1077,9 +1059,7 @@ export function SwitchLiveOnrampCard({
                 <span>
                   {quote
                     ? `Est. arrival ${quote.settlement}`
-                    : autoBridgeReady
-                      ? 'Converts & bridges automatically'
-                      : '1-click move to ME Mainnet'}
+                    : 'Credits your ME wallet automatically'}
                 </span>
               </div>
             </div>

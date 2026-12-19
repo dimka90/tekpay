@@ -24,7 +24,7 @@ export const ME_MAINNET_EVM_RPC =
 export const ME_MAINNET_HUB_REST =
   process.env.ME_MAINNET_HUB_REST_URL || 'https://hub-api.me-network.me';
 export const ME_MAINNET_EXPLORER_URL =
-  process.env.NEXT_PUBLIC_ME_MAINNET_EXPLORER_URL || 'https://explorer.me-network.me';
+  process.env.NEXT_PUBLIC_ME_MAINNET_EXPLORER_URL || 'https://explorer.mec.me';
 
 export const ZERO_ADDRESS =
   '0x0000000000000000000000000000000000000000' as const;
@@ -128,18 +128,26 @@ export function explorerTxUrl(
   txHash: string,
   network: MeNetworkKind = 'testnet'
 ): string {
-  const base =
-    network === 'mainnet' ? ME_MAINNET_EXPLORER_URL : ME_EXPLORER_URL;
-  return `${base.replace(/\/$/, '')}/tx/${txHash}`;
+  const base = (
+    network === 'mainnet' ? ME_MAINNET_EXPLORER_URL : ME_EXPLORER_URL
+  ).replace(/\/$/, '');
+  if (network === 'mainnet') {
+    return `${base}/en-US/transactions/${txHash.replace(/^0x/i, '')}`;
+  }
+  return `${base}/tx/${txHash}`;
 }
 
 export function explorerAddressUrl(
   address: string,
   network: MeNetworkKind = 'testnet'
 ): string {
-  const base =
-    network === 'mainnet' ? ME_MAINNET_EXPLORER_URL : ME_EXPLORER_URL;
-  return `${base.replace(/\/$/, '')}/address/${address}`;
+  const base = (
+    network === 'mainnet' ? ME_MAINNET_EXPLORER_URL : ME_EXPLORER_URL
+  ).replace(/\/$/, '');
+  if (network === 'mainnet') {
+    return `${base}/en-US/accountDetails/${encodeURIComponent(address)}`;
+  }
+  return `${base}/address/${encodeURIComponent(address)}`;
 }
 
 export interface VerifiedMerchantProfile {

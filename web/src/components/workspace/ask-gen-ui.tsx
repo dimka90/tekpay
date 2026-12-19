@@ -76,7 +76,7 @@ export function GenUiDepositWidget({
         {activeTab === 'live'
           ? 'Live · Switch (10 countries)'
           : activeTab === 'crypto'
-            ? 'BNB Chain & TRON · ME Bridge'
+            ? 'BNB Chain & TRON · Deposit'
             : 'Testnet · Paystack'}
       </span>
       <div

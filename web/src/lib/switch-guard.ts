@@ -29,6 +29,7 @@ const TRUSTED_EXPLORER_HOSTS = new Set([
   'www.tronscan.org',
   'explorer-testnet.me',
   'www.explorer-testnet.me',
+  'explorer.mec.me',
   'explorer.me-network.me',
 ]);
 
