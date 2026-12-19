@@ -38,15 +38,15 @@ export default function HomePage() {
                   </span>
                 </h1>
 
-                <p className="mt-6 text-[15.5px] sm:text-[16.5px] font-normal text-[#525d6d] leading-[1.68] max-w-[460px]">
+                <p className="mt-6 text-[15.5px] sm:text-[16.5px] font-normal text-[#525d6d] leading-[1.68] max-w-[465px]">
                   Fund your <strong className="font-semibold text-[#0d1117]">ME Network</strong>{' '}
                   wallet via Bank &amp; Mobile Money across{' '}
                   <strong className="font-semibold text-[#0d1117]">10 African countries</strong>,{' '}
                   <strong className="font-semibold text-[#0d1117]">BNB</strong>, or{' '}
                   <strong className="font-semibold text-[#0d1117]">TRON</strong>. Send{' '}
                   <strong className="font-semibold text-[#0d1117]">MEC &amp; USDT</strong>, cash
-                  out straight to Nigerian banks, launch a shop, or pay with{' '}
-                  <strong className="font-semibold text-[#0d1117]">Ask TekPay AI</strong>.
+                  out to Nigerian banks, launch a shop, or do it all with{' '}
+                  <strong className="font-semibold text-[#0d1117]">AI</strong>.
                 </p>
 
                 <div className="mt-8 flex flex-wrap items-center gap-5">

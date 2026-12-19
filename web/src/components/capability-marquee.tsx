@@ -20,7 +20,7 @@ const ITEMS = [
   { icon: Globe, label: '10 African Countries · Bank & MoMo', tag: 'Live' },
   { icon: Coins, label: 'BNB Chain & TRON Deposits' },
   { icon: Building2, label: 'Instant Nigerian Bank Withdrawals' },
-  { icon: Bot, label: 'Ask TekPay AI · Gen UI', tag: 'Smart' },
+  { icon: Bot, label: 'AI Assistant · Gen UI', tag: 'Smart' },
   { icon: Store, label: 'Multi-Shop Storefronts' },
   { icon: Code2, label: 'Interactive Embed Studio', tag: 'checkout.js' },
   { icon: QrCode, label: 'Counter QR Till' },

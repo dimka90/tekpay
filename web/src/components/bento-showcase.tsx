@@ -57,10 +57,10 @@ const PILLARS = [
     cta: 'Open My Shop',
   },
   {
-    title: 'Ask TekPay AI & ME ID guardrails',
-    body: 'Check balances, verify @tags, and draft payments in plain English—backed by hard on-chain spend caps and spoofed-payee protection.',
+    title: 'AI assistant & ME ID guardrails',
+    body: 'Deposit, withdraw, check balances, verify @tags, or send payments in plain English—backed by hard on-chain spend caps and spoofed-payee protection.',
     href: '/app?tab=ai',
-    cta: 'Try Ask TekPay',
+    cta: 'Open AI',
   },
 ];
 

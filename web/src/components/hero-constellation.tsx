@@ -74,7 +74,7 @@ const PHASES: ConstellationPhase[] = [
   {
     id: 'agent-checking',
     converting: true,
-    walletBadge: 'ASK TEKPAY',
+    walletBadge: 'AI',
     walletAsset: '25.00 USDT',
     walletStatus: 'Checking ME ID & spend cap…',
     walletFooter: 'Plain-English AI · Guardrailed',
@@ -92,7 +92,7 @@ const PHASES: ConstellationPhase[] = [
   {
     id: 'agent-settled',
     converting: false,
-    walletBadge: 'ASK TEKPAY',
+    walletBadge: 'AI',
     walletAsset: '25.00 USDT',
     walletStatus: 'Settled on ME Network.',
     walletFooter: 'Spoofed payees blocked on-chain',

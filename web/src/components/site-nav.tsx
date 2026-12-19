@@ -71,7 +71,7 @@ export function SiteNav() {
   const navLinks = [
     { href: '/app', label: 'Personal' },
     { href: '/shop', label: 'My Shop' },
-    { href: '/app?tab=ai', label: 'Ask TekPay' },
+    { href: '/app?tab=ai', label: 'AI' },
     { href: '/till', label: 'QR Till' },
     { href: '/proof', label: 'Proof of payment' },
   ];
