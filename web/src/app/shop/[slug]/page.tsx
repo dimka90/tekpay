@@ -194,12 +194,12 @@ export default function PublicMerchantShopPage({
               <p className="text-sm text-[#525d6d] max-w-[60ch]">
                 {shop.tagline}
               </p>
-              <p className="text-xs font-mono text-[#64748b]">
-                Merchant{' '}
-                {shop.ownerHandle
-                  ? `@${shop.ownerHandle} · `
-                  : ''}
-                {shop.ownerWallet.slice(0, 8)}…{shop.ownerWallet.slice(-6)} · Accepts {shop.defaultToken} on ME Network
+              <p className="text-xs text-[#64748b]">
+                <span className="font-mono">
+                  {shop.ownerHandle ? `@${shop.ownerHandle} · ` : ''}
+                  {shop.ownerWallet.slice(0, 8)}…{shop.ownerWallet.slice(-6)}
+                </span>
+                {' · '}Accepts Bank &amp; MoMo (10 countries), BNB, TRON &amp; ME Wallet
               </p>
             </header>
 
@@ -236,7 +236,7 @@ export default function PublicMerchantShopPage({
                           <h2 className="text-sm font-bold text-[#0f172a]">
                             {prod.name}
                           </h2>
-                          <span className="shrink-0 text-sm font-bold font-mono text-[#0f172a] tabular-nums">
+                          <span className="shrink-0 text-sm font-sans font-bold text-[#0f172a] tabular-nums">
                             {formatFiat(prod.usdPrice, currency, fx.rates)}
                           </span>
                         </div>
@@ -298,9 +298,9 @@ export default function PublicMerchantShopPage({
                     ? 'Add items above to check out'
                     : `${totalItems} item${totalItems > 1 ? 's' : ''} in basket`}
                 </p>
-                <p className="text-lg font-bold font-mono text-[#0f172a] tabular-nums">
+                <p className="text-lg font-sans font-bold text-[#0f172a] tabular-nums">
                   {formatFiat(totalUsd, currency, fx.rates)}{' '}
-                  <span className="text-xs font-sans font-normal text-[#64748b]">
+                  <span className="text-xs font-normal text-[#64748b]">
                     ({totalUsd.toFixed(2)} {shop.defaultToken})
                   </span>
                 </p>

@@ -6,16 +6,20 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
-  CheckCircle2,
   ChevronDown,
   Code2,
   Copy,
   ExternalLink,
   ImagePlus,
+  Link2,
   Loader2,
   Pencil,
   Plus,
+  QrCode,
+  Receipt,
   RefreshCw,
+  ShoppingBag,
+  SlidersHorizontal,
   Store,
   Trash2,
   Wallet,
@@ -56,6 +60,33 @@ function slugify(raw: string): string {
     .replace(/-{2,}/g, '-')
     .replace(/^-|-$/g, '');
 }
+
+function shopInitials(raw: string): string {
+  const words = raw
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return 'TP';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[1][0]}`.toUpperCase();
+}
+
+const SHOP_CATEGORIES = [
+  'Retail & Goods',
+  'Food & Coffee',
+  'Fashion & Beauty',
+  'Digital & Services',
+  'Events & Tickets',
+] as const;
+
+const PRODUCT_CATEGORY_PRESETS = [
+  'Featured',
+  'Food & Drink',
+  'Fashion',
+  'Digital',
+  'Services',
+] as const;
 
 function emptyDraft(): DraftProduct {
   return {
@@ -177,6 +208,8 @@ export default function MyShopPage() {
 
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedEmbed, setCopiedEmbed] = useState(false);
+  const [copiedProductId, setCopiedProductId] = useState<string | null>(null);
+  const [embedProductId, setEmbedProductId] = useState<string>('');
   const [orders, setOrders] = useState<ShopOrderRecord[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
 
@@ -489,15 +522,20 @@ export default function MyShopPage() {
         ? `https://tekpay.up.railway.app/shop/${savedShop.slug}`
         : '';
 
+  const activeEmbedProduct =
+    savedShop?.products.find((p) => p.id === embedProductId) ||
+    savedShop?.products[0] ||
+    null;
+
   const embedSnippet = savedShop
     ? `<script src="https://tekpay.up.railway.app/checkout.js" async></script>
 <button
   data-tekpay-checkout
   data-merchant="${savedShop.ownerWallet}"
-  data-amount="${savedShop.products[0]?.usdPrice.toFixed(2) || '15.00'}"
+  data-amount="${activeEmbedProduct?.usdPrice.toFixed(2) || '15.00'}"
   data-token="${savedShop.defaultToken}"
   data-promo="none"
-  data-item="${savedShop.products[0]?.name || savedShop.name}"
+  data-item="${activeEmbedProduct?.name || savedShop.name}"
 >
   Pay ${savedShop.name} with TekPay
 </button>`
@@ -509,6 +547,33 @@ export default function MyShopPage() {
       await navigator.clipboard.writeText(publicUrl);
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      // Ignore clipboard failure
+    }
+  }
+
+  async function copyProductPayLink(item: DraftProduct) {
+    if (!savedShop) return;
+    const origin =
+      typeof window !== 'undefined'
+        ? window.location.origin
+        : 'https://tekpay.up.railway.app';
+    const orderId = `SHOP-${item.id.replace(/[^a-zA-Z0-9]/g, '').slice(-5).toUpperCase() || 'ITEM1'}`;
+    const q = new URLSearchParams({
+      merchant: savedShop.ownerWallet,
+      shopName: savedShop.name,
+      amount: Number(item.usdPrice || 0).toFixed(2),
+      token: savedShop.defaultToken,
+      promo: 'none',
+      item: item.name,
+    });
+    const url = `${origin}/pay/${orderId}?${q.toString()}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedProductId(item.id);
+      setTimeout(() => {
+        setCopiedProductId((curr) => (curr === item.id ? null : curr));
+      }, 1800);
     } catch {
       // Ignore clipboard failure
     }
@@ -547,65 +612,79 @@ export default function MyShopPage() {
           )}
         </div>
 
-        <div>
-          <label
-            htmlFor="single-item-name"
-            className="block text-xs font-semibold text-[#0f172a]"
-          >
-            Product name
-          </label>
-          <input
-            id="single-item-name"
-            type="text"
-            autoFocus
-            value={itemDraft.name}
-            onChange={(e) => {
-              setItemDraft((d) => ({ ...d, name: e.target.value }));
-              setItemErr(null);
-            }}
-            placeholder="e.g. Jos Highland Coffee (500g)"
-            className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+          <div className="sm:col-span-8">
+            <label
+              htmlFor="single-item-name"
+              className="block text-xs font-semibold text-[#525d6d]"
+            >
+              Product name
+            </label>
+            <input
+              id="single-item-name"
+              type="text"
+              autoFocus
+              value={itemDraft.name}
+              onChange={(e) => {
+                setItemDraft((d) => ({ ...d, name: e.target.value }));
+                setItemErr(null);
+              }}
+              placeholder="e.g. Jos Highland Coffee (500g)"
+              className="mt-1.5 h-11 w-full rounded-xl border border-[#dfe5ee] bg-white px-3.5 text-sm text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#c7d1df] focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.06] focus:outline-none transition-[border-color,box-shadow] duration-150"
+            />
+          </div>
+
+          <div className="sm:col-span-4">
+            <label
+              htmlFor="single-item-price"
+              className="block text-xs font-semibold text-[#525d6d]"
+            >
+              Price (USD)
+            </label>
+            <div className="mt-1.5 flex h-11 items-center rounded-xl border border-[#dfe5ee] bg-white px-3 hover:border-[#c7d1df] focus-within:border-[#0d1117] focus-within:ring-[3px] focus-within:ring-[#0d1117]/[0.06] transition-[border-color,box-shadow] duration-150">
+              <span className="text-sm font-semibold text-[#64748b] mr-1 select-none">
+                $
+              </span>
+              <input
+                id="single-item-price"
+                type="number"
+                min="0.1"
+                step="any"
+                value={itemDraft.usdPrice}
+                onChange={(e) => {
+                  setItemDraft((d) => ({ ...d, usdPrice: e.target.value }));
+                  setItemErr(null);
+                }}
+                placeholder="15.00"
+                className="w-full min-w-0 border-0 bg-transparent text-sm font-sans font-semibold text-[#0f172a] tabular-nums placeholder:text-[#94a3b8] focus:outline-none"
+              />
+            </div>
+          </div>
         </div>
 
-        <div>
-          <label
-            htmlFor="single-item-price"
-            className="block text-xs font-semibold text-[#0f172a]"
-          >
-            Price (USD)
-          </label>
-          <input
-            id="single-item-price"
-            type="number"
-            min="0.1"
-            step="any"
-            value={itemDraft.usdPrice}
-            onChange={(e) => {
-              setItemDraft((d) => ({ ...d, usdPrice: e.target.value }));
-              setItemErr(null);
-            }}
-            placeholder="15.00"
-            className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm font-mono font-semibold text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
-          />
-          {Number(itemDraft.usdPrice) > 0 && (
-            <p className="mt-1 text-[11.5px] text-[#64748b] tabular-nums">
-              Customers see{' '}
-              <span className="font-medium text-[#0f172a]">
-                {formatFiat(Number(itemDraft.usdPrice), currency, fx.rates)}
-              </span>{' '}
-              ({Number(itemDraft.usdPrice).toFixed(2)} {defaultToken})
-            </p>
-          )}
-        </div>
+        {Number(itemDraft.usdPrice) > 0 && (
+          <p className="-mt-1 text-xs text-[#64748b] tabular-nums">
+            Customers see{' '}
+            <span className="font-semibold text-[#0f172a]">
+              {formatFiat(Number(itemDraft.usdPrice), currency, fx.rates)}
+            </span>
+            {currency !== 'NGN' && fx.rates.NGN > 0 && (
+              <span>
+                {' '}
+                (≈ ₦{Math.round(Number(itemDraft.usdPrice) * (fx.switchOnrampRate || fx.rates.NGN)).toLocaleString()})
+              </span>
+            )}{' '}
+            · settles in {defaultToken}
+          </p>
+        )}
 
         <div>
           <label
             htmlFor="single-item-desc"
-            className="block text-xs font-semibold text-[#0f172a]"
+            className="block text-xs font-semibold text-[#525d6d]"
           >
             Short description{' '}
-            <span className="font-normal text-[#64748b]">(optional)</span>
+            <span className="font-normal text-[#94a3b8]">(optional)</span>
           </label>
           <input
             id="single-item-desc"
@@ -615,7 +694,7 @@ export default function MyShopPage() {
               setItemDraft((d) => ({ ...d, description: e.target.value }))
             }
             placeholder="Single-origin beans roasted fresh every week."
-            className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-xs text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+            className="mt-1.5 h-11 w-full rounded-xl border border-[#dfe5ee] bg-white px-3.5 text-sm text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#c7d1df] focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.06] focus:outline-none transition-[border-color,box-shadow] duration-150"
           />
         </div>
 
@@ -696,7 +775,7 @@ export default function MyShopPage() {
           </button>
 
           {showItemExtras && (
-            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="mt-3 space-y-3">
               <div>
                 <label
                   htmlFor="single-item-cat"
@@ -704,6 +783,24 @@ export default function MyShopPage() {
                 >
                   Category
                 </label>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {PRODUCT_CATEGORY_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() =>
+                        setItemDraft((d) => ({ ...d, category: preset }))
+                      }
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                        itemDraft.category === preset
+                          ? 'bg-[#0d1117] text-white'
+                          : 'border border-[#e2e8f0] bg-white text-[#525d6d] hover:text-[#0f172a]'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
                 <input
                   id="single-item-cat"
                   type="text"
@@ -712,7 +809,7 @@ export default function MyShopPage() {
                     setItemDraft((d) => ({ ...d, category: e.target.value }))
                   }
                   placeholder="Featured"
-                  className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3 py-2 text-xs text-[#0f172a] focus:bg-white focus:border-[#0d1117] focus:outline-none"
+                  className="mt-2 h-10 w-full rounded-xl border border-[#dfe5ee] bg-white px-3 text-xs text-[#0f172a] focus:border-[#0d1117] focus:outline-none"
                 />
               </div>
               <div>
@@ -730,7 +827,7 @@ export default function MyShopPage() {
                     setItemDraft((d) => ({ ...d, imageUrl: e.target.value }))
                   }
                   placeholder="https://…"
-                  className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3 py-2 text-xs text-[#0f172a] focus:bg-white focus:border-[#0d1117] focus:outline-none"
+                  className="mt-1.5 h-10 w-full rounded-xl border border-[#dfe5ee] bg-white px-3 text-xs text-[#0f172a] focus:border-[#0d1117] focus:outline-none"
                 />
               </div>
             </div>
@@ -784,26 +881,39 @@ export default function MyShopPage() {
   }
 
   return (
-    <WorkspaceShell activeNav="shop" maxWidthClass="max-w-[760px]">
+    <WorkspaceShell activeNav="shop" maxWidthClass="max-w-[840px]">
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-[#0f172a]">
               My Shop
             </h1>
             <p className="mt-1 text-sm text-[#525d6d]">
               {savedShop
-                ? 'Manage your live storefront and accept ME Network payments directly into your wallet.'
-                : 'Set up your storefront in 3 quick steps and accept ME Network payments into your wallet.'}
+                ? 'Accept Bank & MoMo across 10 African countries, BNB, TRON, and ME Wallet straight into your wallet.'
+                : 'Launch your storefront in 3 steps and accept local currency & crypto payments into your wallet.'}
             </p>
           </div>
-          <Link
-            href="/demo-shop"
-            className="text-xs font-semibold text-[#0f4c81] hover:underline shrink-0"
-          >
-            View public Demo Store ↗
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {savedShop && myShops.length < 5 && (
+              <button
+                type="button"
+                onClick={startNewShopWizard}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f8fafc] transition-colors cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5 text-[#0f4c81]" />
+                <span>New shop</span>
+              </button>
+            )}
+            <Link
+              href="/demo-shop"
+              className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#0f4c81] hover:bg-[#f1f5f9] transition-colors"
+            >
+              <span>Demo Store</span>
+              <ExternalLink className="h-3 w-3" />
+            </Link>
+          </div>
         </div>
 
         {/* Dismissible Error / Notice Banners */}
@@ -1100,7 +1210,7 @@ export default function MyShopPage() {
                             )}
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-sm font-mono font-bold text-[#0f172a] tabular-nums">
+                            <span className="text-sm font-sans font-bold text-[#0f172a] tabular-nums">
                               ${Number(item.usdPrice || 0).toFixed(2)}
                             </span>
                             <button
@@ -1203,7 +1313,7 @@ export default function MyShopPage() {
                           <span className="font-medium text-[#0f172a] truncate">
                             {p.name}
                           </span>
-                          <span className="font-mono font-semibold text-[#0f172a] shrink-0">
+                          <span className="font-sans font-semibold text-[#0f172a] tabular-nums shrink-0">
                             ${Number(p.usdPrice || 0).toFixed(2)}
                           </span>
                         </div>
@@ -1245,8 +1355,8 @@ export default function MyShopPage() {
              PUBLISHED MERCHANT DASHBOARD (MULTI-SHOP + ONE-TAB-AT-A-TIME)
              ============================================================= */
           <div className="space-y-5">
-            {/* Multi-Shop Switcher + New Shop Trigger */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            {/* Multi-Shop Switcher (only shown when merchant manages 2+ shops) */}
+            {myShops.length > 1 && (
               <div className="flex flex-wrap items-center gap-1.5">
                 {myShops.map((s) => {
                   const active = s.id === savedShop.id;
@@ -1266,130 +1376,247 @@ export default function MyShopPage() {
                   );
                 })}
               </div>
-              {myShops.length < 5 && (
-                <button
-                  type="button"
-                  onClick={startNewShopWizard}
-                  className="inline-flex items-center gap-1 rounded-xl border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0f4c81] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>New shop</span>
-                </button>
-              )}
-            </div>
+            )}
 
-            {/* Live Storefront Share Strip */}
-            <section className="rounded-2xl border border-[#e8ecf2] bg-white px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold text-[#0f172a] truncate">
-                    {savedShop.name}
-                  </h2>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 shrink-0">
-                    <CheckCircle2 className="h-3 w-3" />
-                    <span>Live</span>
-                  </span>
+            {/* Unified Storefront Identity + Metrics Card */}
+            <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+              <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <div className="h-12 w-12 rounded-2xl bg-[#0d1117] text-white font-bold text-sm tracking-tight flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(13,17,23,0.14)]">
+                    {shopInitials(savedShop.name)}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-base sm:text-lg font-bold tracking-[-0.02em] text-[#0f172a] truncate">
+                        {savedShop.name}
+                      </h2>
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 shrink-0">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        <span>Live</span>
+                      </span>
+                    </div>
+                    {savedShop.tagline && (
+                      <p className="mt-0.5 text-xs text-[#525d6d] line-clamp-1">
+                        {savedShop.tagline}
+                      </p>
+                    )}
+                    <div className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-[#0f4c81]">
+                      <Link2 className="h-3.5 w-3.5 shrink-0" />
+                      <Link
+                        href={`/shop/${savedShop.slug}`}
+                        className="font-mono text-[11.5px] font-medium hover:underline truncate"
+                      >
+                        /shop/{savedShop.slug}
+                      </Link>
+                    </div>
+                  </div>
                 </div>
-                <p className="mt-0.5 text-xs font-mono text-[#64748b] truncate">
-                  {publicUrl}
-                </p>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void copyPublicLink()}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8fafc] transition-colors cursor-pointer"
+                  >
+                    {copiedLink ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5 text-[#64748b]" />
+                    )}
+                    <span>{copiedLink ? 'Copied' : 'Copy link'}</span>
+                  </button>
+                  <Link
+                    href="/till"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8fafc] transition-colors"
+                  >
+                    <QrCode className="h-3.5 w-3.5 text-[#0f4c81]" />
+                    <span>QR Till</span>
+                  </Link>
+                  <Link
+                    href={`/shop/${savedShop.slug}`}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors"
+                  >
+                    <span>Open shop</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void copyPublicLink()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
-                >
-                  {copiedLink ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-600" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5 text-[#64748b]" />
-                  )}
-                  <span>{copiedLink ? 'Link copied' : 'Copy link'}</span>
-                </button>
-                <Link
-                  href={`/shop/${savedShop.slug}`}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors"
-                >
-                  <span>Open shop</span>
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </Link>
+
+              {/* Integrated 3-column Merchant Metrics & Payment Rails Strip */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#eef1f5] border-t border-[#eef1f5] bg-[#fafbfc]">
+                <div className="px-5 py-3.5">
+                  <p className="text-[11px] font-medium text-[#64748b]">
+                    Total received
+                  </p>
+                  <div className="mt-0.5 flex items-baseline gap-2">
+                    <span className="font-sans text-lg font-bold tracking-[-0.02em] text-[#0f172a] tabular-nums">
+                      {formatFiat(totalRevenueUsd, currency, fx.rates)}
+                    </span>
+                    <span className="text-[11.5px] text-[#64748b] tabular-nums">
+                      {orders.length} order{orders.length === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="px-5 py-3.5">
+                  <p className="text-[11px] font-medium text-[#64748b]">
+                    Catalog &amp; settlement
+                  </p>
+                  <div className="mt-0.5 flex items-baseline gap-2">
+                    <span className="font-sans text-lg font-bold tracking-[-0.02em] text-[#0f172a] tabular-nums">
+                      {products.length} item{products.length === 1 ? '' : 's'}
+                    </span>
+                    <span className="text-[11.5px] text-[#64748b]">
+                      Settles in {savedShop.defaultToken}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="px-5 py-3.5">
+                  <p className="text-[11px] font-medium text-[#64748b]">
+                    Customer checkout rails
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-md bg-white border border-[#e2e8f0] px-2 py-0.5 text-[11px] font-semibold text-[#0f172a]">
+                      10 Countries
+                    </span>
+                    <span className="rounded-md bg-white border border-[#e2e8f0] px-2 py-0.5 text-[11px] font-semibold text-[#0f172a]">
+                      BNB &amp; TRON
+                    </span>
+                    <span className="rounded-md bg-white border border-[#e2e8f0] px-2 py-0.5 text-[11px] font-semibold text-[#0f172a]">
+                      ME Wallet
+                    </span>
+                  </div>
+                </div>
               </div>
             </section>
 
-            {/* Clean Dashboard Mode Switcher */}
+            {/* Clean Dashboard Section Switcher */}
             <div
               role="group"
               aria-label="Shop management sections"
-              className="grid grid-cols-2 sm:inline-grid sm:grid-cols-4 w-full sm:w-auto rounded-xl bg-[#f3f5f8] p-1 gap-0.5"
+              className="grid grid-cols-2 sm:inline-grid sm:grid-cols-4 w-full sm:w-auto rounded-xl bg-[#eef1f5] p-1 gap-1"
             >
-              {[
-                { id: 'products' as DashboardTab, label: `Products (${products.length})` },
-                { id: 'orders' as DashboardTab, label: `Orders (${orders.length})` },
-                { id: 'settings' as DashboardTab, label: 'Shop details' },
-                { id: 'embed' as DashboardTab, label: 'Embed button' },
-              ].map((t) => (
+              {(
+                [
+                  {
+                    id: 'products' as DashboardTab,
+                    label: 'Products',
+                    count: products.length,
+                    Icon: ShoppingBag,
+                  },
+                  {
+                    id: 'orders' as DashboardTab,
+                    label: 'Orders',
+                    count: orders.length,
+                    Icon: Receipt,
+                  },
+                  {
+                    id: 'settings' as DashboardTab,
+                    label: 'Shop details',
+                    count: null,
+                    Icon: SlidersHorizontal,
+                  },
+                  {
+                    id: 'embed' as DashboardTab,
+                    label: 'Embed button',
+                    count: null,
+                    Icon: Code2,
+                  },
+                ] as const
+              ).map(({ id, label, count, Icon }) => (
                 <button
-                  key={t.id}
+                  key={id}
                   type="button"
-                  aria-pressed={dashTab === t.id}
+                  aria-pressed={dashTab === id}
                   onClick={() => {
-                    setDashTab(t.id);
+                    setDashTab(id);
                     setSaveError(null);
                     setEditorOpen(false);
-                    if (t.id === 'orders') void loadOrders();
+                    if (id === 'orders') void loadOrders();
                   }}
-                  className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                    dashTab === t.id
-                      ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    dashTab === id
+                      ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
                       : 'text-[#525d6d] hover:text-[#0f172a]'
                   }`}
                 >
-                  {t.label}
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{label}</span>
+                  {count !== null && (
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 text-[10.5px] leading-none tabular-nums ${
+                        dashTab === id
+                          ? 'bg-[#f1f5f9] text-[#0f172a]'
+                          : 'bg-white/60 text-[#64748b]'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
 
             {/* DASHBOARD TAB 2: ORDERS & INCOMING PAYMENTS */}
             {dashTab === 'orders' && (
-              <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] p-6 space-y-4">
+              <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] p-5 sm:p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="text-xs text-[#64748b]">Total received</p>
-                    <p className="mt-0.5 text-xl font-bold font-mono text-[#0f172a] tabular-nums">
-                      {formatFiat(totalRevenueUsd, currency, fx.rates)}
+                    <h3 className="text-sm font-semibold text-[#0f172a]">
+                      Incoming orders
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#64748b]">
+                      Every Bank, MoMo, BNB, TRON, and ME Wallet checkout settles here automatically.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Link
-                      href="/till"
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] transition-colors"
-                    >
-                      <span>Open QR Till</span>
-                    </Link>
-                    <button
-                      type="button"
-                      disabled={loadingOrders}
-                      onClick={() => void loadOrders()}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-semibold text-[#525d6d] hover:text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
-                    >
-                      <RefreshCw
-                        className={`h-3.5 w-3.5 ${loadingOrders ? 'animate-spin' : ''}`}
-                      />
-                      <span>{loadingOrders ? 'Syncing…' : 'Refresh'}</span>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    disabled={loadingOrders}
+                    onClick={() => void loadOrders()}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-semibold text-[#525d6d] hover:text-[#0f172a] hover:bg-[#f8fafc] transition-colors cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${loadingOrders ? 'animate-spin' : ''}`}
+                    />
+                    <span>{loadingOrders ? 'Syncing…' : 'Refresh'}</span>
+                  </button>
                 </div>
 
                 {orders.length === 0 ? (
-                  <div className="border-t border-[#f1f3f6] py-10 text-center space-y-1.5">
-                    <p className="text-sm font-semibold text-[#0f172a]">
-                      No orders yet
-                    </p>
-                    <p className="text-xs text-[#64748b] max-w-sm mx-auto">
-                      Share your storefront link or QR Till. Every Naira, ME Wallet,
-                      BNB Chain, and TRON payment to your shop shows up here automatically.
-                    </p>
+                  <div className="border-t border-[#f1f3f6] py-10 text-center space-y-3">
+                    <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[#f3f5f8] text-[#525d6d] mx-auto">
+                      <Receipt className="h-5 w-5" />
+                    </span>
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-[#0f172a]">
+                        No orders yet
+                      </p>
+                      <p className="text-xs text-[#64748b] max-w-sm mx-auto leading-relaxed">
+                        Share your shop link or display your QR Till to start taking live payments straight into your wallet.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => void copyPublicLink()}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+                      >
+                        {copiedLink ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        <span>{copiedLink ? 'Link copied' : 'Copy shop link'}</span>
+                      </button>
+                      <Link
+                        href="/till"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8fafc] transition-colors"
+                      >
+                        <QrCode className="h-3.5 w-3.5 text-[#0f4c81]" />
+                        <span>Open QR Till</span>
+                      </Link>
+                    </div>
                   </div>
                 ) : (
                   <div className="divide-y divide-[#f1f3f6] border-t border-[#f1f3f6]">
@@ -1432,7 +1659,7 @@ export default function MyShopPage() {
                           </p>
                         </div>
                         <div className="text-right shrink-0">
-                          <p className="text-sm font-mono font-bold text-emerald-700 tabular-nums">
+                          <p className="text-sm font-sans font-bold text-emerald-700 tabular-nums">
                             +{ord.amountLabel}
                           </p>
                           <p className="text-[11px] font-medium text-[#525d6d]">
@@ -1446,20 +1673,20 @@ export default function MyShopPage() {
               </section>
             )}
 
-            {/* DASHBOARD TAB 1: PRODUCTS (ONE AT A TIME) */}
+            {/* DASHBOARD TAB 1: PRODUCTS CATALOG */}
             {dashTab === 'products' && (
-              <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] p-6 space-y-4">
+              <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] p-5 sm:p-6 space-y-4">
                 {editorOpen ? (
                   renderSingleProductForm(true)
                 ) : (
                   <>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <h3 className="text-sm font-semibold text-[#0f172a]">
-                          Your products
+                          Product catalog
                         </h3>
-                        <p className="text-xs text-[#64748b]">
-                          Customers choose quantities and pay directly into your wallet.
+                        <p className="mt-0.5 text-xs text-[#64748b]">
+                          Share a single-item pay link in WhatsApp or let shoppers browse your full storefront.
                         </p>
                       </div>
                       <button
@@ -1472,51 +1699,107 @@ export default function MyShopPage() {
                       </button>
                     </div>
 
-                    <div className="divide-y divide-[#f1f3f6] border-t border-[#f1f3f6]">
-                      {products.map((item) => (
-                        <div
-                          key={item.id}
-                          className="py-3.5 flex items-center justify-between gap-3"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-[#0f172a] truncate">
-                              {item.name}
-                            </p>
-                            <p className="text-xs text-[#64748b] truncate">
-                              {item.description || item.category}
-                            </p>
+                    <div className="divide-y divide-[#eef1f5] border-t border-[#eef1f5]">
+                      {products.map((item) => {
+                        const usdNum = Number(item.usdPrice || 0);
+                        const ngnRate = fx.switchOnrampRate || fx.rates.NGN || 0;
+                        const ngnEst = ngnRate > 0 ? Math.round(usdNum * ngnRate) : 0;
+                        const isCopied = copiedProductId === item.id;
+                        return (
+                          <div
+                            key={item.id}
+                            className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
+                          >
+                            <div className="flex items-center gap-3.5 min-w-0">
+                              {item.imageUrl ? (
+                                /* eslint-disable-next-line @next/next/no-img-element */
+                                <img
+                                  src={item.imageUrl}
+                                  alt={item.name}
+                                  className="h-14 w-14 rounded-xl object-cover border border-[#e2e8f0] bg-[#f8f9fb] shrink-0"
+                                />
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditItemEditor(item)}
+                                  title="Add product photo"
+                                  className="h-14 w-14 rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8f9fb] hover:border-[#0d1117] hover:bg-white text-[#64748b] hover:text-[#0f172a] flex flex-col items-center justify-center gap-0.5 shrink-0 transition-colors cursor-pointer"
+                                >
+                                  <ImagePlus className="h-4 w-4" />
+                                  <span className="text-[9.5px] font-semibold">Photo</span>
+                                </button>
+                              )}
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="text-sm font-semibold text-[#0f172a] truncate">
+                                    {item.name}
+                                  </p>
+                                  {item.category && (
+                                    <span className="rounded-md bg-[#f3f5f8] px-2 py-0.5 text-[10.5px] font-semibold text-[#525d6d]">
+                                      {item.category}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="mt-0.5 text-xs text-[#64748b] truncate">
+                                  {item.description || 'Tap edit to add a short description or photo.'}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pl-[70px] sm:pl-0">
+                              <div className="text-left sm:text-right">
+                                <p className="text-base font-sans font-bold text-[#0f172a] tabular-nums">
+                                  ${usdNum.toFixed(2)}
+                                </p>
+                                {ngnEst > 0 && (
+                                  <p className="text-[11px] font-medium text-[#64748b] tabular-nums">
+                                    ≈ ₦{ngnEst.toLocaleString()}
+                                  </p>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => void copyProductPayLink(item)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-[#0f172a] hover:bg-[#f8fafc] transition-colors cursor-pointer"
+                                >
+                                  {isCopied ? (
+                                    <Check className="h-3 w-3 text-emerald-600" />
+                                  ) : (
+                                    <Link2 className="h-3 w-3 text-[#0f4c81]" />
+                                  )}
+                                  <span>{isCopied ? 'Copied' : 'Pay link'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditItemEditor(item)}
+                                  aria-label={`Edit ${item.name}`}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-[#64748b] hover:border-[#e2e8f0] hover:bg-[#f8fafc] hover:text-[#0f172a] transition-colors cursor-pointer"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={products.length <= 1 || saving}
+                                  onClick={() => void removeSingleItem(item.id)}
+                                  aria-label={`Remove ${item.name}`}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-[#64748b] hover:border-[#fecaca] hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30 transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-sm font-mono font-bold text-[#0f172a] tabular-nums">
-                              ${Number(item.usdPrice || 0).toFixed(2)}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => openEditItemEditor(item)}
-                              aria-label={`Edit ${item.name}`}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#64748b] hover:bg-[#f3f5f8] hover:text-[#0f172a] cursor-pointer"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={products.length <= 1 || saving}
-                              onClick={() => void removeSingleItem(item.id)}
-                              aria-label={`Remove ${item.name}`}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#64748b] hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30 cursor-pointer"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </>
                 )}
               </section>
             )}
 
-            {/* DASHBOARD TAB 2: SHOP DETAILS */}
+            {/* DASHBOARD TAB 3: SHOP DETAILS */}
             {dashTab === 'settings' && (
               <form
                 onSubmit={(e) => {
@@ -1525,53 +1808,55 @@ export default function MyShopPage() {
                 }}
                 className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden"
               >
-                <div className="p-6 space-y-4">
-                  <div>
-                    <label
-                      htmlFor="dash-shop-name"
-                      className="block text-xs font-semibold text-[#0f172a]"
-                    >
-                      Shop name
-                    </label>
-                    <input
-                      id="dash-shop-name"
-                      type="text"
-                      required
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm text-[#0f172a] focus:bg-white focus:border-[#0d1117] focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="dash-shop-slug"
-                      className="block text-xs font-semibold text-[#0f172a]"
-                    >
-                      Storefront URL
-                    </label>
-                    <div className="mt-1.5 flex items-center rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] focus-within:bg-white focus-within:border-[#0d1117]">
-                      <span className="pl-3.5 pr-1 text-xs font-mono text-[#64748b] select-none">
-                        /shop/
-                      </span>
+                <div className="p-5 sm:p-6 space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label
+                        htmlFor="dash-shop-name"
+                        className="block text-xs font-semibold text-[#525d6d]"
+                      >
+                        Shop name
+                      </label>
                       <input
-                        id="dash-shop-slug"
+                        id="dash-shop-name"
                         type="text"
                         required
-                        value={slug}
-                        onChange={(e) => {
-                          setSlugTouched(true);
-                          setSlug(slugify(e.target.value));
-                        }}
-                        className="flex-1 min-w-0 border-0 bg-transparent py-2.5 pr-3 text-xs font-mono text-[#0f172a] focus:outline-none"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        className="mt-1.5 h-11 w-full rounded-xl border border-[#dfe5ee] bg-white px-3.5 text-sm text-[#0f172a] hover:border-[#c7d1df] focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.06] focus:outline-none transition-[border-color,box-shadow] duration-150"
                       />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="dash-shop-slug"
+                        className="block text-xs font-semibold text-[#525d6d]"
+                      >
+                        Storefront URL
+                      </label>
+                      <div className="mt-1.5 flex h-11 items-center rounded-xl border border-[#dfe5ee] bg-white hover:border-[#c7d1df] focus-within:border-[#0d1117] focus-within:ring-[3px] focus-within:ring-[#0d1117]/[0.06] transition-[border-color,box-shadow] duration-150">
+                        <span className="pl-3.5 pr-1 text-xs font-mono text-[#64748b] select-none">
+                          /shop/
+                        </span>
+                        <input
+                          id="dash-shop-slug"
+                          type="text"
+                          required
+                          value={slug}
+                          onChange={(e) => {
+                            setSlugTouched(true);
+                            setSlug(slugify(e.target.value));
+                          }}
+                          className="flex-1 min-w-0 border-0 bg-transparent pr-3 text-xs font-mono text-[#0f172a] focus:outline-none"
+                        />
+                      </div>
                     </div>
                   </div>
 
                   <div>
                     <label
                       htmlFor="dash-shop-tagline"
-                      className="block text-xs font-semibold text-[#0f172a]"
+                      className="block text-xs font-semibold text-[#525d6d]"
                     >
                       Short tagline
                     </label>
@@ -1580,13 +1865,36 @@ export default function MyShopPage() {
                       type="text"
                       value={tagline}
                       onChange={(e) => setTagline(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-sm text-[#0f172a] focus:bg-white focus:border-[#0d1117] focus:outline-none"
+                      placeholder="What do you sell? Customers see this under your shop name."
+                      className="mt-1.5 h-11 w-full rounded-xl border border-[#dfe5ee] bg-white px-3.5 text-sm text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#c7d1df] focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.06] focus:outline-none transition-[border-color,box-shadow] duration-150"
                     />
                   </div>
 
                   <div>
-                    <span className="block text-xs font-semibold text-[#0f172a]">
-                      Accept payments in
+                    <span className="block text-xs font-semibold text-[#525d6d]">
+                      Store category
+                    </span>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {SHOP_CATEGORIES.map((cat) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setCategory(cat)}
+                          className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                            category === cat
+                              ? 'bg-[#0d1117] text-white'
+                              : 'border border-[#e2e8f0] bg-white text-[#525d6d] hover:text-[#0f172a] hover:bg-[#f8fafc]'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="block text-xs font-semibold text-[#525d6d]">
+                      Default settlement asset
                     </span>
                     <div
                       role="group"
@@ -1605,14 +1913,14 @@ export default function MyShopPage() {
                               : 'text-[#525d6d] hover:text-[#0f172a]'
                           }`}
                         >
-                          {t}
+                          {t === 'tUSDT' ? 'tUSDT (Stable USD)' : 'MEC (ME Network)'}
                         </button>
                       ))}
                     </div>
                   </div>
                 </div>
 
-                <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-6 py-4 flex items-center justify-between gap-3">
+                <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
                   <span className="text-xs font-mono text-[#64748b]">
                     Payouts → {address.slice(0, 6)}…{address.slice(-4)}
                   </span>
@@ -1620,7 +1928,7 @@ export default function MyShopPage() {
                     type="submit"
                     disabled={saving}
                     aria-busy={saving}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
                   >
                     {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                     <span>{saving ? 'Saving…' : 'Save changes'}</span>
@@ -1629,23 +1937,23 @@ export default function MyShopPage() {
               </form>
             )}
 
-            {/* DASHBOARD TAB 3: EMBED BUTTON */}
+            {/* DASHBOARD TAB 4: EMBED BUTTON */}
             {dashTab === 'embed' && (
-              <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] p-5 sm:p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-semibold text-[#0f172a] flex items-center gap-1.5">
                       <Code2 className="h-4 w-4 text-[#0f4c81]" />
                       <span>Embed checkout on your website</span>
                     </h3>
                     <p className="mt-0.5 text-xs text-[#64748b]">
-                      Paste this 1-line button into any site to accept ME Network payments directly into your wallet.
+                      Drop this button into any site to accept Bank, MoMo, BNB, TRON, and ME Network payments.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => void copyEmbedSnippet()}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8fafc] transition-colors cursor-pointer"
                   >
                     {copiedEmbed ? (
                       <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -1654,6 +1962,43 @@ export default function MyShopPage() {
                     )}
                     <span>{copiedEmbed ? 'Copied' : 'Copy snippet'}</span>
                   </button>
+                </div>
+
+                {/* Live Button Preview + Item Selector */}
+                <div className="rounded-xl bg-[#f8f9fb] border border-[#e8ecf2] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[#64748b]">
+                      Live button preview
+                    </span>
+                    {savedShop.products.length > 1 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        {savedShop.products.map((p) => {
+                          const selected = activeEmbedProduct?.id === p.id;
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => setEmbedProductId(p.id)}
+                              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                                selected
+                                  ? 'bg-[#0d1117] text-white'
+                                  : 'border border-[#e2e8f0] bg-white text-[#525d6d] hover:text-[#0f172a]'
+                              }`}
+                            >
+                              {p.name} · ${p.usdPrice.toFixed(2)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  <div className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white shadow-[0_2px_8px_rgba(13,17,23,0.16)] shrink-0">
+                    <span>
+                      Pay {savedShop.name} · $
+                      {(activeEmbedProduct?.usdPrice ?? 15).toFixed(2)}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[#38bdf8]" />
+                  </div>
                 </div>
 
                 <HtmlCodeBlock
