@@ -104,6 +104,7 @@ export function ProofTab() {
   const {
     address,
     authMode,
+    connectWithPrivy,
     getWalletClient,
     ensureMeNetwork,
     refreshBalances,
@@ -123,9 +124,7 @@ export function ProofTab() {
   async function claimFaucet() {
     setFaucetMsg(null);
     if (!address || authMode === 'guest') {
-      setFaucetMsg(
-        'Connect a real ME Network wallet (Email, Google, or MetaMask) to mint 1,000 tUSDT on-chain.'
-      );
+      connectWithPrivy();
       return;
     }
     setFaucetBusy(true);
