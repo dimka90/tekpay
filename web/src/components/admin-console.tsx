@@ -21,7 +21,7 @@ import {
   Store,
   Users,
 } from 'lucide-react';
-import { TekPayLogo } from '@/components/tekpay-logo';
+import { TekPayLoadingScreen, TekPayLogo } from '@/components/tekpay-logo';
 import { bscScanAddressUrl } from '@/lib/me-bridge';
 import { ME_EXPLORER_URL } from '@/lib/me-network';
 
@@ -373,13 +373,16 @@ function Td({
   );
 }
 
+const ADMIN_TAB_STORAGE_KEY = 'tekpay.admin.tab.v1';
+
 /**
  * TekPay Back Office — modeled after 10kobo's clean admin console.
- * Admin token lives strictly in component memory (never localStorage),
- * so refreshing requires signing in again.
+ * Uses a signed HttpOnly SameSite=Strict session cookie (`tekpay_admin_session`)
+ * so refreshing stays signed in without exposing the raw token to localStorage.
  */
 export function AdminConsole() {
   const [token, setToken] = useState('');
+  const [checkingSession, setCheckingSession] = useState(true);
   const [signedIn, setSignedIn] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [tab, setTab] = useState<Tab>('overview');
@@ -398,26 +401,70 @@ export function AdminConsole() {
   const [paymentStatus, setPaymentStatus] = useState('');
   const [userQuery, setUserQuery] = useState('');
 
+  // Restore existing HttpOnly admin session & last active tab across page refreshes
+  useEffect(() => {
+    let active = true;
+    try {
+      const savedTab = window.sessionStorage.getItem(ADMIN_TAB_STORAGE_KEY) as Tab | null;
+      if (savedTab && TABS.some((t) => t.id === savedTab)) {
+        setTab(savedTab);
+      }
+    } catch {
+      // Ignore storage restriction
+    }
+    fetch('/api/admin/auth', {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+    })
+      .then((r) => r.json().catch(() => null))
+      .then((data: { ok?: boolean; authenticated?: boolean } | null) => {
+        if (!active) return;
+        if (data?.authenticated) {
+          setSignedIn(true);
+        }
+      })
+      .catch(() => {
+        // Fall through to sign-in screen
+      })
+      .finally(() => {
+        if (active) setCheckingSession(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selectTab = useCallback((next: Tab) => {
+    setTab(next);
+    try {
+      window.sessionStorage.setItem(ADMIN_TAB_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage restriction
+    }
+  }, []);
+
   const call = useCallback(
     async <T,>(path: string, body?: object): Promise<T> => {
       const res = await fetch(`/api/admin/${path}`, {
         method: body ? 'POST' : 'GET',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          ...(body ? { 'Content-Type': 'application/json' } : {}),
-        },
+        credentials: 'same-origin',
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
         ...(body ? { body: JSON.stringify(body) } : {}),
         cache: 'no-store',
       });
       const json = (await res.json().catch(() => null)) as
         | (T & { ok?: boolean; error?: string })
         | null;
+      if (res.status === 401) {
+        setSignedIn(false);
+      }
       if (!res.ok || !json?.ok) {
         throw new Error(json?.error || 'Request failed.');
       }
       return json as T;
     },
-    [token]
+    []
   );
 
   const loadOverview = useCallback(async () => {
@@ -516,12 +563,26 @@ export function AdminConsole() {
 
   async function handleSignIn(e: FormEvent) {
     e.preventDefault();
-    if (!token.trim()) return;
+    const candidate = token.trim();
+    if (!candidate) return;
     setAuthBusy(true);
     setError(null);
     try {
-      const data = await call<AdminOverview>('overview');
-      setOverview(data);
+      const authRes = await fetch('/api/admin/auth', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: candidate }),
+        cache: 'no-store',
+      });
+      const authJson = (await authRes.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+      if (!authRes.ok || !authJson?.ok) {
+        throw new Error(authJson?.error || 'Sign-in failed.');
+      }
+      setToken('');
       setSignedIn(true);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Sign-in failed.';
@@ -531,6 +592,31 @@ export function AdminConsole() {
     } finally {
       setAuthBusy(false);
     }
+  }
+
+  async function handleSignOut() {
+    try {
+      await fetch('/api/admin/auth', {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+    } catch {
+      // Clear local state regardless
+    }
+    try {
+      window.sessionStorage.removeItem(ADMIN_TAB_STORAGE_KEY);
+    } catch {
+      // Ignore storage restriction
+    }
+    setToken('');
+    setSignedIn(false);
+    setOverview(null);
+    setPayments(null);
+    setMerchants(null);
+    setUsersData(null);
+    setAudit(null);
+    setError(null);
   }
 
   async function toggleSwitch(name: string, nextPaused: boolean) {
@@ -580,6 +666,10 @@ export function AdminConsole() {
     } finally {
       setActionBusy(null);
     }
+  }
+
+  if (checkingSession) {
+    return <TekPayLoadingScreen />;
   }
 
   if (!signedIn) {
@@ -658,7 +748,7 @@ export function AdminConsole() {
                 key={id}
                 type="button"
                 aria-current={active ? 'page' : undefined}
-                onClick={() => setTab(id)}
+                onClick={() => selectTab(id)}
                 className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#f1f5f9] text-[#0f172a]'
@@ -688,11 +778,7 @@ export function AdminConsole() {
           </div>
           <button
             type="button"
-            onClick={() => {
-              setToken('');
-              setSignedIn(false);
-              setOverview(null);
-            }}
+            onClick={() => void handleSignOut()}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#525d6d] hover:text-[#0f172a] cursor-pointer"
           >
             <LogOut className="h-3.5 w-3.5" />
@@ -709,11 +795,8 @@ export function AdminConsole() {
             <TekPayLogo size="sm" />
             <button
               type="button"
-              onClick={() => {
-                setToken('');
-                setSignedIn(false);
-              }}
-              className="text-xs font-semibold text-[#525d6d]"
+              onClick={() => void handleSignOut()}
+              className="text-xs font-semibold text-[#525d6d] cursor-pointer"
             >
               Sign out
             </button>
@@ -726,7 +809,7 @@ export function AdminConsole() {
               <button
                 key={id}
                 type="button"
-                onClick={() => setTab(id)}
+                onClick={() => selectTab(id)}
                 className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
                   tab === id
                     ? 'bg-[#0d1117] text-white'

@@ -206,18 +206,128 @@ function sha256(value: string): Buffer {
 }
 
 const BEARER_HEADER_RE = /^Bearer ([^\s]+)$/;
+export const ADMIN_SESSION_COOKIE = 'tekpay_admin_session';
+const ADMIN_SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 hours
+
+function getConfiguredAdminToken(): string | null {
+  const expected = (process.env.ADMIN_TOKEN || '').trim();
+  return expected.length >= MIN_ADMIN_TOKEN_LEN ? expected : null;
+}
+
+export function isAdminConfigured(): boolean {
+  return getConfiguredAdminToken() !== null;
+}
+
+export function isValidAdminToken(candidate: string): boolean {
+  const expected = getConfiguredAdminToken();
+  if (!expected || !candidate) return false;
+  return crypto.timingSafeEqual(sha256(candidate), sha256(expected));
+}
+
+function getAdminCookieSigningKey(): Buffer | null {
+  const expected = getConfiguredAdminToken();
+  if (!expected) return null;
+  return crypto
+    .createHash('sha256')
+    .update(`tekpay-admin-session-v1:${expected}`, 'utf8')
+    .digest();
+}
+
+function base64UrlEncode(input: string | Buffer): string {
+  return Buffer.from(input)
+    .toString('base64')
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+}
+
+function base64UrlDecode(input: string): string {
+  const padded = input.replace(/-/g, '+').replace(/_/g, '/');
+  const padLen = (4 - (padded.length % 4)) % 4;
+  return Buffer.from(padded + '='.repeat(padLen), 'base64').toString('utf8');
+}
+
+export function createAdminSessionCookieValue(): string | null {
+  const key = getAdminCookieSigningKey();
+  if (!key) return null;
+  const now = Math.floor(Date.now() / 1000);
+  const payload = base64UrlEncode(
+    JSON.stringify({ v: 1, iat: now, exp: now + ADMIN_SESSION_TTL_SECONDS })
+  );
+  const sig = base64UrlEncode(
+    crypto.createHmac('sha256', key).update(payload).digest()
+  );
+  return `${payload}.${sig}`;
+}
+
+export function verifyAdminSessionCookie(raw: string | undefined): boolean {
+  const key = getAdminCookieSigningKey();
+  if (!key || !raw || !raw.includes('.')) return false;
+  const [payload, sig] = raw.split('.');
+  if (!payload || !sig) return false;
+  const expectedSig = base64UrlEncode(
+    crypto.createHmac('sha256', key).update(payload).digest()
+  );
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expectedSig);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return false;
+  }
+  try {
+    const parsed = JSON.parse(base64UrlDecode(payload)) as {
+      v?: number;
+      exp?: number;
+    };
+    const now = Math.floor(Date.now() / 1000);
+    return parsed.v === 1 && typeof parsed.exp === 'number' && parsed.exp > now;
+  } catch {
+    return false;
+  }
+}
+
+function isHttpsRequest(req: NextRequest): boolean {
+  const forwarded = req.headers.get('x-forwarded-proto');
+  if (forwarded) return forwarded.split(',')[0].trim() === 'https';
+  return req.nextUrl.protocol === 'https:';
+}
+
+export function attachAdminSessionCookie(
+  res: NextResponse,
+  req: NextRequest
+): boolean {
+  const value = createAdminSessionCookieValue();
+  if (!value) return false;
+  res.cookies.set(ADMIN_SESSION_COOKIE, value, {
+    httpOnly: true,
+    sameSite: 'strict',
+    secure: isHttpsRequest(req),
+    path: '/',
+    maxAge: ADMIN_SESSION_TTL_SECONDS,
+  });
+  return true;
+}
+
+export function clearAdminSessionCookie(res: NextResponse, req: NextRequest) {
+  res.cookies.set(ADMIN_SESSION_COOKIE, '', {
+    httpOnly: true,
+    sameSite: 'strict',
+    secure: isHttpsRequest(req),
+    path: '/',
+    maxAge: 0,
+  });
+}
 
 /**
- * Shared Bearer admin token guard (fail-closed when ADMIN_TOKEN is unset or
- * shorter than 16 chars). Uses a dedicated admin rate-limit bucket plus a
- * 5-minute lockout on repeated 401 failures, and logs denied attempts.
+ * Shared admin auth guard accepting either an `Authorization: Bearer` token
+ * or a signed `HttpOnly` `tekpay_admin_session` cookie (fail-closed when
+ * ADMIN_TOKEN is unset or shorter than 16 chars). Uses a dedicated rate-limit
+ * bucket plus a 5-minute lockout on repeated 401 failures, and logs denied attempts.
  */
 export function requireAdminAuth(req: NextRequest): NextResponse | null {
   const limited = checkSwitchRateLimit(req, 'admin', 30, 60_000);
   if (limited) return limited;
 
-  const expected = (process.env.ADMIN_TOKEN || '').trim();
-  if (expected.length < MIN_ADMIN_TOKEN_LEN) {
+  if (!isAdminConfigured()) {
     return NextResponse.json(
       {
         ok: false,
@@ -228,15 +338,16 @@ export function requireAdminAuth(req: NextRequest): NextResponse | null {
     );
   }
 
+  const cookieVal = req.cookies.get(ADMIN_SESSION_COOKIE)?.value;
+  if (verifyAdminSessionCookie(cookieVal)) {
+    return null;
+  }
+
   const header = (req.headers.get('authorization') || '').trim();
   const match = header.match(BEARER_HEADER_RE);
   const token = match?.[1] || '';
 
-  const valid =
-    Boolean(token) &&
-    crypto.timingSafeEqual(sha256(token), sha256(expected));
-
-  if (!valid) {
+  if (!isValidAdminToken(token)) {
     // Track failed attempts in a stricter 5-minute lockout window
     const lockedOut = checkSwitchRateLimit(req, 'admin_fail', 6, 5 * 60_000);
     recordAdminAudit(
