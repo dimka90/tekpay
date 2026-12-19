@@ -68,11 +68,12 @@ export function SiteNav() {
     setMobileMenuOpen(false);
   }, [pathname]);
 
+  const isSignedIn = Boolean(address);
   const navLinks = [
-    { href: '/app', label: 'Personal' },
+    ...(isSignedIn ? [{ href: '/app', label: 'Personal' }] : []),
     {
-      href: address && authMode !== 'guest' ? '/shop' : '/demo-shop',
-      label: address && authMode !== 'guest' ? 'My Shop' : 'Shop',
+      href: isSignedIn && authMode !== 'guest' ? '/shop' : '/demo-shop',
+      label: isSignedIn && authMode !== 'guest' ? 'My Shop' : 'Shop',
     },
     { href: '/app?tab=ai', label: 'AI' },
     { href: '/till', label: 'QR Till' },
