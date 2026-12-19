@@ -78,7 +78,7 @@ export function BentoShowcase() {
       >
         <div className="max-w-[600px]">
           <h2 className="text-3xl sm:text-[40px] font-bold tracking-[-0.034em] leading-[1.1] text-[#0d1117]">
-            Your money. More possibilities.
+            One rail. Every payment.
             <span className="block text-[#0f4c81]">
               For people, shops &amp; AI.
             </span>

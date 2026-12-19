@@ -20,17 +20,16 @@ export default function HomePage() {
               <div className="lg:col-span-5">
                 <span className="inline-flex items-center gap-2 rounded-full border border-[#e6ecf2] bg-[#f8f9fb] px-3 py-1 text-[11.5px] font-semibold text-[#0f4c81]">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-                  <span>Live on ME Network Mainnet</span>
+                  <span>Live on ME Network · Verified by ME ID</span>
                 </span>
 
                 <h1 className="mt-5 text-[46px] sm:text-[58px] lg:text-[62px] font-bold tracking-[-0.036em] text-[#0d1117] leading-[1.04]">
-                  Crypto &amp; bank
+                  Your money.
                   <br />
-                  payments, verified
+                  Your business.
                   <br />
-                  by{' '}
                   <span className="relative inline-block pb-1 tracking-[-0.02em]">
-                    <span className="relative z-10">ME&nbsp;ID.</span>
+                    <span className="relative z-10">Your&nbsp;way.</span>
                     <span
                       aria-hidden="true"
                       className="absolute left-0 right-0 bottom-0.5 h-[6px] -rotate-[0.6deg] rounded-full bg-[#bae6fd] z-0"
@@ -38,14 +37,15 @@ export default function HomePage() {
                   </span>
                 </h1>
 
-                <p className="mt-6 text-[15.5px] sm:text-[16.5px] font-normal text-[#525d6d] leading-[1.68] max-w-[465px]">
-                  Fund your <strong className="font-semibold text-[#0d1117]">ME Network</strong>{' '}
-                  wallet via Bank &amp; Mobile Money across{' '}
-                  <strong className="font-semibold text-[#0d1117]">10 African countries</strong>,{' '}
-                  <strong className="font-semibold text-[#0d1117]">BNB</strong>, or{' '}
+                <p className="mt-6 text-[15.5px] sm:text-[16.5px] font-normal text-[#525d6d] leading-[1.68] max-w-[470px]">
+                  Fund your <strong className="font-semibold text-[#0d1117]">ME address</strong>{' '}
+                  via Bank &amp; Mobile Money across{' '}
+                  <strong className="font-semibold text-[#0d1117]">10 African countries</strong>,
+                  or deposit crypto from{' '}
+                  <strong className="font-semibold text-[#0d1117]">BNB Chain</strong> &amp;{' '}
                   <strong className="font-semibold text-[#0d1117]">TRON</strong>. Send{' '}
-                  <strong className="font-semibold text-[#0d1117]">MEC &amp; USDT</strong>, cash
-                  out to Nigerian banks, launch a shop, or do it all with{' '}
+                  <strong className="font-semibold text-[#0d1117]">MEC &amp; USDT</strong>,
+                  withdraw directly to Nigerian banks, launch a shop, or manage it all with{' '}
                   <strong className="font-semibold text-[#0d1117]">AI</strong>.
                 </p>
 
