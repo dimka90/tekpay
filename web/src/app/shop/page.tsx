@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { WorkspaceShell } from '@/components/workspace-shell';
 import { ShopPicker } from '@/components/workspace/shop-picker';
-import { HtmlCodeBlock } from '@/components/html-code-block';
+import { ShopEmbedStudio } from '@/components/workspace/shop-embed-studio';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import { formatFiat } from '@/lib/fx';
 import type { MerchantShop, ShopProductItem } from '@/lib/shops';
@@ -208,9 +208,7 @@ export default function MyShopPage() {
   }
 
   const [copiedLink, setCopiedLink] = useState(false);
-  const [copiedEmbed, setCopiedEmbed] = useState(false);
   const [copiedProductId, setCopiedProductId] = useState<string | null>(null);
-  const [embedProductId, setEmbedProductId] = useState<string>('');
   const [orders, setOrders] = useState<ShopOrderRecord[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
 
@@ -523,25 +521,6 @@ export default function MyShopPage() {
         ? `https://tekpay.up.railway.app/shop/${savedShop.slug}`
         : '';
 
-  const activeEmbedProduct =
-    savedShop?.products.find((p) => p.id === embedProductId) ||
-    savedShop?.products[0] ||
-    null;
-
-  const embedSnippet = savedShop
-    ? `<script src="https://tekpay.up.railway.app/checkout.js" async></script>
-<button
-  data-tekpay-checkout
-  data-merchant="${savedShop.ownerWallet}"
-  data-amount="${activeEmbedProduct?.usdPrice.toFixed(2) || '15.00'}"
-  data-token="${savedShop.defaultToken}"
-  data-promo="none"
-  data-item="${activeEmbedProduct?.name || savedShop.name}"
->
-  Pay ${savedShop.name} with TekPay
-</button>`
-    : '';
-
   async function copyPublicLink() {
     if (!publicUrl) return;
     try {
@@ -575,17 +554,6 @@ export default function MyShopPage() {
       setTimeout(() => {
         setCopiedProductId((curr) => (curr === item.id ? null : curr));
       }, 1800);
-    } catch {
-      // Ignore clipboard failure
-    }
-  }
-
-  async function copyEmbedSnippet() {
-    if (!embedSnippet) return;
-    try {
-      await navigator.clipboard.writeText(embedSnippet);
-      setCopiedEmbed(true);
-      setTimeout(() => setCopiedEmbed(false), 1800);
     } catch {
       // Ignore clipboard failure
     }
@@ -892,7 +860,7 @@ export default function MyShopPage() {
             </h1>
             <p className="mt-1 text-sm text-[#525d6d]">
               {savedShop
-                ? 'Accept Bank & MoMo across 10 African countries, BNB, TRON, and ME Wallet straight into your wallet.'
+                ? 'Accept Bank & MoMo across 10 African countries and crypto straight into your wallet.'
                 : 'Launch your storefront in 3 steps and accept local currency & crypto payments into your wallet.'}
             </p>
           </div>
@@ -1471,17 +1439,9 @@ export default function MyShopPage() {
                   <p className="text-[11px] font-medium text-[#64748b]">
                     Customer checkout rails
                   </p>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-md bg-white border border-[#e2e8f0] px-2 py-0.5 text-[11px] font-semibold text-[#0f172a]">
-                      10 Countries
-                    </span>
-                    <span className="rounded-md bg-white border border-[#e2e8f0] px-2 py-0.5 text-[11px] font-semibold text-[#0f172a]">
-                      BNB &amp; TRON
-                    </span>
-                    <span className="rounded-md bg-white border border-[#e2e8f0] px-2 py-0.5 text-[11px] font-semibold text-[#0f172a]">
-                      ME Wallet
-                    </span>
-                  </div>
+                  <p className="mt-1.5 text-[12.5px] font-semibold text-[#0f172a] leading-snug">
+                    10 Countries · BNB · TRON · ME
+                  </p>
                 </div>
               </div>
             </section>
@@ -1934,73 +1894,10 @@ export default function MyShopPage() {
 
             {/* DASHBOARD TAB 4: EMBED BUTTON */}
             {dashTab === 'embed' && (
-              <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] p-5 sm:p-6 space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-semibold text-[#0f172a] flex items-center gap-1.5">
-                      <Code2 className="h-4 w-4 text-[#0f4c81]" />
-                      <span>Embed checkout on your website</span>
-                    </h3>
-                    <p className="mt-0.5 text-xs text-[#64748b]">
-                      Drop this button into any site to accept Bank, MoMo, BNB, TRON, and ME Network payments.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void copyEmbedSnippet()}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8fafc] transition-colors cursor-pointer"
-                  >
-                    {copiedEmbed ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-600" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5 text-[#64748b]" />
-                    )}
-                    <span>{copiedEmbed ? 'Copied' : 'Copy snippet'}</span>
-                  </button>
-                </div>
-
-                {/* Live Button Preview + Item Selector */}
-                <div className="rounded-xl bg-[#f8f9fb] border border-[#e8ecf2] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[#64748b]">
-                      Live button preview
-                    </span>
-                    {savedShop.products.length > 1 && (
-                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                        {savedShop.products.map((p) => {
-                          const selected = activeEmbedProduct?.id === p.id;
-                          return (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onClick={() => setEmbedProductId(p.id)}
-                              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                                selected
-                                  ? 'bg-[#0d1117] text-white'
-                                  : 'border border-[#e2e8f0] bg-white text-[#525d6d] hover:text-[#0f172a]'
-                              }`}
-                            >
-                              {p.name} · ${p.usdPrice.toFixed(2)}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                  <div className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white shadow-[0_2px_8px_rgba(13,17,23,0.16)] shrink-0">
-                    <span>
-                      Pay {savedShop.name} · $
-                      {(activeEmbedProduct?.usdPrice ?? 15).toFixed(2)}
-                    </span>
-                    <ArrowRight className="h-3.5 w-3.5 text-[#38bdf8]" />
-                  </div>
-                </div>
-
-                <HtmlCodeBlock
-                  code={embedSnippet}
-                  filename={`${savedShop.slug || 'shop'}-checkout.html`}
-                />
-              </section>
+              <ShopEmbedStudio
+                shop={savedShop}
+                ngnRate={fx.rates.NGN || 1380}
+              />
             )}
           </div>
         )}

@@ -158,9 +158,15 @@ function tokenizeHtmlLine(
 export function HtmlCodeBlock({
   code,
   filename = 'checkout.html',
+  langLabel = 'HTML',
+  onCopy,
+  copied = false,
 }: {
   code: string;
   filename?: string;
+  langLabel?: string;
+  onCopy?: () => void;
+  copied?: boolean;
 }) {
   const lines = code.replace(/\r\n/g, '\n').split('\n');
   let openTag = false;
@@ -172,11 +178,22 @@ export function HtmlCodeBlock({
 
   return (
     <div className="overflow-hidden rounded-xl border border-[#1e2633] bg-[#0d1117]">
-      <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#161b22] px-4 py-2 text-[11px] font-mono">
-        <span className="text-[#8b949e]">{filename}</span>
-        <span className="rounded bg-[#38bdf8]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#38bdf8]">
-          HTML
-        </span>
+      <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] bg-[#161b22] px-4 py-2 text-[11px] font-mono">
+        <span className="text-[#8b949e] truncate">{filename}</span>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="rounded bg-[#38bdf8]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#38bdf8]">
+            {langLabel}
+          </span>
+          {onCopy && (
+            <button
+              type="button"
+              onClick={onCopy}
+              className="rounded-md bg-white/[0.08] px-2 py-0.5 font-sans text-[11px] font-semibold text-[#e6edf3] hover:bg-white/[0.15] transition-colors cursor-pointer"
+            >
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          )}
+        </div>
       </div>
       <pre className="overflow-x-auto px-4 py-3.5 text-[12px] font-mono leading-relaxed">
         <code>

@@ -38,6 +38,7 @@
     var params = new URLSearchParams();
     var attrs = [
       ['merchant', 'data-merchant'],
+      ['shopName', 'data-shop-name'],
       ['meid', 'data-merchant-meid'],
       ['amount', 'data-amount'],
       ['currency', 'data-currency'],
@@ -79,8 +80,8 @@
       'border-bottom:1px solid #f1f5f9;font-family:system-ui,-apple-system,sans-serif;';
     bar.innerHTML =
       '<div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#0f172a;">' +
-      '<span style="width:8px;height:8px;border-radius:999px;background:#0d1117;display:inline-block;"></span>' +
-      'TekPay · ME ID Verified Escrow</div>';
+      '<span style="width:8px;height:8px;border-radius:999px;background:#38bdf8;display:inline-block;"></span>' +
+      'TekPay Checkout</div>';
 
     var closeBtn = document.createElement('button');
     closeBtn.type = 'button';
@@ -140,11 +141,37 @@
     document.body.appendChild(backdrop);
   }
 
+  function applyButtonStyle(node) {
+    var styleMode = (node.getAttribute('data-style') || '').trim().toLowerCase();
+    if (!styleMode) return;
+    var base =
+      'display:inline-flex;align-items:center;justify-content:center;gap:8px;' +
+      'font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;' +
+      'font-size:13px;font-weight:600;line-height:1.2;padding:11px 18px;border-radius:12px;' +
+      'cursor:pointer;transition:opacity 150ms ease,transform 150ms ease;';
+    if (styleMode === 'light') {
+      node.style.cssText +=
+        base +
+        'background:#ffffff;color:#0f172a;border:1px solid #d7dfe9;' +
+        'box-shadow:0 1px 3px rgba(15,23,42,0.08);';
+    } else if (styleMode === 'outline') {
+      node.style.cssText +=
+        base +
+        'background:transparent;color:#0d1117;border:1.5px solid #0d1117;';
+    } else {
+      node.style.cssText +=
+        base +
+        'background:#0d1117;color:#ffffff;border:1px solid #0d1117;' +
+        'box-shadow:0 2px 10px rgba(13,17,23,0.18);';
+    }
+  }
+
   function bindAll() {
     var nodes = document.querySelectorAll('[data-tekpay-checkout]');
     nodes.forEach(function (node) {
       if (node.__tekpayBound) return;
       node.__tekpayBound = true;
+      applyButtonStyle(node);
       node.addEventListener('click', function (ev) {
         ev.preventDefault();
         openCheckoutModal(node);
