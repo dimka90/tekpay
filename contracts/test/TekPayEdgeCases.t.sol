@@ -305,7 +305,7 @@ contract TekPayEdgeCasesTest {
         vm.prank(merchant);
         escrow.chargeSubscription(subId, 2 ether);
 
-        uint256 expectedFee = (2 ether * escrow.feeBps()) / 10_000;
+        uint256 expectedFee = (2 ether * uint256(escrow.feeBps())) / 10_000;
         assertEq(merchant.balance - merchantBefore, 2 ether - expectedFee, "sub charge after topUp mismatch");
 
         (, , , , uint256 prepaidRemaining, , uint32 chargeCount, ) = escrow.subscriptions(subId);
@@ -340,7 +340,7 @@ contract TekPayEdgeCasesTest {
         vm.prank(aiAgent);
         escrow.agentPay(alice, unverifiedVendor, address(0), 2 ether, keccak256("inv-allowed"));
 
-        uint256 expectedFee = (2 ether * escrow.feeBps()) / 10_000;
+        uint256 expectedFee = (2 ether * uint256(escrow.feeBps())) / 10_000;
         assertEq(unverifiedVendor.balance - vendorBefore, 2 ether - expectedFee, "unverified vendor payout mismatch");
     }
 
