@@ -519,7 +519,7 @@ export default function MyShopPage() {
     savedShop && typeof window !== 'undefined'
       ? `${window.location.origin}/shop/${savedShop.slug}`
       : savedShop
-        ? `https://tekpay.up.railway.app/shop/${savedShop.slug}`
+        ? `https://usetekpay.xyz/shop/${savedShop.slug}`
         : '';
 
   async function copyPublicLink() {
@@ -538,7 +538,7 @@ export default function MyShopPage() {
     const origin =
       typeof window !== 'undefined'
         ? window.location.origin
-        : 'https://tekpay.up.railway.app';
+        : 'https://usetekpay.xyz';
     const orderId = `SHOP-${item.id.replace(/[^a-zA-Z0-9]/g, '').slice(-5).toUpperCase() || 'ITEM1'}`;
     const q = new URLSearchParams({
       merchant: savedShop.ownerWallet,

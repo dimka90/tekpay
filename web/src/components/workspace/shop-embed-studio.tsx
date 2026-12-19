@@ -120,7 +120,7 @@ export function ShopEmbedStudio({ shop, ngnRate }: ShopEmbedStudioProps) {
       ? customLabel.trim()
       : defaultButtonLabel;
 
-  const embedHost = 'https://tekpay.up.railway.app';
+  const embedHost = 'https://usetekpay.xyz';
   const orderCode =
     sourceMode === 'product' && activeProduct
       ? `SHOP-${activeProduct.id.replace(/[^a-zA-Z0-9]/g, '').slice(-5).toUpperCase() || 'ITEM1'}`

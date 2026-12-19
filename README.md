@@ -4,7 +4,7 @@
 
 > Built by **Team Tekfir** (`HARBOR-S-TEKFIR`) for **Meta Earth Hackathon 2026: HARBOR** — Primary Track: **Consumer Products & Payments**.
 >
-> **Live App:** https://tekpay.up.railway.app · **X:** https://x.com/useTekPay · **Networks:** ME Network Mainnet (`chainId: 2404`) & Testnet (`chainId: 400`)
+> **Live App:** https://usetekpay.xyz · **X:** https://x.com/useTekPay · **Networks:** ME Network Mainnet (`chainId: 2404`) & Testnet (`chainId: 400`)
 
 ---
 

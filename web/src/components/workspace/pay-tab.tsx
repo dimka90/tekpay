@@ -1217,7 +1217,7 @@ export function PayTab() {
     const origin =
       typeof window !== 'undefined'
         ? window.location.origin
-        : 'https://tekpay.up.railway.app';
+        : 'https://usetekpay.xyz';
     const orderId = `SPLIT-${Date.now().toString(36).slice(-5).toUpperCase()}`;
     const q = new URLSearchParams({
       merchant: splitRecipientWallet,

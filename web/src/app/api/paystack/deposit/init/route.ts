@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
 
     const origin =
       req.headers.get('origin') ||
-      `https://${req.headers.get('host') || 'tekpay.up.railway.app'}`;
+      `https://${req.headers.get('host') || 'usetekpay.xyz'}`;
     const returnPath =
       body.returnPath && body.returnPath.startsWith('/')
         ? body.returnPath

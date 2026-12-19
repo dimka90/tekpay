@@ -68,7 +68,7 @@ const CODE_TABS: CodeTabSpec[] = [
         { text: ' ', kind: 'plain' },
         { text: 'src', kind: 'attr' },
         { text: '=', kind: 'plain' },
-        { text: '"https://tekpay.up.railway.app/checkout.js"', kind: 'string' },
+        { text: '"https://usetekpay.xyz/checkout.js"', kind: 'string' },
         { text: ' ', kind: 'plain' },
         { text: 'async', kind: 'attr' },
         { text: '></script>', kind: 'tag' },
@@ -123,7 +123,7 @@ const CODE_TABS: CodeTabSpec[] = [
         { text: '(', kind: 'plain' },
       ],
       [
-        { text: "  'https://tekpay.up.railway.app/api/me/did?query=2612149475788'", kind: 'string' },
+        { text: "  'https://usetekpay.xyz/api/me/did?query=2612149475788'", kind: 'string' },
       ],
       [{ text: ');', kind: 'plain' }],
       [

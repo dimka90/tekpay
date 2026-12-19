@@ -16,21 +16,24 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'TekPay. — ME ID Payments, Merchant Checkout & AI Escrow on Meta Earth',
+  metadataBase: new URL('https://usetekpay.xyz'),
+  title: 'TekPay — Your money. Your business. Your way. | ME Network',
   description:
-    'ME ID-verified MEC & stablecoin consumer payments, 2-way Nigerian bank rails, 2-line merchant checkout SDK, and on-chain guardrailed AI escrow on Meta Earth Network.',
+    'Deposit via Bank & Mobile Money across 10 African countries, or from BNB Chain & TRON, straight into your ME address. Send MEC & USDT, withdraw to Nigerian banks, create a shop, or manage it all with AI.',
   openGraph: {
-    title: 'TekPay. — Crypto & Bank Payments, Verified by ME ID',
+    url: 'https://usetekpay.xyz',
+    title: 'TekPay — Your money. Your business. Your way.',
     description:
-      'Pay verified merchants in MEC or stablecoins, drop a 2-line checkout onto any storefront, settle to 300+ Nigerian banks, and enforce on-chain AI spend caps on Meta Earth.',
+      'Deposit via Bank & Mobile Money across 10 African countries, or from BNB Chain & TRON, straight into your ME address. Send MEC & USDT, withdraw directly to Nigerian banks, create a shop and accept payments, or manage it all with AI.',
     type: 'website',
     siteName: 'TekPay',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'TekPay. — Crypto & Bank Payments, Verified by ME ID',
+    site: '@useTekPay',
+    title: 'TekPay — Your money. Your business. Your way.',
     description:
-      'ME ID-verified payments, 300+ Nigerian bank NUBAN bridge, 2-line checkout SDK & on-chain AI spend caps on Meta Earth Testnet.',
+      'Deposit across 10 African countries or BNB & TRON straight into your ME address. Send MEC & USDT, withdraw to Nigerian banks, create a shop, or manage it all with AI.',
   },
 };
 

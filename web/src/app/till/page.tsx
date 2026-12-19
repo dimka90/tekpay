@@ -29,7 +29,7 @@ import { fetchAndSyncMyShops } from '@/lib/local-shops-cache';
 
 const CURRENCIES: DisplayCurrency[] = ['USD', 'EUR', 'NGN'];
 
-const CANONICAL_ORIGIN = 'https://tekpay.up.railway.app';
+const CANONICAL_ORIGIN = 'https://usetekpay.xyz';
 const PRESET_AMOUNTS = ['5', '10', '25', '50', '100'] as const;
 
 /**

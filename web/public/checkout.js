@@ -3,7 +3,7 @@
  * Drop-in 2-line integration for any storefront accepting MEC & tUSDT on ME Network (chainId: 400).
  *
  * Usage:
- *   <script src="https://tekpay.up.railway.app/checkout.js" async></script>
+ *   <script src="https://usetekpay.xyz/checkout.js" async></script>
  *   <button
  *     data-tekpay-checkout
  *     data-merchant="0x464Ea006F1D76a737Da56B576143aaEC97440089"

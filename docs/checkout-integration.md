@@ -9,7 +9,7 @@ Drop TekPay's zero-dependency `checkout.js` widget onto any website to accept **
 Paste the script tag and attach `data-tekpay-checkout` to any button or clickable element:
 
 ```html
-<script src="https://tekpay.up.railway.app/checkout.js" async></script>
+<script src="https://usetekpay.xyz/checkout.js" async></script>
 <button
   data-tekpay-checkout
   data-merchant="0x464Ea006F1D76a737Da56B576143aaEC97440089"
@@ -100,7 +100,7 @@ export function TekPayButton({
   token = 'tUSDT',
   promo,
   item,
-  host = 'https://tekpay.up.railway.app',
+  host = 'https://usetekpay.xyz',
   label = 'Pay with TekPay',
 }: TekPayButtonProps) {
   useEffect(() => {
