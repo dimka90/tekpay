@@ -33,8 +33,8 @@ const STEPS = [
   },
   {
     num: '02',
-    title: 'Deposit, sell, or ask AI',
-    body: 'Fund with Bank or Mobile Money across 10 African countries, deposit MEC or USDT directly, launch a shop, or chat with Ask TekPay.',
+    title: 'Deposit, sell, or withdraw',
+    body: 'Fund via Bank & MoMo across 10 African countries or deposit from ME Network, BNB, and TRON—then spend, launch a shop, or cash out to a Nigerian bank.',
   },
   {
     num: '03',
