@@ -44,8 +44,8 @@ export default function HomePage() {
                   &amp; <strong className="font-semibold text-[#0d1117]">TRON</strong>, straight
                   into your <strong className="font-semibold text-[#0d1117]">ME address</strong>.
                   Send <strong className="font-semibold text-[#0d1117]">MEC &amp; USDT</strong>,
-                  withdraw directly to Nigerian banks, launch a shop, or manage it all with{' '}
-                  <strong className="font-semibold text-[#0d1117]">AI</strong>.
+                  withdraw directly to Nigerian banks, create a shop and accept payments, or manage
+                  it all with <strong className="font-semibold text-[#0d1117]">AI</strong>.
                 </p>
 
                 <div className="mt-8 flex flex-wrap items-center gap-5">
