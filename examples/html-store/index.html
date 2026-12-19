@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kola &amp; Co. — TekPay Checkout Demo</title>
+    <style>
+      :root {
+        --bg: #ffffff;
+        --surface: #f8fafc;
+        --border: #e5e7eb;
+        --text: #0f172a;
+        --muted: #64748b;
+        --emerald: #0c4b37;
+        --emerald-bg: #ecfdf5;
+        --emerald-border: #bbf7d0;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .container {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+
+      header {
+        border-bottom: 1px solid var(--border);
+        padding: 20px 0;
+      }
+
+      .header-inner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .brand-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 999px;
+        background: var(--text);
+      }
+
+      .brand-name {
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .verified-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--emerald);
+        background: var(--emerald-bg);
+        border: 1px solid var(--emerald-border);
+      }
+
+      .host-bar {
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        padding: 12px 0;
+      }
+
+      .host-form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        font-size: 13px;
+      }
+
+      .host-form label {
+        font-weight: 600;
+        color: var(--text);
+        white-space: nowrap;
+      }
+
+      .host-input {
+        flex: 1 1 260px;
+        min-width: 0;
+        padding: 8px 12px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--bg);
+        color: var(--text);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+          monospace;
+        font-size: 13px;
+      }
+
+      .host-input:focus {
+        outline: 2px solid rgba(12, 75, 55, 0.25);
+        outline-offset: 1px;
+      }
+
+      .btn-secondary {
+        padding: 8px 14px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--bg);
+        color: var(--text);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .btn-secondary:hover {
+        background: #f1f5f9;
+      }
+
+      .host-status {
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .hero {
+        padding: 56px 0 36px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .eyebrow {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin: 0 0 10px;
+      }
+
+      h1 {
+        margin: 0 0 12px;
+        font-size: clamp(28px, 4vw, 42px);
+        line-height: 1.12;
+        letter-spacing: -0.03em;
+      }
+
+      .hero p {
+        margin: 0;
+        max-width: 620px;
+        color: var(--muted);
+        font-size: 16px;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 20px;
+        padding: 40px 0 64px;
+      }
+
+      .card {
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        background: var(--bg);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .card-art {
+        padding: 28px 24px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        min-height: 120px;
+      }
+
+      .sku {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+          monospace;
+        font-size: 11px;
+        color: var(--muted);
+        letter-spacing: 0.06em;
+      }
+
+      .token-pill {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text);
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 3px 9px;
+      }
+
+      .card-body {
+        padding: 22px 24px 24px;
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+      }
+
+      .card-title {
+        margin: 0 0 6px;
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .card-desc {
+        margin: 0 0 18px;
+        font-size: 14px;
+        color: var(--muted);
+        flex: 1;
+      }
+
+      .price-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+
+      .price {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+          monospace;
+        font-size: 22px;
+        font-weight: 700;
+        color: var(--text);
+      }
+
+      .promo-tag {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--emerald);
+        background: var(--emerald-bg);
+        border: 1px solid var(--emerald-border);
+        border-radius: 6px;
+        padding: 2px 7px;
+      }
+
+      .pay-btn {
+        width: 100%;
+        padding: 12px 16px;
+        border: 0;
+        border-radius: 10px;
+        background: var(--text);
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.15s ease;
+      }
+
+      .pay-btn:hover {
+        background: #1e293b;
+      }
+
+      footer {
+        border-top: 1px solid var(--border);
+        padding: 24px 0 40px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .footer-inner {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+          monospace;
+        font-size: 12px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        padding: 1px 5px;
+        color: var(--text);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="container header-inner">
+        <div class="brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span class="brand-name">Kola &amp; Co.</span>
+        </div>
+        <span class="verified-badge">ME ID Verified · chainId 400</span>
+      </div>
+    </header>
+
+    <div class="host-bar">
+      <div class="container">
+        <form class="host-form" id="host-form">
+          <label for="tekpay-host">TekPay Host:</label>
+          <input
+            id="tekpay-host"
+            class="host-input"
+            type="url"
+            value="https://tekpay.up.railway.app"
+            placeholder="http://localhost:3000"
+            spellcheck="false"
+            required
+          />
+          <button type="submit" class="btn-secondary">Apply Host</button>
+          <span class="host-status" id="host-status">
+            Pointing checkout buttons to <code>https://tekpay.up.railway.app</code>
+          </span>
+        </form>
+      </div>
+    </div>
+
+    <main class="container">
+      <section class="hero">
+        <p class="eyebrow">Static HTML Demo Storefront</p>
+        <h1>Drop-in escrow checkout in two lines of HTML.</h1>
+        <p>
+          Every item below is wired directly to TekPay's
+          <code>data-tekpay-checkout</code> contract. Switch the host bar above
+          to <code>http://localhost:3000</code> to test locally, or keep the
+          hosted URL for live ME Network Testnet checkout.
+        </p>
+      </section>
+
+      <section class="grid" aria-label="Featured products">
+        <!-- Product 1: USD -->
+        <article class="card">
+          <div class="card-art">
+            <span class="sku">SKU · KOLA-001</span>
+            <span class="token-pill">tUSDT</span>
+          </div>
+          <div class="card-body">
+            <h2 class="card-title">Kola Roast Coffee Bundle</h2>
+            <p class="card-desc">
+              Two 250g single-origin bags roasted in small batches. Ships with
+              escrow protection and a 1-per-ME-ID welcome discount.
+            </p>
+            <div class="price-row">
+              <span class="price">$25.00</span>
+              <span class="promo-tag">HARBOR-WELCOME-15</span>
+            </div>
+            <button
+              type="button"
+              class="pay-btn"
+              data-tekpay-checkout
+              data-host="https://tekpay.up.railway.app"
+              data-merchant="0x464Ea006F1D76a737Da56B576143aaEC97440089"
+              data-merchant-meid="MEID:TEKFIR:MERCHANT:001"
+              data-amount="25.00"
+              data-currency="USD"
+              data-token="tUSDT"
+              data-promo="HARBOR-WELCOME-15"
+              data-item="Kola Roast Coffee Bundle"
+            >
+              Pay with TekPay
+            </button>
+          </div>
+        </article>
+
+        <!-- Product 2: EUR -->
+        <article class="card">
+          <div class="card-art">
+            <span class="sku">SKU · KOLA-002</span>
+            <span class="token-pill">MEC</span>
+          </div>
+          <div class="card-body">
+            <h2 class="card-title">Minimalist Ceramic Pour-Over</h2>
+            <p class="card-desc">
+              Matte stoneware dripper engineered for balanced extraction.
+              Settles natively in MEC on Meta Earth Network.
+            </p>
+            <div class="price-row">
+              <span class="price">€42.00</span>
+              <span class="promo-tag">Escrow Protected</span>
+            </div>
+            <button
+              type="button"
+              class="pay-btn"
+              data-tekpay-checkout
+              data-host="https://tekpay.up.railway.app"
+              data-merchant="0x464Ea006F1D76a737Da56B576143aaEC97440089"
+              data-merchant-meid="MEID:TEKFIR:MERCHANT:001"
+              data-amount="42.00"
+              data-currency="EUR"
+              data-token="MEC"
+              data-item="Minimalist Ceramic Pour-Over"
+            >
+              Pay with TekPay
+            </button>
+          </div>
+        </article>
+
+        <!-- Product 3: NGN -->
+        <article class="card">
+          <div class="card-art">
+            <span class="sku">SKU · KOLA-003</span>
+            <span class="token-pill">tUSDT</span>
+          </div>
+          <div class="card-body">
+            <h2 class="card-title">Lagos Artisan Tasting Box</h2>
+            <p class="card-desc">
+              Curated seasonal coffee, spiced cocoa, and tasting notes. Priced
+              in Nigerian Naira with instant ME ID settlement proof.
+            </p>
+            <div class="price-row">
+              <span class="price">₦38,500</span>
+              <span class="promo-tag">HARBOR-WELCOME-15</span>
+            </div>
+            <button
+              type="button"
+              class="pay-btn"
+              data-tekpay-checkout
+              data-host="https://tekpay.up.railway.app"
+              data-merchant="0x464Ea006F1D76a737Da56B576143aaEC97440089"
+              data-merchant-meid="MEID:TEKFIR:MERCHANT:001"
+              data-amount="38500"
+              data-currency="NGN"
+              data-token="tUSDT"
+              data-promo="HARBOR-WELCOME-15"
+              data-item="Lagos Artisan Tasting Box"
+            >
+              Pay with TekPay
+            </button>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container footer-inner">
+        <span>Zero-dependency demo storefront · Powered by TekPay Escrow</span>
+        <span>Meta Earth Network Testnet (<code>chainId: 400</code>)</span>
+      </div>
+    </footer>
+
+    <script>
+      (function () {
+        var hostInput = document.getElementById('tekpay-host');
+        var hostForm = document.getElementById('host-form');
+        var hostStatus = document.getElementById('host-status');
+        var activeScript = null;
+
+        function normalizeHost(raw) {
+          return raw.trim().replace(/\/+$/, '');
+        }
+
+        function loadCheckoutScript(host) {
+          if (activeScript && activeScript.parentNode) {
+            activeScript.parentNode.removeChild(activeScript);
+          }
+          var s = document.createElement('script');
+          s.src = host + '/checkout.js';
+          s.async = true;
+          s.onload = function () {
+            if (window.TekPayCheckout && typeof window.TekPayCheckout.bind === 'function') {
+              window.TekPayCheckout.bind();
+            }
+            hostStatus.innerHTML =
+              'Loaded <code>' + host + '/checkout.js</code>';
+          };
+          s.onerror = function () {
+            hostStatus.innerHTML =
+              'Host set to <code>' +
+              host +
+              '</code> (could not fetch <code>checkout.js</code> yet)';
+          };
+          activeScript = s;
+          document.body.appendChild(s);
+        }
+
+        function applyHost(rawHost) {
+          var host = normalizeHost(rawHost);
+          if (!host) return;
+          var buttons = document.querySelectorAll('[data-tekpay-checkout]');
+          buttons.forEach(function (btn) {
+            btn.setAttribute('data-host', host);
+          });
+          loadCheckoutScript(host);
+        }
+
+        hostForm.addEventListener('submit', function (ev) {
+          ev.preventDefault();
+          applyHost(hostInput.value);
+        });
+
+        applyHost(hostInput.value);
+      })();
+    </script>
+  </body>
+</html>
