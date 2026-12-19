@@ -618,11 +618,11 @@ export function BankTab({
         <span className="text-xs font-semibold text-[#0f172a]">
           {isLive
             ? context === 'deposit'
-              ? 'Live · Switch (10 countries)'
-              : 'Live Payout · Switch'
+              ? 'Bank & Mobile Money (10 countries)'
+              : 'Nigerian Bank Payout'
             : context === 'deposit'
-              ? 'Testnet · Paystack'
-              : 'Testnet · Paystack'}
+              ? 'Testnet Deposit'
+              : 'Testnet Payout'}
         </span>
         <div
           role="group"
@@ -674,7 +674,7 @@ export function BankTab({
               : withdrawRail === 'wallet'
                 ? 'Send tUSDT or MEC to any external wallet'
                 : showLiveSwitch
-                  ? 'Live Nigerian bank payouts via Switch'
+                  ? 'Instant payouts to any Nigerian bank'
                   : `${bankTotal} Nigerian banks · ${formatNgnRate(fx.rates.NGN)} / USD`}
           </p>
         </div>

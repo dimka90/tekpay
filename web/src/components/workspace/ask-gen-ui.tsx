@@ -74,10 +74,10 @@ export function GenUiDepositWidget({
     <div className="border-b border-[#f1f3f6] px-5 py-3 flex flex-wrap items-center justify-between gap-2.5">
       <span className="text-xs font-semibold text-[#0f172a]">
         {activeTab === 'live'
-          ? 'Live · Switch (10 countries)'
+          ? 'Bank & Mobile Money (10 countries)'
           : activeTab === 'crypto'
             ? 'BNB Chain & TRON · Deposit'
-            : 'Testnet · Paystack'}
+            : 'Testnet Deposit'}
       </span>
       <div
         role="group"
@@ -188,8 +188,8 @@ export function GenUiWithdrawWidget({
     <div className="border-b border-[#f1f3f6] px-5 py-3 flex flex-wrap items-center justify-between gap-2.5">
       <span className="text-xs font-semibold text-[#0f172a]">
         {mode === 'live'
-          ? 'Live Payout · Switch (300+ banks)'
-          : 'Testnet Payout · ME Escrow'}
+          ? 'Nigerian Bank Payout (300+ banks)'
+          : 'Testnet Payout'}
       </span>
       <div
         role="group"
@@ -281,12 +281,12 @@ export function GenUiCapabilitiesWidget({
     {
       icon: Building2,
       title: 'Withdraw to a Nigerian bank',
-      detail: 'Live Switch payout to 300+ banks with name check',
+      detail: 'Instant payout to 300+ banks with name check',
       prompt: 'I want to withdraw to my bank',
     },
     {
       icon: ArrowRightLeft,
-      title: 'Live Switch exchange rate',
+      title: 'Live exchange rate',
       detail: `Currently ${formatNgnRate(ngnPerUsd)} / USDT · instant converter`,
       prompt: "What is today's live rate?",
     },

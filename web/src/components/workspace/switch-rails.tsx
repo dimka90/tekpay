@@ -304,7 +304,7 @@ export function SwitchLiveOnrampCard({
   const didAutoFillRef = useRef(false);
   const firstOnrampQuoteRef = useRef(true);
 
-  // Restore active transfer session across reloads — auto-clear stale unpaid/expired ones
+  // Restore active in-progress transfer session across reloads — auto-clear completed/expired/failed ones
   useEffect(() => {
     const saved = readStoredJson<ActiveOnrampSession>(ONRAMP_STORAGE_KEY);
     if (!saved || !saved.reference) return;
@@ -313,7 +313,11 @@ export function SwitchLiveOnrampCard({
       saved.bridgeStatus !== 'bridging' &&
       saved.bridgeStatus !== 'submitted' &&
       saved.bridgeStatus !== 'bridged';
+    const isFinished =
+      saved.bridgeStatus === 'bridged' ||
+      (saved.deliveryMode === 'direct-bsc' && saved.switchStatus === 'completed');
     const isDeadSession =
+      isFinished ||
       saved.switchStatus === 'expired' ||
       saved.switchStatus === 'failed' ||
       (isUnpaidWaiting && isPastExpiry(saved.expiresAt));
@@ -422,7 +426,10 @@ export function SwitchLiveOnrampCard({
                 ? data.status.destinationAmount
                 : prev.expectedUsdt,
           };
-          if (nextSwitch === 'expired' || nextSwitch === 'failed') {
+          const isCompleted =
+            next.bridgeStatus === 'bridged' ||
+            (next.deliveryMode === 'direct-bsc' && nextSwitch === 'completed');
+          if (isCompleted || nextSwitch === 'expired' || nextSwitch === 'failed') {
             writeStoredJson(ONRAMP_STORAGE_KEY, null);
           } else {
             writeStoredJson(ONRAMP_STORAGE_KEY, next);
@@ -623,6 +630,73 @@ export function SwitchLiveOnrampCard({
       {headerSlot}
 
       {session ? (
+        session.bridgeStatus === 'bridged' ? (
+          <div className="p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                  <CheckCircle2 className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-xs font-semibold text-emerald-700">
+                    Deposit complete
+                  </p>
+                  <p className="mt-0.5 font-sans text-2xl font-bold tracking-[-0.025em] text-[#0f172a] tabular-nums">
+                    +{session.bridgedUsdt || session.expectedUsdt.toFixed(2)} USDT
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={resetSession}
+                className="inline-flex items-center gap-1 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8fafc] transition-colors cursor-pointer"
+              >
+                New deposit
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-[#f8f9fb] divide-y divide-[#eef1f5] text-xs">
+              <div className="px-4 py-3 flex items-center justify-between gap-3">
+                <span className="text-[#525d6d]">Paid</span>
+                <span className="font-sans font-semibold text-[#0f172a] tabular-nums">
+                  {sessionAmountDisplay} ({sessionCountry.name} ·{' '}
+                  {sessionCountry.channelLabel})
+                </span>
+              </div>
+              <div className="px-4 py-3 flex items-center justify-between gap-3">
+                <span className="text-[#525d6d]">Credited to</span>
+                <span className="font-mono font-semibold text-[#0f172a]">
+                  {shortAddr(session.userDestMe)}
+                </span>
+              </div>
+              <div className="px-4 py-3 flex items-center justify-between gap-3">
+                <span className="text-[#525d6d]">Network</span>
+                <span className="font-semibold text-[#0f172a]">
+                  ME Network Mainnet
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <a
+                href={explorerAddressUrl(session.userDestMe, 'mainnet')}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors"
+              >
+                <span>View on ME Explorer</span>
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+              <button
+                type="button"
+                onClick={resetSession}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-4 py-2.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f8fafc] transition-colors cursor-pointer"
+              >
+                Make another deposit
+              </button>
+            </div>
+          </div>
+        ) : (
         <div className="p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -772,25 +846,7 @@ export function SwitchLiveOnrampCard({
           </div>
 
           {/* Live Status Banner */}
-          {session.bridgeStatus === 'bridged' ? (
-            <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 px-4 py-3.5 text-xs space-y-1.5">
-              <p className="font-semibold text-emerald-900 flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
-                <span>
-                  Deposited {session.bridgedUsdt || session.expectedUsdt.toFixed(2)} USDT to your ME Network wallet
-                </span>
-              </p>
-              <a
-                href={explorerAddressUrl(session.userDestMe, 'mainnet')}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
-              >
-                <span>View on ME Explorer</span>
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            </div>
-          ) : session.switchStatus === 'completed' &&
+          {session.switchStatus === 'completed' &&
             session.deliveryMode === 'direct-bsc' ? (
             <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 px-4 py-3.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="font-semibold text-emerald-900 flex items-center gap-1.5">
@@ -922,6 +978,7 @@ export function SwitchLiveOnrampCard({
             </div>
           )}
         </div>
+        )
       ) : (
         <>
           <div className="p-5 sm:p-6 space-y-5">
@@ -1053,7 +1110,7 @@ export function SwitchLiveOnrampCard({
                       </strong>
                     </>
                   ) : (
-                    `Live Switch ${countryCfg.channelLabel.toLowerCase()} rate`
+                    `Live ${countryCfg.channelLabel.toLowerCase()} rate`
                   )}
                 </span>
                 <span>
@@ -1720,7 +1777,7 @@ export function SwitchLiveOfframpCard({
               </p>
             </div>
             <span className="text-[11px] font-medium text-emerald-800/80">
-              Verified via Switch
+              Account verified
             </span>
           </div>
         )}
@@ -1796,7 +1853,7 @@ export function SwitchLiveOfframpCard({
           <p className="mt-0.5 text-[11.5px] text-[#64748b] tabular-nums">
             {quote
               ? `₦${Math.round(quote.rate).toLocaleString('en-US')} / USDT · ${quote.settlement}`
-              : 'Real Nigerian bank payout via Switch'}
+              : 'Direct payout to your Nigerian bank'}
           </p>
         </div>
 

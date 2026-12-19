@@ -291,7 +291,7 @@ function buildFallbackConversationalDecision(
     !/\b(send|pay|deposit|withdraw|cash\s*out)\b/i.test(lower)
   ) {
     return empty(
-      `Today's live Switch rate is **${ngnFmt} / USDT** — calculate any amount or start right below.`,
+      `Today's live rate is **${ngnFmt} / USDT** — calculate any amount or start right below.`,
       'live_rate'
     );
   }

@@ -258,8 +258,8 @@ function WorkspaceInner() {
               <span
                 title={
                   fx.switchOfframpRate
-                    ? `Switch live · Deposit ${formatNgnRate(ngnPerUsd)} · Withdraw ${formatNgnRate(fx.switchOfframpRate)}`
-                    : fx.source
+                    ? `Live rate · Deposit ${formatNgnRate(ngnPerUsd)} · Withdraw ${formatNgnRate(fx.switchOfframpRate)}`
+                    : 'Live exchange rate'
                 }
                 className="font-semibold text-[#0f172a] tabular-nums"
               >

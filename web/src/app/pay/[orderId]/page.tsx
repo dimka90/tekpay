@@ -582,7 +582,7 @@ export default function HostedPayPage({
           amountUsd: rawAmount,
           amountLabel: localLabel,
           method: cfg.channel === 'MOBILEMONEY' ? 'Mobile Money' : 'Naira',
-          channel: `${cfg.name} ${cfg.channelLabel} (Switch)`,
+          channel: `${cfg.name} ${cfg.channelLabel}`,
           txHash: txRef,
           explorerUrl: meExplorerUrl,
           explorerLabel: 'ME Explorer',
@@ -661,7 +661,7 @@ export default function HostedPayPage({
         expectedUsdt: Number(data.order.expectedUsdt || rawAmount),
         bankName: data.order.bankName || fiatCountryCfg.channelLabel,
         accountNumber: data.order.accountNumber || '',
-        accountName: data.order.accountName || 'Switch Escrow',
+        accountName: data.order.accountName || 'TekPay Escrow',
         paymentUrl: data.order.paymentUrl || null,
         note: Array.isArray(data.order.note) ? data.order.note : [],
         expiresAt:
