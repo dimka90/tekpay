@@ -37,14 +37,13 @@ export default function HomePage() {
                   </span>
                 </h1>
 
-                <p className="mt-6 text-[15.5px] sm:text-[16.5px] font-normal text-[#525d6d] leading-[1.68] max-w-[470px]">
-                  Fund your <strong className="font-semibold text-[#0d1117]">ME address</strong>{' '}
-                  via Bank &amp; Mobile Money across{' '}
+                <p className="mt-6 text-[15.5px] sm:text-[16.5px] font-normal text-[#525d6d] leading-[1.68] max-w-[475px]">
+                  Deposit via Bank &amp; Mobile Money across{' '}
                   <strong className="font-semibold text-[#0d1117]">10 African countries</strong>,
-                  or deposit crypto from{' '}
-                  <strong className="font-semibold text-[#0d1117]">BNB Chain</strong> &amp;{' '}
-                  <strong className="font-semibold text-[#0d1117]">TRON</strong>. Send{' '}
-                  <strong className="font-semibold text-[#0d1117]">MEC &amp; USDT</strong>,
+                  or from <strong className="font-semibold text-[#0d1117]">BNB Chain</strong>{' '}
+                  &amp; <strong className="font-semibold text-[#0d1117]">TRON</strong>, straight
+                  into your <strong className="font-semibold text-[#0d1117]">ME address</strong>.
+                  Send <strong className="font-semibold text-[#0d1117]">MEC &amp; USDT</strong>,
                   withdraw directly to Nigerian banks, launch a shop, or manage it all with{' '}
                   <strong className="font-semibold text-[#0d1117]">AI</strong>.
                 </p>
