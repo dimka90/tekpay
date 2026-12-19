@@ -1,11 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import QRCode from 'qrcode';
 import {
   AlertTriangle,
   ArrowRight,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   ExternalLink,
   Loader2,
   RefreshCw,
@@ -15,23 +18,23 @@ import {
 import { useTekPayWallet } from '@/components/wallet-provider';
 import {
   BscBridgeTxError,
-  bscScanAddressUrl,
   connectTronLink,
   executeBscToMeBridgeOnChain,
   executeTronToMeBridgeOnChain,
   getTronLinkAddress,
+  hexToMeBech32,
   isTronLinkInstalled,
-  ME_BSC_BRIDGE_CONTRACT,
-  ME_TRON_BRIDGE_CONTRACT,
   MIN_BRIDGE_AMOUNT,
   normalizeBridgeAmountInput,
   parseMeBridgeDestination,
-  tronScanContractUrl,
   type BridgeChain,
   type BridgeTokenSymbol,
   type ExecuteBscBridgeResult,
 } from '@/lib/me-bridge';
+import { explorerAddressUrl } from '@/lib/me-network';
 import { formatWalletError } from '@/lib/wallet-errors';
+
+export type DepositCryptoChain = 'me' | BridgeChain;
 
 interface BridgeTelemetryResponse {
   ok: boolean;
@@ -127,23 +130,32 @@ function shortAddr(addr: string): string {
 }
 
 export function InlineMetaEarthBridgePanel({
-  initialChain = 'bsc',
+  initialChain = 'me',
   showTitle = true,
 }: {
-  initialChain?: BridgeChain;
+  initialChain?: DepositCryptoChain;
   showTitle?: boolean;
 } = {}) {
   const {
     address,
     authMode,
+    mainnetUsdtBalance,
+    mainnetUsdcBalance,
+    mainnetMecBalance,
     connectInjectedWallet,
     connectWithPrivy,
     ensureBscMainnet,
     getBscWalletClient,
     addActivity,
+    refreshBalances,
   } = useTekPayWallet();
 
-  const [chain, setChain] = useState<BridgeChain>(initialChain);
+  const [chain, setChain] = useState<DepositCryptoChain>(initialChain);
+  const [meToken, setMeToken] = useState<'MEC' | 'USDT' | 'USDC'>('MEC');
+  const [meQrSvg, setMeQrSvg] = useState<string>('');
+  const [copiedMeAddr, setCopiedMeAddr] = useState(false);
+  const [checkingMe, setCheckingMe] = useState(false);
+  const [meCheckNote, setMeCheckNote] = useState<string | null>(null);
   const [token, setToken] = useState<BridgeTokenSymbol>('USDT');
   const [amountInput, setAmountInput] = useState('10');
   const [destInput, setDestInput] = useState('');
@@ -169,6 +181,39 @@ export function InlineMetaEarthBridgePanel({
     address && (authMode === 'wallet' || authMode === 'privy')
   );
   const activeWalletKey = chain === 'tron' ? tronAddress || address : address;
+  const userMeAddress = address ? hexToMeBech32(address) : null;
+
+  useEffect(() => {
+    if (!userMeAddress) {
+      setMeQrSvg('');
+      return;
+    }
+    let alive = true;
+    QRCode.toString(userMeAddress, {
+      type: 'svg',
+      margin: 1,
+      width: 140,
+      color: { dark: '#0d1117', light: '#ffffff' },
+    })
+      .then((svg) => {
+        if (alive) setMeQrSvg(svg);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [userMeAddress]);
+
+  async function copyUserMeAddress() {
+    if (!userMeAddress) return;
+    try {
+      await navigator.clipboard.writeText(userMeAddress);
+      setCopiedMeAddr(true);
+      window.setTimeout(() => setCopiedMeAddr(false), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
+  }
 
   // Detect TronLink availability and connected TRON address on client
   useEffect(() => {
@@ -476,20 +521,32 @@ export function InlineMetaEarthBridgePanel({
     }
   }
 
-  const contractHref =
-    chain === 'bsc'
-      ? bscScanAddressUrl(ME_BSC_BRIDGE_CONTRACT)
-      : tronScanContractUrl(ME_TRON_BRIDGE_CONTRACT);
   const explorerName = chain === 'bsc' ? 'BscScan' : 'TronScan';
+  const meAccountExplorerUrl = userMeAddress
+    ? explorerAddressUrl(userMeAddress, 'mainnet')
+    : null;
+
+  async function handleCheckMeDeposit() {
+    setCheckingMe(true);
+    setMeCheckNote(null);
+    try {
+      await Promise.all([refreshBalances(), loadTelemetry()]);
+      setMeCheckNote('Balance checked — live ME Network Mainnet balances are up to date.');
+    } finally {
+      setCheckingMe(false);
+    }
+  }
 
   return (
     <div className="space-y-4">
-      {/* Clean Top Row: Title + BNB Chain | TRON Switcher */}
+      {/* Clean Top Row: Title + ME Network | BNB Chain | TRON Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         {showTitle ? (
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-semibold text-[#0f172a]">
-              Deposit USDT / USDC
+              {chain === 'me'
+                ? 'Deposit MEC / USDT / USDC'
+                : 'Deposit USDT / USDC'}
             </h2>
             <span className="rounded-md bg-[#f1f5f9] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#475569]">
               Mainnet
@@ -503,11 +560,12 @@ export function InlineMetaEarthBridgePanel({
 
         <div
           role="group"
-          aria-label="Source network"
-          className="inline-grid grid-cols-2 rounded-lg bg-[#eef1f5] p-0.5 text-xs"
+          aria-label="Deposit network"
+          className="inline-grid grid-cols-3 rounded-lg bg-[#eef1f5] p-0.5 text-xs"
         >
           {(
             [
+              { id: 'me', label: 'ME Network' },
               { id: 'bsc', label: 'BNB Chain' },
               { id: 'tron', label: 'TRON' },
             ] as const
@@ -520,8 +578,9 @@ export function InlineMetaEarthBridgePanel({
                 setChain(net.id);
                 setError(null);
                 setErrorTxUrl(null);
+                setMeCheckNote(null);
               }}
-              className={`rounded-md px-3 py-1 font-semibold transition-colors cursor-pointer ${
+              className={`rounded-md px-2.5 sm:px-3 py-1 font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 chain === net.id
                   ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
                   : 'text-[#525d6d] hover:text-[#0f172a]'
@@ -533,443 +592,614 @@ export function InlineMetaEarthBridgePanel({
         </div>
       </div>
 
-      {/* Quiet Single-Line Live Status Bar */}
-      <div className="rounded-xl bg-[#f8f9fb] border border-[#e8ecf2] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <span className="inline-flex items-center gap-1.5 font-medium text-[#0f172a]">
-            <span
-              aria-hidden="true"
-              className={`h-2 w-2 rounded-full ${
-                relayerLagWarning
-                  ? 'bg-amber-500'
-                  : pool?.live
-                    ? 'bg-emerald-500'
-                    : 'bg-[#94a3b8]'
-              }`}
-            />
-            <span>{chain === 'bsc' ? 'BEP-20' : 'TRC-20'}</span>
-          </span>
-          <span className="font-mono text-[11.5px] text-[#525d6d] tabular-nums">
-            {chain === 'bsc'
-              ? pool && pool.bscPool.usdt !== null && pool.bscPool.usdc !== null
-                ? `${pool.bscPool.usdt.toLocaleString('en-US')} USDT · ${pool.bscPool.usdc.toLocaleString('en-US')} USDC`
-                : loadingTelemetry
-                  ? 'Loading…'
-                  : 'Live'
-              : tronAddress
-                ? shortAddr(tronAddress)
-                : pool && pool.tronActiveRelayers > 0
-                  ? `${pool.tronActiveRelayers} relayers active`
-                  : 'Live'}
-          </span>
-        </div>
+      {chain === 'me' ? (
+        <div className="space-y-4">
+          {/* Quiet Live Status Bar */}
+          <div className="rounded-xl bg-[#f8f9fb] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#0f172a]">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 rounded-full bg-emerald-500"
+              />
+              <span>ME Network Mainnet · Direct transfer</span>
+            </span>
 
-        <div className="flex items-center gap-2">
-          <a
-            href={contractHref}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#0f4c81] hover:underline"
-          >
-            <span>{explorerName}</span>
-            <ExternalLink className="h-3 w-3" />
-          </a>
-          <button
-            type="button"
-            disabled={loadingTelemetry}
-            onClick={() => void loadTelemetry()}
-            aria-label="Refresh balances"
-            className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[#64748b] hover:bg-black/5 hover:text-[#0f172a] cursor-pointer"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${loadingTelemetry ? 'animate-spin' : ''}`}
-            />
-          </button>
-        </div>
-      </div>
-
-      {relayerLagWarning && (
-        <div
-          role="alert"
-          className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 flex items-start gap-2"
-        >
-          <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-          <span>
-            Meta Earth settlement looks delayed right now. Check {explorerName} or
-            wait a few minutes before depositing.
-          </span>
-        </div>
-      )}
-
-      {/* Confirmed / Pending Receipt */}
-      {receipt ? (
-        <div
-          className={`rounded-xl border p-4 space-y-3 text-xs ${
-            receipt.status === 'pending'
-              ? 'border-amber-200 bg-amber-50/70'
-              : 'border-emerald-200 bg-emerald-50/70'
-          }`}
-        >
-          <div className="flex items-start gap-2">
-            {receipt.status === 'pending' ? (
-              <Clock className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
-            ) : (
-              <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" />
-            )}
-            <div className="min-w-0 flex-1 space-y-1">
-              <p
-                className={`font-semibold ${
-                  receipt.status === 'pending'
-                    ? 'text-amber-950'
-                    : 'text-emerald-900'
-                }`}
+            <div className="flex items-center gap-2">
+              {meAccountExplorerUrl && (
+                <a
+                  href={meAccountExplorerUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#0f4c81] hover:underline"
+                >
+                  <span>ME Explorer</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+              <button
+                type="button"
+                disabled={checkingMe || loadingTelemetry}
+                onClick={() => void handleCheckMeDeposit()}
+                aria-label="Refresh ME Network balances"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[#64748b] hover:bg-black/5 hover:text-[#0f172a] cursor-pointer"
               >
-                {receipt.status === 'pending'
-                  ? `Deposit submitted (${receipt.amountDisplay} ${receipt.symbol}) — confirming`
-                  : `Deposited ${receipt.amountDisplay} ${receipt.symbol} from ${receipt.chain === 'tron' ? 'TRON' : 'BNB Chain'}`}
-              </p>
-              <p
-                className={
-                  receipt.status === 'pending'
-                    ? 'text-amber-900'
-                    : 'text-emerald-800'
-                }
-              >
-                {receipt.status === 'pending'
-                  ? `Check ${receipt.explorerLabel} before retrying. Recipient: ${shortAddr(receipt.destination.meAddress)}.`
-                  : `Arriving at ${shortAddr(receipt.destination.meAddress)} on ME Mainnet in ~1–2 min.`}
-              </p>
-              {address &&
-                receipt.destination.hexAddress.toLowerCase() ===
-                  address.toLowerCase() && (
-                  <p className="font-mono text-[11.5px] text-[#0f172a] tabular-nums">
-                    ME balance:{' '}
-                    <strong>
-                      {meHubDegraded || !meMainnetBalances
-                        ? '—'
-                        : `${meMainnetBalances.usdt ?? '—'} USDT · ${meMainnetBalances.usdc ?? '—'} USDC`}
-                    </strong>
-                  </p>
-                )}
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${checkingMe || loadingTelemetry ? 'animate-spin' : ''}`}
+                />
+              </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <a
-              href={receipt.explorerUrl || receipt.bscScanUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
+          {/* Native Token Picker (MEC default) */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#525d6d]">
+              Token to deposit
+            </span>
+            <div
+              role="group"
+              aria-label="ME Network token"
+              className="inline-grid grid-cols-3 rounded-lg bg-[#eef1f5] p-0.5 text-xs"
             >
-              <span>View on {receipt.explorerLabel}</span>
-              <ExternalLink className="h-3 w-3" />
-            </a>
-            <button
-              type="button"
-              disabled={loadingTelemetry}
-              onClick={() => void loadTelemetry()}
-              className="font-semibold text-[#0f172a] hover:underline cursor-pointer disabled:opacity-50"
-            >
-              {loadingTelemetry ? 'Refreshing…' : 'Refresh balance'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                writePersistedReceipt(null);
-                setReceipt(null);
-                setError(null);
-                setErrorTxUrl(null);
-              }}
-              className="font-medium text-[#525d6d] hover:text-[#0f172a] cursor-pointer ml-auto"
-            >
-              Deposit more
-            </button>
+              {(['MEC', 'USDT', 'USDC'] as const).map((sym) => (
+                <button
+                  key={sym}
+                  type="button"
+                  aria-pressed={meToken === sym}
+                  onClick={() => setMeToken(sym)}
+                  className={`rounded-md px-3 py-1 font-semibold transition-colors cursor-pointer ${
+                    meToken === sym
+                      ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                      : 'text-[#525d6d] hover:text-[#0f172a]'
+                  }`}
+                >
+                  {sym}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      ) : (
-        <form onSubmit={(e) => void handleBridgeSubmit(e)} className="space-y-4">
-          {/* Amount + Token Selector */}
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <label
-                htmlFor="bridge-amount-input"
-                className="font-semibold text-[#525d6d]"
+
+          {!address || !userMeAddress ? (
+            <div className="rounded-xl bg-[#f8f9fb] p-6 text-center space-y-3">
+              <p className="text-xs text-[#525d6d]">
+                Sign in to get your personal ME Network Mainnet address for MEC, USDT, and USDC deposits.
+              </p>
+              <button
+                type="button"
+                onClick={connectWithPrivy}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
               >
-                Amount
-              </label>
-              {(chain === 'bsc' ? Boolean(address) : Boolean(tronAddress)) && (
-                <div className="flex items-center gap-2 text-[11.5px] text-[#64748b] tabular-nums">
-                  <span>
-                    Balance:{' '}
-                    <strong className="font-mono font-semibold text-[#0f172a]">
-                      {availableStr !== null ? `${availableStr} ${token}` : '—'}
-                    </strong>
-                    {gasStr ? ` · ${gasStr}` : ''}
-                  </span>
-                  {maxStr && availableNum >= MIN_BRIDGE_AMOUNT && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAmountInput(maxStr);
-                        setError(null);
-                        setErrorTxUrl(null);
-                      }}
-                      className="font-semibold text-[#0f4c81] hover:underline cursor-pointer"
-                    >
-                      Max
-                    </button>
+                <Wallet className="h-3.5 w-3.5" />
+                <span>Sign in to deposit {meToken}</span>
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="rounded-xl bg-[#f8f9fb] p-4 flex flex-col sm:flex-row items-center gap-4">
+                <div className="shrink-0 rounded-xl bg-white p-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.06)]">
+                  {meQrSvg ? (
+                    <div
+                      className="h-[118px] w-[118px] [&>svg]:h-full [&>svg]:w-full"
+                      dangerouslySetInnerHTML={{ __html: meQrSvg }}
+                    />
+                  ) : (
+                    <div className="h-[118px] w-[118px] rounded-lg bg-[#f3f5f8]" />
                   )}
                 </div>
+
+                <div className="min-w-0 flex-1 space-y-2.5 w-full">
+                  <div>
+                    <p className="text-[11.5px] font-semibold text-[#525d6d]">
+                      Your ME Network address ({meToken})
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void copyUserMeAddress()}
+                      className="mt-1.5 w-full flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2.5 text-left font-mono text-xs font-semibold text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.05)] hover:bg-[#fcfdff] transition-colors cursor-pointer"
+                    >
+                      <span className="truncate">{userMeAddress}</span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-sans font-semibold text-[#0f4c81] shrink-0">
+                        {copiedMeAddr ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            <span className="text-emerald-700">Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </span>
+                    </button>
+                  </div>
+
+                  <p className="text-[12px] leading-relaxed text-[#525d6d]">
+                    Send <strong className="font-semibold text-[#0f172a]">{meToken}</strong> directly from ME Pass or any ME Network wallet to this address. Funds credit to your Live balance in ~6 seconds.
+                  </p>
+
+                  <p className="text-[11.5px] text-[#64748b] tabular-nums">
+                    Live balance:{' '}
+                    <strong className="font-sans font-semibold text-[#0f172a]">
+                      {mainnetMecBalance} MEC · {mainnetUsdtBalance} USDT
+                      {Number(mainnetUsdcBalance || 0) > 0
+                        ? ` · ${mainnetUsdcBalance} USDC`
+                        : ''}
+                    </strong>
+                  </p>
+                </div>
+              </div>
+
+              {meCheckNote && (
+                <p className="rounded-xl bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800 flex items-center gap-2">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>{meCheckNote}</span>
+                </p>
+              )}
+
+              <div className="pt-2 border-t border-[#f1f3f6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-[11.5px] text-[#64748b]">
+                  Real mainnet funds · Direct ME Network transfer · ~6 sec
+                </p>
+
+                <button
+                  type="button"
+                  disabled={checkingMe}
+                  onClick={() => void handleCheckMeDeposit()}
+                  className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {checkingMe ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  )}
+                  <span>{checkingMe ? 'Checking…' : 'I have sent it'}</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* Quiet Single-Line Live Status Bar */}
+          <div className="rounded-xl bg-[#f8f9fb] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#0f172a]">
+                <span
+                  aria-hidden="true"
+                  className={`h-2 w-2 rounded-full ${
+                    relayerLagWarning
+                      ? 'bg-amber-500'
+                      : pool?.live
+                        ? 'bg-emerald-500'
+                        : 'bg-[#94a3b8]'
+                  }`}
+                />
+                <span>
+                  {chain === 'bsc'
+                    ? 'BNB Chain (BEP-20) · USDT & USDC'
+                    : 'TRON (TRC-20) · USDT & USDC'}
+                </span>
+              </span>
+              {chain === 'tron' && tronAddress && (
+                <span className="font-mono text-[11.5px] text-[#525d6d]">
+                  {shortAddr(tronAddress)}
+                </span>
               )}
             </div>
 
-            <div className="flex items-center rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] p-1.5 focus-within:bg-white focus-within:border-[#0d1117] focus-within:ring-[3px] focus-within:ring-[#0d1117]/[0.07] transition-[border-color,box-shadow,background-color] duration-150">
-              <input
-                id="bridge-amount-input"
-                type="number"
-                min={MIN_BRIDGE_AMOUNT}
-                step="any"
-                value={amountInput}
-                onChange={(e) => {
-                  setAmountInput(e.target.value);
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setChain('me');
+                  setMeToken('MEC');
                   setError(null);
                   setErrorTxUrl(null);
                 }}
-                placeholder="10.00"
-                className="flex-1 min-w-0 border-0 bg-transparent px-2.5 py-1.5 text-base font-mono font-bold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums focus:outline-none"
-              />
-              <div
-                role="group"
-                aria-label="Bridge token"
-                className="inline-grid grid-cols-2 rounded-lg bg-[#e9edf3] p-0.5 shrink-0"
+                className="text-[11.5px] font-semibold text-[#0f4c81] hover:underline cursor-pointer"
               >
-                {(['USDT', 'USDC'] as const).map((sym) => (
-                  <button
-                    key={sym}
-                    type="button"
-                    aria-pressed={token === sym}
-                    onClick={() => {
-                      setToken(sym);
-                      setError(null);
-                      setErrorTxUrl(null);
-                    }}
-                    className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                      token === sym
-                        ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
-                        : 'text-[#525d6d] hover:text-[#0f172a]'
-                    }`}
-                  >
-                    {sym}
-                  </button>
-                ))}
-              </div>
+                Deposit MEC instead?
+              </button>
+              <button
+                type="button"
+                disabled={loadingTelemetry}
+                onClick={() => void loadTelemetry()}
+                aria-label="Refresh balances"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[#64748b] hover:bg-black/5 hover:text-[#0f172a] cursor-pointer"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${loadingTelemetry ? 'animate-spin' : ''}`}
+                />
+              </button>
             </div>
           </div>
 
-          {/* Recipient */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <label
-                htmlFor="bridge-dest-input"
-                className="font-semibold text-[#525d6d]"
-              >
-                Recipient (ME Pass)
-              </label>
-              {address && destInput.trim().toLowerCase() !== address.toLowerCase() && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDestInput(address);
-                    setDestTouched(false);
-                    setCustomDestConfirmed(false);
-                    setError(null);
-                    setErrorTxUrl(null);
-                  }}
-                  className="text-[11.5px] font-semibold text-[#0f4c81] hover:underline cursor-pointer"
-                >
-                  Use my wallet
-                </button>
-              )}
-            </div>
-            <input
-              id="bridge-dest-input"
-              type="text"
-              value={destInput}
-              onChange={(e) => {
-                setDestTouched(true);
-                setCustomDestConfirmed(false);
-                setDestInput(e.target.value);
-                setError(null);
-                setErrorTxUrl(null);
-              }}
-              placeholder="me1… or 0x… address"
-              className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
-            />
-            {parsedDest?.ok ? (
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#64748b]">
-                  <span className="font-mono text-[#334155]">
-                    → {shortAddr(parsedDest.dest.meAddress)}
-                  </span>
-                  {meMainnetBalances &&
-                    address &&
-                    parsedDest.dest.hexAddress.toLowerCase() ===
-                      address.toLowerCase() && (
-                      <span className="font-mono tabular-nums shrink-0">
-                        ME balance:{' '}
-                        {meHubDegraded
-                          ? '—'
-                          : `${meMainnetBalances.usdt ?? '—'} USDT · ${meMainnetBalances.usdc ?? '—'} USDC`}
-                      </span>
-                    )}
-                </div>
-
-                {isCustomDestination && (
-                  <label className="flex items-start gap-2 rounded-lg bg-[#f8f9fb] border border-[#e2e8f0] px-3 py-2 text-[11.5px] text-[#334155] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={customDestConfirmed}
-                      onChange={(e) => {
-                        setCustomDestConfirmed(e.target.checked);
-                        setError(null);
-                      }}
-                      className="mt-0.5 h-3.5 w-3.5 rounded border-[#cbd5e1] accent-[#0d1117]"
-                    />
-                    <span>
-                      I control{' '}
-                      <code className="font-mono font-semibold text-[#0f172a]">
-                        {shortAddr(parsedDest.dest.meAddress)}
-                      </code>{' '}
-                      on ME Mainnet (not an exchange deposit address).
-                    </span>
-                  </label>
-                )}
-              </div>
-            ) : parsedDest && !parsedDest.ok ? (
-              <p role="alert" className="text-[11.5px] text-[#991b1b]">
-                {parsedDest.error}
-              </p>
-            ) : null}
-          </div>
-
-          {error && (
+          {relayerLagWarning && (
             <div
               role="alert"
-              className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-xs text-[#991b1b] flex items-start justify-between gap-2"
+              className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 flex items-start gap-2"
             >
-              <div className="space-y-1">
-                <p>{error}</p>
-                {errorTxUrl && (
+              <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>
+                ME Network settlement looks delayed right now. Wait a few minutes
+                before depositing.
+              </span>
+            </div>
+          )}
+
+          {/* Confirmed / Pending Receipt */}
+          {receipt ? (
+            <div
+              className={`rounded-xl border p-4 space-y-3 text-xs ${
+                receipt.status === 'pending'
+                  ? 'border-amber-200 bg-amber-50/70'
+                  : 'border-emerald-200 bg-emerald-50/70'
+              }`}
+            >
+              <div className="flex items-start gap-2">
+                {receipt.status === 'pending' ? (
+                  <Clock className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" />
+                )}
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p
+                    className={`font-semibold ${
+                      receipt.status === 'pending'
+                        ? 'text-amber-950'
+                        : 'text-emerald-900'
+                    }`}
+                  >
+                    {receipt.status === 'pending'
+                      ? `Deposit submitted (${receipt.amountDisplay} ${receipt.symbol}) — confirming`
+                      : `Deposited ${receipt.amountDisplay} ${receipt.symbol} from ${receipt.chain === 'tron' ? 'TRON' : 'BNB Chain'}`}
+                  </p>
+                  <p
+                    className={
+                      receipt.status === 'pending'
+                        ? 'text-amber-900'
+                        : 'text-emerald-800'
+                    }
+                  >
+                    {receipt.status === 'pending'
+                      ? `Confirming transfer to ${shortAddr(receipt.destination.meAddress)} on ME Mainnet.`
+                      : `Arriving at ${shortAddr(receipt.destination.meAddress)} on ME Mainnet in ~1–2 min.`}
+                  </p>
+                  {address &&
+                    receipt.destination.hexAddress.toLowerCase() ===
+                      address.toLowerCase() && (
+                      <p className="text-[11.5px] text-[#0f172a] tabular-nums">
+                        ME balance:{' '}
+                        <strong>
+                          {meHubDegraded || !meMainnetBalances
+                            ? '—'
+                            : `${meMainnetBalances.mec ?? '0.0000'} MEC · ${meMainnetBalances.usdt ?? '0.00'} USDT · ${meMainnetBalances.usdc ?? '0.00'} USDC`}
+                        </strong>
+                      </p>
+                    )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                {meAccountExplorerUrl && (
                   <a
-                    href={errorTxUrl}
+                    href={meAccountExplorerUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
                   >
-                    <span>Inspect on {explorerName}</span>
+                    <span>View on ME Explorer</span>
                     <ExternalLink className="h-3 w-3" />
                   </a>
                 )}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setError(null);
-                  setErrorTxUrl(null);
-                }}
-                aria-label="Dismiss error"
-                className="shrink-0 inline-flex h-5 w-5 items-center justify-center rounded-md hover:bg-black/5 cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          )}
-
-          {/* Clean Single-Line Footer + Action Button */}
-          <div className="pt-2 border-t border-[#f1f3f6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-[11.5px] text-[#64748b]">
-              Real mainnet funds · Min {MIN_BRIDGE_AMOUNT} {token} · ~1–2 min
-            </p>
-
-            {chain === 'tron' ? (
-              tronAddress ? (
-                <button
-                  type="submit"
-                  disabled={
-                    busy ||
-                    !parsedDest?.ok ||
-                    !parsedAmount.ok ||
-                    (isCustomDestination && !customDestConfirmed)
-                  }
-                  aria-busy={busy}
-                  className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-40 transition-colors cursor-pointer"
-                >
-                  {busy ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  )}
-                  <span>
-                    {busy
-                      ? stepLabel || 'Depositing…'
-                      : `Deposit ${parsedAmount.ok ? parsedAmount.normalized : ''} ${token}`}
-                  </span>
-                </button>
-              ) : tronInstalled ? (
                 <button
                   type="button"
-                  onClick={() => void handleConnectTron()}
-                  className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+                  disabled={loadingTelemetry}
+                  onClick={() => void loadTelemetry()}
+                  className="font-semibold text-[#0f172a] hover:underline cursor-pointer disabled:opacity-50"
                 >
-                  <Wallet className="h-3.5 w-3.5" />
-                  <span>Connect TronLink</span>
+                  {loadingTelemetry ? 'Refreshing…' : 'Refresh balance'}
                 </button>
-              ) : (
-                <a
-                  href="https://www.tronlink.org/"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors"
+                <button
+                  type="button"
+                  onClick={() => {
+                    writePersistedReceipt(null);
+                    setReceipt(null);
+                    setError(null);
+                    setErrorTxUrl(null);
+                  }}
+                  className="font-medium text-[#525d6d] hover:text-[#0f172a] cursor-pointer ml-auto"
                 >
-                  <span>Install TronLink</span>
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              )
-            ) : canSignEvm ? (
-              <button
-                type="submit"
-                disabled={
-                  busy ||
-                  !parsedDest?.ok ||
-                  !parsedAmount.ok ||
-                  (isCustomDestination && !customDestConfirmed)
-                }
-                aria-busy={busy}
-                className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-40 transition-colors cursor-pointer"
-              >
-                {busy ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Deposit more
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={(e) => void handleBridgeSubmit(e)} className="space-y-4">
+              {/* Amount + Token Selector */}
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <label
+                    htmlFor="bridge-amount-input"
+                    className="font-semibold text-[#525d6d]"
+                  >
+                    Amount
+                  </label>
+                  {(chain === 'bsc' ? Boolean(address) : Boolean(tronAddress)) && (
+                    <div className="flex items-center gap-2 text-[11.5px] text-[#64748b] tabular-nums">
+                      <span>
+                        Balance:{' '}
+                        <strong className="font-sans font-semibold text-[#0f172a]">
+                          {availableStr !== null ? `${availableStr} ${token}` : '—'}
+                        </strong>
+                        {gasStr ? ` · ${gasStr}` : ''}
+                      </span>
+                      {maxStr && availableNum >= MIN_BRIDGE_AMOUNT && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAmountInput(maxStr);
+                            setError(null);
+                            setErrorTxUrl(null);
+                          }}
+                          className="font-semibold text-[#0f4c81] hover:underline cursor-pointer"
+                        >
+                          Max
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] p-1.5 focus-within:bg-white focus-within:border-[#0d1117] focus-within:ring-[3px] focus-within:ring-[#0d1117]/[0.07] transition-[border-color,box-shadow,background-color] duration-150">
+                  <input
+                    id="bridge-amount-input"
+                    type="number"
+                    min={MIN_BRIDGE_AMOUNT}
+                    step="any"
+                    value={amountInput}
+                    onChange={(e) => {
+                      setAmountInput(e.target.value);
+                      setError(null);
+                      setErrorTxUrl(null);
+                    }}
+                    placeholder="10.00"
+                    className="flex-1 min-w-0 border-0 bg-transparent px-2.5 py-1.5 text-base font-sans font-bold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums focus:outline-none"
+                  />
+                  <div
+                    role="group"
+                    aria-label="Deposit token"
+                    className="inline-grid grid-cols-2 rounded-lg bg-[#e9edf3] p-0.5 shrink-0"
+                  >
+                    {(['USDT', 'USDC'] as const).map((sym) => (
+                      <button
+                        key={sym}
+                        type="button"
+                        aria-pressed={token === sym}
+                        onClick={() => {
+                          setToken(sym);
+                          setError(null);
+                          setErrorTxUrl(null);
+                        }}
+                        className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                          token === sym
+                            ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                            : 'text-[#525d6d] hover:text-[#0f172a]'
+                        }`}
+                      >
+                        {sym}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Recipient */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <label
+                    htmlFor="bridge-dest-input"
+                    className="font-semibold text-[#525d6d]"
+                  >
+                    Recipient (ME Pass)
+                  </label>
+                  {address && destInput.trim().toLowerCase() !== address.toLowerCase() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDestInput(address);
+                        setDestTouched(false);
+                        setCustomDestConfirmed(false);
+                        setError(null);
+                        setErrorTxUrl(null);
+                      }}
+                      className="text-[11.5px] font-semibold text-[#0f4c81] hover:underline cursor-pointer"
+                    >
+                      Use my wallet
+                    </button>
+                  )}
+                </div>
+                <input
+                  id="bridge-dest-input"
+                  type="text"
+                  value={destInput}
+                  onChange={(e) => {
+                    setDestTouched(true);
+                    setCustomDestConfirmed(false);
+                    setDestInput(e.target.value);
+                    setError(null);
+                    setErrorTxUrl(null);
+                  }}
+                  placeholder="me1… or 0x… address"
+                  className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+                />
+                {parsedDest?.ok ? (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#64748b]">
+                      <span className="font-mono text-[#334155]">
+                        → {shortAddr(parsedDest.dest.meAddress)}
+                      </span>
+                      {meMainnetBalances &&
+                        address &&
+                        parsedDest.dest.hexAddress.toLowerCase() ===
+                          address.toLowerCase() && (
+                          <span className="font-sans tabular-nums shrink-0">
+                            ME balance:{' '}
+                            {meHubDegraded
+                              ? '—'
+                              : `${meMainnetBalances.mec ?? '0.0000'} MEC · ${meMainnetBalances.usdt ?? '0.00'} USDT${Number(meMainnetBalances.usdc || 0) > 0 ? ` · ${meMainnetBalances.usdc} USDC` : ''}`}
+                          </span>
+                        )}
+                    </div>
+
+                    {isCustomDestination && (
+                      <label className="flex items-start gap-2 rounded-lg bg-[#f8f9fb] border border-[#e2e8f0] px-3 py-2 text-[11.5px] text-[#334155] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={customDestConfirmed}
+                          onChange={(e) => {
+                            setCustomDestConfirmed(e.target.checked);
+                            setError(null);
+                          }}
+                          className="mt-0.5 h-3.5 w-3.5 rounded border-[#cbd5e1] accent-[#0d1117]"
+                        />
+                        <span>
+                          I control{' '}
+                          <code className="font-mono font-semibold text-[#0f172a]">
+                            {shortAddr(parsedDest.dest.meAddress)}
+                          </code>{' '}
+                          on ME Mainnet (not an exchange deposit address).
+                        </span>
+                      </label>
+                    )}
+                  </div>
+                ) : parsedDest && !parsedDest.ok ? (
+                  <p role="alert" className="text-[11.5px] text-[#991b1b]">
+                    {parsedDest.error}
+                  </p>
+                ) : null}
+              </div>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-xs text-[#991b1b] flex items-start justify-between gap-2"
+                >
+                  <div className="space-y-1">
+                    <p>{error}</p>
+                    {errorTxUrl && (
+                      <a
+                        href={errorTxUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
+                      >
+                        <span>Inspect on {explorerName}</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setErrorTxUrl(null);
+                    }}
+                    aria-label="Dismiss error"
+                    className="shrink-0 inline-flex h-5 w-5 items-center justify-center rounded-md hover:bg-black/5 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {/* Clean Single-Line Footer + Action Button */}
+              <div className="pt-2 border-t border-[#f1f3f6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-[11.5px] text-[#64748b]">
+                  Real mainnet funds · Min {MIN_BRIDGE_AMOUNT} {token} · ~1–2 min
+                </p>
+
+                {chain === 'tron' ? (
+                  tronAddress ? (
+                    <button
+                      type="submit"
+                      disabled={
+                        busy ||
+                        !parsedDest?.ok ||
+                        !parsedAmount.ok ||
+                        (isCustomDestination && !customDestConfirmed)
+                      }
+                      aria-busy={busy}
+                      className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-40 transition-colors cursor-pointer"
+                    >
+                      {busy ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      )}
+                      <span>
+                        {busy
+                          ? stepLabel || 'Depositing…'
+                          : `Deposit ${parsedAmount.ok ? parsedAmount.normalized : ''} ${token}`}
+                      </span>
+                    </button>
+                  ) : tronInstalled ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleConnectTron()}
+                      className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+                    >
+                      <Wallet className="h-3.5 w-3.5" />
+                      <span>Connect TronLink</span>
+                    </button>
+                  ) : (
+                    <a
+                      href="https://www.tronlink.org/"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors"
+                    >
+                      <span>Install TronLink</span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  )
+                ) : canSignEvm ? (
+                  <button
+                    type="submit"
+                    disabled={
+                      busy ||
+                      !parsedDest?.ok ||
+                      !parsedAmount.ok ||
+                      (isCustomDestination && !customDestConfirmed)
+                    }
+                    aria-busy={busy}
+                    className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-40 transition-colors cursor-pointer"
+                  >
+                    {busy ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {busy
+                        ? stepLabel || 'Depositing…'
+                        : `Deposit ${parsedAmount.ok ? parsedAmount.normalized : ''} ${token}`}
+                    </span>
+                  </button>
                 ) : (
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  <button
+                    type="button"
+                    onClick={() => void connectInjectedWallet()}
+                    className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+                  >
+                    <Wallet className="h-3.5 w-3.5" />
+                    <span>Connect MetaMask</span>
+                  </button>
                 )}
-                <span>
-                  {busy
-                    ? stepLabel || 'Depositing…'
-                    : `Deposit ${parsedAmount.ok ? parsedAmount.normalized : ''} ${token}`}
-                </span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void connectInjectedWallet()}
-                className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
-              >
-                <Wallet className="h-3.5 w-3.5" />
-                <span>Connect MetaMask</span>
-              </button>
-            )}
-          </div>
-        </form>
+              </div>
+            </form>
+          )}
+        </>
       )}
     </div>
   );

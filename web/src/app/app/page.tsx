@@ -375,7 +375,7 @@ function WorkspaceInner() {
                   },
                   {
                     title: 'Deposit',
-                    sub: 'Bank, MoMo, BNB & TRON',
+                    sub: 'Bank, MoMo, MEC & USDT',
                     icon: PlusCircle,
                     onClick: () => setTab('deposit'),
                   },

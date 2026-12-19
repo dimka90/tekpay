@@ -18,7 +18,10 @@ import {
   type ReceiptModalData,
 } from '@/components/receipt-modal';
 import { InlineCryptoDepositCard } from '@/components/workspace/ask-bank-cards';
-import { InlineMetaEarthBridgePanel } from '@/components/workspace/me-bridge-panel';
+import {
+  InlineMetaEarthBridgePanel,
+  type DepositCryptoChain,
+} from '@/components/workspace/me-bridge-panel';
 import {
   SwitchLiveOfframpCard,
   SwitchLiveOnrampCard,
@@ -152,9 +155,9 @@ export function BankTab({
     recipient: string;
   } | null>(null);
 
-  // Deposit (Naira via In-App Paystack, Testnet Crypto, OR Live Mainnet Bridge)
+  // Deposit (Naira/Africa Bank & MoMo, Direct ME Network / BNB / TRON Crypto, OR Testnet)
   const [depositSource, setDepositSource] = useState<'naira' | 'crypto' | 'bridge'>('naira');
-  const [bridgeInitialChain, setBridgeInitialChain] = useState<'bsc' | 'tron'>('bsc');
+  const [bridgeInitialChain, setBridgeInitialChain] = useState<DepositCryptoChain>('me');
   const [depositNgn, setDepositNgn] = useState(prefill?.depositNgn ?? '5000');
   const [depositToken, setDepositToken] = useState<'tUSDT' | 'MEC'>('tUSDT');
   const [depositSession, setDepositSession] =
@@ -197,6 +200,10 @@ export function BankTab({
     }
     if (params.get('chain') === 'tron') {
       setBridgeInitialChain('tron');
+    } else if (params.get('chain') === 'bsc') {
+      setBridgeInitialChain('bsc');
+    } else if (params.get('chain') === 'me') {
+      setBridgeInitialChain('me');
     }
     if (rail === 'bridge') {
       setDirection('deposit');
@@ -669,8 +676,8 @@ export function BankTab({
           <p className="mt-0.5 text-xs text-[#525d6d] tabular-nums">
             {activeDirection === 'deposit'
               ? switchConfig.configured
-                ? '10 African countries (Bank & MoMo), BNB Chain, TRON, or Testnet'
-                : `Naira, BNB Chain, TRON, or Testnet · ${formatNgnRate(fx.rates.NGN)} / USD`
+                ? '10 African countries (Bank & MoMo), ME Network (MEC), BNB Chain, TRON, or Testnet'
+                : `Naira, ME Network (MEC), BNB Chain, TRON, or Testnet · ${formatNgnRate(fx.rates.NGN)} / USD`
               : withdrawRail === 'wallet'
                 ? 'Send tUSDT or MEC to any external wallet'
                 : showLiveSwitch
@@ -1251,7 +1258,7 @@ export function BankTab({
                   : 'text-[#525d6d] hover:text-[#0f172a]'
               }`}
             >
-              BNB &amp; TRON
+              Crypto
             </button>
             <button
               type="button"

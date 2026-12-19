@@ -292,7 +292,7 @@ export function InlineCryptoDepositCard({
               [
                 { id: 'tUSDT', label: 'tUSDT' },
                 { id: 'MEC', label: 'MEC' },
-                { id: 'BRIDGE', label: 'BNB & TRON' },
+                { id: 'BRIDGE', label: 'Mainnet Crypto' },
               ] as const
             ).map((tk) => (
               <button
