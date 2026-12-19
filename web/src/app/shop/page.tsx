@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import { WorkspaceShell } from '@/components/workspace-shell';
+import { ShopPicker } from '@/components/workspace/shop-picker';
 import { HtmlCodeBlock } from '@/components/html-code-block';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import { formatFiat } from '@/lib/fx';
@@ -896,7 +897,7 @@ export default function MyShopPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {savedShop && myShops.length < 5 && (
+            {savedShop && myShops.length < 20 && (
               <button
                 type="button"
                 onClick={startNewShopWizard}
@@ -1355,26 +1356,20 @@ export default function MyShopPage() {
              PUBLISHED MERCHANT DASHBOARD (MULTI-SHOP + ONE-TAB-AT-A-TIME)
              ============================================================= */
           <div className="space-y-5">
-            {/* Multi-Shop Switcher (only shown when merchant manages 2+ shops) */}
+            {/* Scalable Multi-Shop Switcher (only shown when merchant manages 2+ shops) */}
             {myShops.length > 1 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {myShops.map((s) => {
-                  const active = s.id === savedShop.id;
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => selectShop(s)}
-                      className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#0d1117] text-white'
-                          : 'border border-[#e2e8f0] bg-white text-[#525d6d] hover:text-[#0f172a] hover:bg-[#f8f9fb]'
-                      }`}
-                    >
-                      {s.name}
-                    </button>
-                  );
-                })}
+              <div className="max-w-sm">
+                <ShopPicker
+                  id="my-shop-switcher"
+                  shops={myShops}
+                  value={savedShop.id}
+                  onChange={(id) => {
+                    const found = myShops.find((s) => s.id === id);
+                    if (found) selectShop(found);
+                  }}
+                  onCreateNew={myShops.length < 20 ? startNewShopWizard : undefined}
+                  createLabel="Create new shop"
+                />
               </div>
             )}
 

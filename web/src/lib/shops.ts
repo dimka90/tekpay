@@ -273,10 +273,10 @@ export function upsertMerchantShop(input: {
   }
 
   const targetExisting = matchedById || matchedBySlug;
-  if (!targetExisting && ownShops.length >= 5) {
+  if (!targetExisting && ownShops.length >= 20) {
     return {
       ok: false,
-      error: 'You can create up to 5 active shops per wallet.',
+      error: 'You can create up to 20 active shops per wallet.',
       status: 400,
     };
   }

@@ -20,6 +20,7 @@ import {
 import { SiteNav } from '@/components/site-nav';
 import { TekPayMark } from '@/components/tekpay-logo';
 import { WorkspaceShell } from '@/components/workspace-shell';
+import { ShopPicker } from '@/components/workspace/shop-picker';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import { formatFiat, type DisplayCurrency } from '@/lib/fx';
 import { VERIFIED_MERCHANTS } from '@/lib/me-network';
@@ -327,13 +328,16 @@ export default function MerchantTillPage() {
         {/* Left: POS Counter Controls */}
         <section className="md:col-span-7 rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col justify-between overflow-hidden">
           <div className="p-5 sm:p-6 space-y-5">
-            {/* Shop / Personal Wallet Pill Switcher */}
+            {/* Searchable Shop / Personal Wallet Picker (scales cleanly to 10+ shops) */}
             {isSignedInUser && (
               <div className="space-y-2.5 pb-5 border-b border-[#eef1f5]">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#525d6d]">
+                  <label
+                    htmlFor="till-shop-picker"
+                    className="text-xs font-semibold text-[#525d6d]"
+                  >
                     Receive payment for
-                  </span>
+                  </label>
                   <Link
                     href="/shop"
                     className="inline-flex items-center gap-1 text-xs font-semibold text-[#0f4c81] hover:underline"
@@ -343,46 +347,16 @@ export default function MerchantTillPage() {
                   </Link>
                 </div>
 
-                <div
-                  role="radiogroup"
-                  aria-label="Receiving destination"
-                  className="flex flex-wrap gap-2"
-                >
-                  {myShops.map((shop) => {
-                    const active = selectedTarget === shop.id;
-                    return (
-                      <button
-                        key={shop.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        onClick={() => handleTargetChange(shop.id)}
-                        className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#0d1117] text-white shadow-[0_1px_2px_rgba(13,17,23,0.16)]'
-                            : 'border border-[#dfe5ee] bg-white text-[#525d6d] hover:border-[#c7d1df] hover:text-[#0f172a]'
-                        }`}
-                      >
-                        <Store className="h-3.5 w-3.5 shrink-0" />
-                        <span>{shop.name}</span>
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={selectedTarget === 'personal'}
-                    onClick={() => handleTargetChange('personal')}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                      selectedTarget === 'personal'
-                        ? 'bg-[#0d1117] text-white shadow-[0_1px_2px_rgba(13,17,23,0.16)]'
-                        : 'border border-[#dfe5ee] bg-white text-[#525d6d] hover:border-[#c7d1df] hover:text-[#0f172a]'
-                    }`}
-                  >
-                    <Wallet className="h-3.5 w-3.5 shrink-0" />
-                    <span>Personal ({personalLabel})</span>
-                  </button>
-                </div>
+                <ShopPicker
+                  id="till-shop-picker"
+                  shops={myShops}
+                  value={selectedTarget}
+                  onChange={handleTargetChange}
+                  includePersonal
+                  personalLabel={personalLabel}
+                  createHref="/shop"
+                  createLabel={myShops.length > 0 ? 'Add another shop' : 'Create your first shop'}
+                />
 
                 {/* Quick-fill product chips when a created shop is selected */}
                 {activeShop && activeShop.products.length > 0 && (
