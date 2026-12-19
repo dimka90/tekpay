@@ -77,6 +77,27 @@ const SEED_HANDLES: TekPayHandleRecord[] = [
   },
 ];
 
+/**
+ * Personal user handles registered prior to mounting the `/data` persistent
+ * volume. Kept non-immutable so owners can still update their profile or
+ * verify their ME ID later, and persisted `/data/handles.json` takes precedence.
+ */
+const RESTORED_USER_HANDLES: TekPayHandleRecord[] = [
+  {
+    handle: 'seacar',
+    displayName: '@seacar',
+    wallet: '0xBBa99d499Af6df2d70413e6376aE3F304339Eb2D',
+    meAddress: null,
+    meId: null,
+    verified: false,
+    verifiedNetwork: null,
+    kind: 'personal',
+    immutable: false,
+    createdBy: '0xBBa99d499Af6df2d70413e6376aE3F304339Eb2D',
+    createdAt: '2026-12-19T15:15:00.000Z',
+  },
+];
+
 let memoryHandles: Map<string, TekPayHandleRecord> | null = null;
 
 function ensureLoaded(): Map<string, TekPayHandleRecord> {
@@ -84,6 +105,11 @@ function ensureLoaded(): Map<string, TekPayHandleRecord> {
   const map = new Map<string, TekPayHandleRecord>();
   for (const seed of SEED_HANDLES) {
     map.set(seed.handle, seed);
+  }
+  for (const restored of RESTORED_USER_HANDLES) {
+    if (!map.has(restored.handle)) {
+      map.set(restored.handle, restored);
+    }
   }
   try {
     if (fs.existsSync(HANDLES_FILE)) {
