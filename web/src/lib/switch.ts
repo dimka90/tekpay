@@ -568,9 +568,16 @@ export async function getSwitchPaymentStatus(reference: string): Promise<{
     'processing';
   if (word === 'COMPLETED') normalized = 'completed';
   else if (word === 'AWAITING_DEPOSIT') normalized = 'waiting';
-  else if (word === 'FAILED' || word === 'REVERSED' || word === 'BLOCKED')
+  else if (
+    word === 'FAILED' ||
+    word === 'REVERSED' ||
+    word === 'BLOCKED' ||
+    word === 'REJECTED' ||
+    word.includes('CANCEL')
+  )
     normalized = 'failed';
-  else if (word.includes('EXPIRE')) normalized = 'expired';
+  else if (word.includes('EXPIRE') || word.includes('TIMEOUT') || word === 'TIMED_OUT')
+    normalized = 'expired';
 
   return {
     rawStatus: word || 'UNKNOWN',

@@ -130,6 +130,12 @@ function writeStoredJson<T>(key: string, value: T | null) {
   }
 }
 
+export function isPastExpiry(iso: string | null | undefined): boolean {
+  if (!iso) return false;
+  const ts = Date.parse(iso);
+  return Number.isFinite(ts) && Date.now() >= ts;
+}
+
 function formatExpiry(iso: string | null): string | null {
   if (!iso) return null;
   const ts = Date.parse(iso);
@@ -290,18 +296,31 @@ export function SwitchLiveOnrampCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [session, setSession] = useState<ActiveOnrampSession | null>(null);
+  const [countdownExpired, setCountdownExpired] = useState(false);
   const [polling, setPolling] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const loggedRefs = useRef<Set<string>>(new Set());
   const didAutoFillRef = useRef(false);
   const firstOnrampQuoteRef = useRef(true);
 
-  // Restore active transfer session across reloads
+  // Restore active transfer session across reloads — auto-clear stale unpaid/expired ones
   useEffect(() => {
     const saved = readStoredJson<ActiveOnrampSession>(ONRAMP_STORAGE_KEY);
-    if (saved && saved.reference) {
-      setSession(saved);
+    if (!saved || !saved.reference) return;
+    const isUnpaidWaiting =
+      saved.switchStatus === 'waiting' &&
+      saved.bridgeStatus !== 'bridging' &&
+      saved.bridgeStatus !== 'submitted' &&
+      saved.bridgeStatus !== 'bridged';
+    const isDeadSession =
+      saved.switchStatus === 'expired' ||
+      saved.switchStatus === 'failed' ||
+      (isUnpaidWaiting && isPastExpiry(saved.expiresAt));
+    if (isDeadSession) {
+      writeStoredJson(ONRAMP_STORAGE_KEY, null);
+      return;
     }
+    setSession(saved);
   }, []);
 
   // Pre-fill ME address from connected wallet once (without fighting user edits)
@@ -381,9 +400,13 @@ export function SwitchLiveOnrampCard({
         setSession((prev) => {
           if (!prev || prev.reference !== refToPoll) return prev;
           const ord = data.order as Partial<ActiveOnrampSession> | null;
-          const nextSwitch =
+          const rawNextSwitch =
             (data.status?.normalized as ActiveOnrampSession['switchStatus']) ||
             prev.switchStatus;
+          const nextSwitch: ActiveOnrampSession['switchStatus'] =
+            rawNextSwitch === 'waiting' && isPastExpiry(prev.expiresAt)
+              ? 'expired'
+              : rawNextSwitch;
           const next: ActiveOnrampSession = {
             ...prev,
             switchStatus: nextSwitch,
@@ -398,7 +421,11 @@ export function SwitchLiveOnrampCard({
                 ? data.status.destinationAmount
                 : prev.expectedUsdt,
           };
-          writeStoredJson(ONRAMP_STORAGE_KEY, next);
+          if (nextSwitch === 'expired' || nextSwitch === 'failed') {
+            writeStoredJson(ONRAMP_STORAGE_KEY, null);
+          } else {
+            writeStoredJson(ONRAMP_STORAGE_KEY, next);
+          }
 
           const sessCfg = getSwitchCountry(next.country || 'NG');
           const fiatLabel = formatSwitchCurrency(
@@ -455,6 +482,8 @@ export function SwitchLiveOnrampCard({
     const isTerminal =
       session.switchStatus === 'failed' ||
       session.switchStatus === 'expired' ||
+      (session.switchStatus === 'waiting' &&
+        (countdownExpired || isPastExpiry(session.expiresAt))) ||
       session.bridgeStatus === 'bridged' ||
       (session.deliveryMode === 'direct-bsc' &&
         session.switchStatus === 'completed');
@@ -465,7 +494,7 @@ export function SwitchLiveOnrampCard({
     }, 8_000);
 
     return () => clearInterval(timer);
-  }, [session, pollSessionStatus]);
+  }, [session, countdownExpired, pollSessionStatus]);
 
   async function copyValue(key: string, value: string) {
     try {
@@ -532,6 +561,7 @@ export function SwitchLiveOnrampCard({
         expiresAt:
           rawOrd.expiresAt || new Date(Date.now() + 30 * 60_000).toISOString(),
       };
+      setCountdownExpired(false);
       setSession(ord);
       writeStoredJson(ONRAMP_STORAGE_KEY, ord);
     } catch (err) {
@@ -547,6 +577,7 @@ export function SwitchLiveOnrampCard({
 
   function resetSession() {
     setSession(null);
+    setCountdownExpired(false);
     setError(null);
     setPolling(false);
     writeStoredJson(ONRAMP_STORAGE_KEY, null);
@@ -568,6 +599,13 @@ export function SwitchLiveOnrampCard({
       session.bridgeStatus !== 'submitted' &&
       session.bridgeStatus !== 'bridged'
   );
+  const isSessionExpired = Boolean(
+    session &&
+      (session.switchStatus === 'expired' ||
+        (isWaitingForTransfer &&
+          (countdownExpired || isPastExpiry(session.expiresAt))))
+  );
+  const isActiveWaiting = isWaitingForTransfer && !isSessionExpired;
   const isInFlight = Boolean(
     session &&
       (session.switchStatus === 'processing' ||
@@ -597,7 +635,7 @@ export function SwitchLiveOnrampCard({
                   : `Delivers ≈ ${session.expectedUsdt.toFixed(2)} USDT to BNB Chain for ${shortAddr(session.userDestMe)}`}
               </p>
             </div>
-            {!isWaitingForTransfer && !isInFlight && (
+            {!isActiveWaiting && !isInFlight && !isSessionExpired && (
               <button
                 type="button"
                 onClick={resetSession}
@@ -608,7 +646,7 @@ export function SwitchLiveOnrampCard({
             )}
           </div>
 
-          {session.paymentUrl && (
+          {session.paymentUrl && !isSessionExpired && (
             <a
               href={session.paymentUrl}
               target="_blank"
@@ -620,26 +658,32 @@ export function SwitchLiveOnrampCard({
             </a>
           )}
 
-          <div className="rounded-xl bg-[#f8f9fb] divide-y divide-[#e8ecf2] text-xs">
+          <div
+            className={`rounded-xl bg-[#f8f9fb] divide-y divide-[#e8ecf2] text-xs transition-opacity ${
+              isSessionExpired ? 'opacity-65' : ''
+            }`}
+          >
             <div className="px-4 py-3 flex items-center justify-between gap-3">
               <span className="text-[#525d6d]">Exact amount</span>
               <div className="flex items-center gap-2">
                 <span className="font-sans font-bold text-sm text-[#0f172a] tabular-nums">
                   {sessionAmountDisplay}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => copyValue('amt', String(sessionAmount))}
-                  aria-label="Copy amount"
-                  className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-[#0f172a] border border-[#e2e8f0] hover:bg-[#f3f5f8] cursor-pointer"
-                >
-                  {copiedKey === 'amt' ? (
-                    <Check className="h-3 w-3 text-emerald-700" />
-                  ) : (
-                    <Copy className="h-3 w-3" />
-                  )}
-                  <span>{copiedKey === 'amt' ? 'Copied' : 'Copy'}</span>
-                </button>
+                {!isSessionExpired && (
+                  <button
+                    type="button"
+                    onClick={() => copyValue('amt', String(sessionAmount))}
+                    aria-label="Copy amount"
+                    className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-[#0f172a] border border-[#e2e8f0] hover:bg-[#f3f5f8] cursor-pointer"
+                  >
+                    {copiedKey === 'amt' ? (
+                      <Check className="h-3 w-3 text-emerald-700" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                    <span>{copiedKey === 'amt' ? 'Copied' : 'Copy'}</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -662,22 +706,30 @@ export function SwitchLiveOnrampCard({
                     : 'Account number'}
                 </span>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono font-bold text-sm text-[#0f172a] tracking-wide">
+                  <span
+                    className={`font-mono font-bold text-sm tracking-wide ${
+                      isSessionExpired
+                        ? 'text-[#64748b] line-through'
+                        : 'text-[#0f172a]'
+                    }`}
+                  >
                     {session.accountNumber}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => copyValue('acct', session.accountNumber)}
-                    aria-label="Copy account or paybill number"
-                    className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-[#0f172a] border border-[#e2e8f0] hover:bg-[#f3f5f8] cursor-pointer"
-                  >
-                    {copiedKey === 'acct' ? (
-                      <Check className="h-3 w-3 text-emerald-700" />
-                    ) : (
-                      <Copy className="h-3 w-3" />
-                    )}
-                    <span>{copiedKey === 'acct' ? 'Copied' : 'Copy'}</span>
-                  </button>
+                  {!isSessionExpired && (
+                    <button
+                      type="button"
+                      onClick={() => copyValue('acct', session.accountNumber)}
+                      aria-label="Copy account or paybill number"
+                      className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-[#0f172a] border border-[#e2e8f0] hover:bg-[#f3f5f8] cursor-pointer"
+                    >
+                      {copiedKey === 'acct' ? (
+                        <Check className="h-3 w-3 text-emerald-700" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      <span>{copiedKey === 'acct' ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -706,11 +758,15 @@ export function SwitchLiveOnrampCard({
               </div>
             )}
 
-            {isWaitingForTransfer && session.expiresAt && (
+            {(isWaitingForTransfer || isSessionExpired) && session.expiresAt && (
               <SwitchExpiryCountdown
                 expiresAt={session.expiresAt}
-                stopped={!isWaitingForTransfer}
-                onExpired={() => void pollSessionStatus(session.reference)}
+                stopped={!isActiveWaiting}
+                onExpired={() => {
+                  setCountdownExpired(true);
+                  writeStoredJson(ONRAMP_STORAGE_KEY, null);
+                  void pollSessionStatus(session.reference);
+                }}
               />
             )}
           </div>
@@ -818,21 +874,33 @@ export function SwitchLiveOnrampCard({
                 <span>Retry deposit</span>
               </button>
             </div>
-          ) : session.switchStatus === 'failed' ||
-            session.switchStatus === 'expired' ? (
-            <div className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-4 py-3 text-xs text-[#991b1b] flex items-center justify-between gap-3">
+          ) : session.switchStatus === 'failed' || isSessionExpired ? (
+            <div className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-4 py-3 text-xs text-[#991b1b] flex flex-wrap items-center justify-between gap-3">
               <span>
-                {session.switchStatus === 'expired'
-                  ? 'This payment session expired before funds arrived.'
+                {isSessionExpired
+                  ? 'This payment window expired — do not transfer to this account number.'
                   : 'This payment could not be completed.'}
               </span>
-              <button
-                type="button"
-                onClick={resetSession}
-                className="shrink-0 font-semibold underline cursor-pointer"
-              >
-                Start again
-              </button>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={polling}
+                  onClick={() => void pollSessionStatus(session.reference)}
+                  className="inline-flex items-center gap-1 font-semibold text-[#991b1b] hover:underline disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`h-3 w-3 ${polling ? 'animate-spin' : ''}`}
+                  />
+                  <span>Re-check</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={resetSession}
+                  className="rounded-lg bg-[#0d1117] px-3 py-1.5 font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+                >
+                  New deposit
+                </button>
+              </div>
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#f3f5f8] px-4 py-3 text-xs text-[#334155]">
@@ -858,7 +926,7 @@ export function SwitchLiveOnrampCard({
                   />
                   <span>Check now</span>
                 </button>
-                {isWaitingForTransfer && (
+                {isActiveWaiting && (
                   <button
                     type="button"
                     onClick={resetSession}

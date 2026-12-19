@@ -38,10 +38,25 @@ export async function GET(req: NextRequest) {
     const status = await getSwitchPaymentStatus(reference);
     let order = getSwitchOnrampOrder(reference);
 
+    // Switch can keep an unpaid dynamic bank account in AWAITING_DEPOSIT long
+    // after its 30-minute window closes. If the order's expiry passed by > 2m
+    // with no payment detected, transition cleanly to 'expired'.
+    const orderExpiryMs = order?.expiresAt ? Date.parse(order.expiresAt) : Number.NaN;
+    const effectiveNormalized =
+      status.normalized === 'waiting' &&
+      Number.isFinite(orderExpiryMs) &&
+      Date.now() > orderExpiryMs + 2 * 60_000
+        ? 'expired'
+        : status.normalized;
+    const effectiveStatus =
+      effectiveNormalized === status.normalized
+        ? status
+        : { ...status, normalized: effectiveNormalized };
+
     if (order) {
       const nextSwitchStatus = advanceSwitchStatus(
         order.switchStatus,
-        status.normalized
+        effectiveStatus.normalized
       );
       if (order.switchStatus !== nextSwitchStatus) {
         order = {
@@ -63,7 +78,7 @@ export async function GET(req: NextRequest) {
         // under retry cap (max 3 attempts + 30s cooldown)
         const updated = await triggerAutoBridgeForOrder(
           reference,
-          status.destinationAmount
+          effectiveStatus.destinationAmount
         );
         if (updated) order = updated;
       }
@@ -72,7 +87,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       reference,
-      status,
+      status: effectiveStatus,
       order: order ? sanitizeOrderForClient(order) : null,
     });
   } catch (err) {

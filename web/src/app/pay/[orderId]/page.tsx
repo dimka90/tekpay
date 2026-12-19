@@ -58,7 +58,10 @@ import {
   type SwitchCountryCode,
 } from '@/lib/switch-countries';
 import { SwitchCountryPicker } from '@/components/workspace/switch-country-picker';
-import { SwitchExpiryCountdown } from '@/components/workspace/switch-rails';
+import {
+  isPastExpiry,
+  SwitchExpiryCountdown,
+} from '@/components/workspace/switch-rails';
 import { formatWalletError } from '@/lib/wallet-errors';
 import { saveLocalMerchantOrder } from '@/lib/local-orders-cache';
 import type {
@@ -255,18 +258,30 @@ export default function HostedPayPage({
       .catch(() => {});
   }, []);
 
-  // Restore any active Switch checkout session on refresh
+  // Restore any active Switch checkout session on refresh — auto-clear stale unpaid/expired ones
   useEffect(() => {
     if (typeof window === 'undefined' || !orderId) return;
     try {
       const raw = window.sessionStorage.getItem(`tekpay.pay.switch.${orderId}`);
       if (!raw) return;
       const saved = JSON.parse(raw) as SwitchCheckoutSession;
-      if (saved?.reference) {
-        setSwitchSession(saved);
-        setMethod('NGN');
-        setFiatCountry(saved.country);
+      if (!saved?.reference) return;
+      const unpaidWaiting =
+        saved.switchStatus === 'waiting' &&
+        saved.bridgeStatus !== 'bridging' &&
+        saved.bridgeStatus !== 'submitted' &&
+        saved.bridgeStatus !== 'bridged';
+      if (
+        saved.switchStatus === 'expired' ||
+        saved.switchStatus === 'failed' ||
+        (unpaidWaiting && isPastExpiry(saved.expiresAt))
+      ) {
+        window.sessionStorage.removeItem(`tekpay.pay.switch.${orderId}`);
+        return;
       }
+      setSwitchSession(saved);
+      setMethod('NGN');
+      setFiatCountry(saved.country);
     } catch {
       // Ignore storage errors
     }
@@ -513,9 +528,13 @@ export default function HostedPayPage({
       if (!res.ok || !data.ok) return;
 
       const ord = data.order as Partial<SwitchCheckoutSession> | null;
-      const nextSwitch =
+      const rawNextSwitch =
         (data.status?.normalized as SwitchCheckoutSession['switchStatus']) ||
         currentSess.switchStatus;
+      const nextSwitch: SwitchCheckoutSession['switchStatus'] =
+        rawNextSwitch === 'waiting' && isPastExpiry(currentSess.expiresAt)
+          ? 'expired'
+          : rawNextSwitch;
       const next: SwitchCheckoutSession = {
         ...currentSess,
         switchStatus: nextSwitch,
@@ -573,7 +592,11 @@ export default function HostedPayPage({
         return;
       }
 
-      persistSwitchSession(next);
+      if (next.switchStatus === 'expired' || next.switchStatus === 'failed') {
+        persistSwitchSession(null);
+      } else {
+        persistSwitchSession(next);
+      }
       setSwitchSession(next);
     } catch {
       // Retry on next poll
@@ -586,7 +609,9 @@ export default function HostedPayPage({
     if (!switchSession || paidTx) return;
     if (
       switchSession.switchStatus === 'failed' ||
-      switchSession.switchStatus === 'expired'
+      switchSession.switchStatus === 'expired' ||
+      (switchSession.switchStatus === 'waiting' &&
+        isPastExpiry(switchSession.expiresAt))
     ) {
       return;
     }
@@ -1646,40 +1671,69 @@ export default function HostedPayPage({
                           <SwitchExpiryCountdown
                             expiresAt={switchSession.expiresAt}
                             compact
-                            onExpired={() =>
-                              void pollSwitchCheckout(switchSession.reference)
-                            }
+                            onExpired={() => {
+                              persistSwitchSession(null);
+                              setSwitchSession((prev) =>
+                                prev && prev.switchStatus === 'waiting'
+                                  ? { ...prev, switchStatus: 'expired' }
+                                  : prev
+                              );
+                              void pollSwitchCheckout(switchSession.reference);
+                            }}
                           />
                         )}
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f3f5f8] px-3.5 py-2.5 text-[#334155]">
-                      <span className="inline-flex items-center gap-1.5 font-medium">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0f4c81] shrink-0" />
-                        <span>
-                          {switchSession.bridgeStatus === 'submitted'
-                            ? 'Bridge tx submitted — confirming…'
-                            : switchSession.switchStatus === 'completed'
-                              ? 'Settling to merchant…'
-                              : switchSession.switchStatus === 'processing'
-                                ? 'Payment detected…'
-                                : 'Waiting for payment…'}
+                    {switchSession.switchStatus === 'expired' ||
+                    switchSession.switchStatus === 'failed' ||
+                    (switchSession.switchStatus === 'waiting' &&
+                      isPastExpiry(switchSession.expiresAt)) ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#fef2f2] border border-[#fecaca] px-3.5 py-2.5 text-[#991b1b]">
+                        <span className="font-medium">
+                          {switchSession.switchStatus === 'failed'
+                            ? 'Payment could not be completed.'
+                            : 'Payment window expired — do not transfer to this account.'}
                         </span>
-                      </span>
-                      <button
-                        type="button"
-                        disabled={switchPolling}
-                        onClick={() =>
-                          void pollSwitchCheckout(switchSession.reference)
-                        }
-                        className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline cursor-pointer"
-                      >
-                        <RefreshCw
-                          className={`h-3 w-3 ${switchPolling ? 'animate-spin' : ''}`}
-                        />
-                        <span>Check</span>
-                      </button>
-                    </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSwitchSession(null);
+                            persistSwitchSession(null);
+                          }}
+                          className="rounded-lg bg-[#0d1117] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#1f2937] cursor-pointer"
+                        >
+                          Start again
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f3f5f8] px-3.5 py-2.5 text-[#334155]">
+                        <span className="inline-flex items-center gap-1.5 font-medium">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0f4c81] shrink-0" />
+                          <span>
+                            {switchSession.bridgeStatus === 'submitted'
+                              ? 'Bridge tx submitted — confirming…'
+                              : switchSession.switchStatus === 'completed'
+                                ? 'Settling to merchant…'
+                                : switchSession.switchStatus === 'processing'
+                                  ? 'Payment detected…'
+                                  : 'Waiting for payment…'}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          disabled={switchPolling}
+                          onClick={() =>
+                            void pollSwitchCheckout(switchSession.reference)
+                          }
+                          className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline cursor-pointer"
+                        >
+                          <RefreshCw
+                            className={`h-3 w-3 ${switchPolling ? 'animate-spin' : ''}`}
+                          />
+                          <span>Check</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ) : useLiveSwitchFiat ? (
                   <div className="space-y-2.5">
