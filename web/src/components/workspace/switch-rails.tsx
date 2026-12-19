@@ -264,7 +264,7 @@ export function SwitchLiveOnrampCard({
   initialAmount?: number | null;
 }) {
   const uid = useId();
-  const { address, authMode, fx, connectWithPrivy, addActivity } =
+  const { address, authMode, fx, connectWithPrivy, addActivity, refreshBalances } =
     useTekPayWallet();
   const hasRealWallet = Boolean(address && authMode !== 'guest');
 
@@ -458,6 +458,8 @@ export function SwitchLiveOnrampCard({
               explorerUrl: explorerAddressUrl(next.userDestMe, 'mainnet'),
               explorerLabel: 'ME Explorer',
             });
+            void refreshBalances();
+            window.setTimeout(() => void refreshBalances(), 12_000);
           } else if (
             next.deliveryMode === 'direct-bsc' &&
             next.switchStatus === 'completed' &&
@@ -481,7 +483,7 @@ export function SwitchLiveOnrampCard({
         setPolling(false);
       }
     },
-    [addActivity]
+    [addActivity, refreshBalances]
   );
 
   // Automatic status polling while active session is pending
@@ -1295,6 +1297,7 @@ export function SwitchLiveOfframpCard({
     ensureBscMainnet,
     getBscWalletClient,
     addActivity,
+    refreshBalances,
   } = useTekPayWallet();
   const hasRealWallet = Boolean(address && authMode !== 'guest');
 
@@ -1479,7 +1482,7 @@ export function SwitchLiveOfframpCard({
         setPolling(false);
       }
     },
-    [addActivity]
+    [addActivity, refreshBalances]
   );
 
   useEffect(() => {

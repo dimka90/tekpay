@@ -484,6 +484,9 @@ export async function POST(req: NextRequest) {
     currency?: string;
     tUsdtBalance?: string;
     mecBalance?: string;
+    mainnetUsdtBalance?: string;
+    mainnetUsdcBalance?: string;
+    mainnetMecBalance?: string;
     agentMaxPerTx?: number;
     agentDailyCap?: number;
     requireVerifiedMeId?: boolean;
@@ -559,8 +562,14 @@ export async function POST(req: NextRequest) {
     const ngnPerUsd = Number((fx.rates.NGN || 1514).toFixed(2));
     const mecBalance = String(body.mecBalance || '0.00');
     const tUsdtBalance = String(body.tUsdtBalance || '0.00');
-    const totalUsd =
+    const mainnetUsdtNum = Number(body.mainnetUsdtBalance || 0) || 0;
+    const mainnetUsdcNum = Number(body.mainnetUsdcBalance || 0) || 0;
+    const mainnetMecNum = Number(body.mainnetMecBalance || 0) || 0;
+    const mainnetTotalUsd =
+      mainnetUsdtNum + mainnetUsdcNum + mainnetMecNum * fx.mecUsdPrice;
+    const testnetTotalUsd =
       (Number(tUsdtBalance) || 0) + (Number(mecBalance) || 0) * fx.mecUsdPrice;
+    const totalUsd = mainnetTotalUsd > 0 ? mainnetTotalUsd : testnetTotalUsd;
     const maxPerTx = Math.max(1, Number(body.agentMaxPerTx) || 100);
     const dailyCap = Math.max(maxPerTx, Number(body.agentDailyCap) || 300);
 

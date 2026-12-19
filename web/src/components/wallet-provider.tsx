@@ -90,6 +90,9 @@ interface WalletContextValue {
   chainId: number | null;
   mecBalance: string;
   tUsdtBalance: string;
+  mainnetUsdtBalance: string;
+  mainnetUsdcBalance: string;
+  mainnetMecBalance: string;
   currency: DisplayCurrency;
   setCurrency: (c: DisplayCurrency) => void;
   fx: FxRatesSnapshot;
@@ -135,6 +138,75 @@ function getInjectedEthereum(): Eip1193Provider | null {
   return eth || null;
 }
 
+const ACTIVITY_STORAGE_PREFIX = 'tekpay.activity.v1.';
+
+function sanitizeActivityEntry(entry: ActivityEntry): ActivityEntry {
+  const cleanTitle = entry.title.replace(/\s*→\s*ME Mainnet/gi, '').trim();
+  const cleanSubtitle = entry.subtitle
+    .replace(/\s*via Switch\s*·\s*Auto-bridged/gi, ' · Credited to ME Network')
+    .replace(/\s*via Switch/gi, '')
+    .replace(/\s*\(Switch\)/gi, '')
+    .trim();
+  const hideBsc =
+    entry.explorerLabel === 'BscScan' && /deposit/i.test(cleanTitle);
+  return {
+    ...entry,
+    title: cleanTitle,
+    subtitle: cleanSubtitle,
+    explorerUrl: hideBsc ? undefined : entry.explorerUrl,
+    explorerLabel: hideBsc ? undefined : entry.explorerLabel,
+  };
+}
+
+function readStoredActivities(wallet: string): ActivityEntry[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(
+      `${ACTIVITY_STORAGE_PREFIX}${wallet.toLowerCase()}`
+    );
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as ActivityEntry[])
+      .filter((item) => item && typeof item.id === 'string' && typeof item.title === 'string')
+      .map(sanitizeActivityEntry)
+      .slice(0, 30);
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredActivities(wallet: string, list: ActivityEntry[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      `${ACTIVITY_STORAGE_PREFIX}${wallet.toLowerCase()}`,
+      JSON.stringify(list.slice(0, 30))
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function mergeActivityLists(
+  existing: ActivityEntry[],
+  incoming: ActivityEntry[]
+): ActivityEntry[] {
+  const byKey = new Map<string, ActivityEntry>();
+  for (const item of [...incoming, ...existing]) {
+    const clean = sanitizeActivityEntry(item);
+    const key = clean.txHash
+      ? `tx:${clean.txHash.toLowerCase()}`
+      : `id:${clean.id}`;
+    if (!byKey.has(key)) {
+      byKey.set(key, clean);
+    }
+  }
+  return Array.from(byKey.values())
+    .sort((a, b) => Date.parse(b.timestampIso) - Date.parse(a.timestampIso))
+    .slice(0, 30);
+}
+
 function CoreWalletProvider({
   children,
   privyConfigured,
@@ -163,6 +235,9 @@ function CoreWalletProvider({
   const [chainId, setChainId] = useState<number | null>(ME_CHAIN_ID);
   const [mecBalance, setMecBalance] = useState('0.00');
   const [tUsdtBalance, setTUsdtBalance] = useState('0.00');
+  const [mainnetUsdtBalance, setMainnetUsdtBalance] = useState('0.00');
+  const [mainnetUsdcBalance, setMainnetUsdcBalance] = useState('0.00');
+  const [mainnetMecBalance, setMainnetMecBalance] = useState('0.0000');
   const [currency, setCurrency] = useState<DisplayCurrency>('USD');
   const [fx, setFx] = useState<FxRatesSnapshot>(DEFAULT_FX);
   const [hideBalances, setHideBalances] = useState(false);
@@ -333,33 +408,91 @@ function CoreWalletProvider({
     };
   }, []);
 
+  // Hydrate persisted wallet activities on sign-in / reload
+  useEffect(() => {
+    if (!address || authMode === 'guest') return;
+    const saved = readStoredActivities(address);
+    if (saved.length > 0) {
+      setActivities((prev) => mergeActivityLists(prev, saved));
+    }
+  }, [address, authMode]);
+
   const refreshBalances = useCallback(async () => {
     if (!address || authMode === 'guest') return;
-    try {
-      const publicClient = createPublicClient({
-        chain: meNetworkTestnet,
-        transport: http(getBrowserRpcUrl()),
-      });
-      const bal = await publicClient.getBalance({ address });
-      setMecBalance(Number(formatEther(bal)).toFixed(4));
 
-      if (isContractsDeployed()) {
-        const tokenBal = (await publicClient.readContract({
-          address: TEKPAY_USD_ADDRESS,
-          abi: TEKPAY_USD_ABI,
-          functionName: 'balanceOf',
-          args: [address],
-        })) as bigint;
-        setTUsdtBalance(Number(formatUnits(tokenBal, 6)).toFixed(2));
+    const readTestnet = async () => {
+      try {
+        const publicClient = createPublicClient({
+          chain: meNetworkTestnet,
+          transport: http(getBrowserRpcUrl()),
+        });
+        const bal = await publicClient.getBalance({ address });
+        setMecBalance(Number(formatEther(bal)).toFixed(4));
+
+        if (isContractsDeployed()) {
+          const tokenBal = (await publicClient.readContract({
+            address: TEKPAY_USD_ADDRESS,
+            abi: TEKPAY_USD_ABI,
+            functionName: 'balanceOf',
+            args: [address],
+          })) as bigint;
+          setTUsdtBalance(Number(formatUnits(tokenBal, 6)).toFixed(2));
+        }
+      } catch {
+        // Keep display balance if testnet RPC read fails
       }
-    } catch {
-      // Keep display balance if RPC read fails
-    }
+    };
+
+    const readMainnet = async () => {
+      try {
+        const res = await fetch(
+          `/api/me/account?wallet=${encodeURIComponent(address)}`,
+          { cache: 'no-store' }
+        );
+        const data = (await res.json()) as {
+          ok?: boolean;
+          live?: boolean;
+          mainnet?: { usdt?: string; usdc?: string; mec?: string };
+          txs?: ActivityEntry[];
+        };
+        if (!res.ok || !data?.ok) return;
+        if (data.live && data.mainnet) {
+          if (typeof data.mainnet.usdt === 'string') {
+            setMainnetUsdtBalance(data.mainnet.usdt);
+          }
+          if (typeof data.mainnet.usdc === 'string') {
+            setMainnetUsdcBalance(data.mainnet.usdc);
+          }
+          if (typeof data.mainnet.mec === 'string') {
+            setMainnetMecBalance(data.mainnet.mec);
+          }
+        }
+        if (Array.isArray(data.txs) && data.txs.length > 0) {
+          setActivities((prev) => {
+            const merged = mergeActivityLists(prev, data.txs!);
+            writeStoredActivities(address, merged);
+            return merged;
+          });
+        }
+      } catch {
+        // Keep last known mainnet balance on transient blip
+      }
+    };
+
+    await Promise.allSettled([readTestnet(), readMainnet()]);
   }, [address, authMode]);
 
   useEffect(() => {
     void refreshBalances();
-  }, [refreshBalances]);
+    if (!address || authMode === 'guest') return;
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      void refreshBalances();
+    }, 45_000);
+    return () => window.clearInterval(timer);
+  }, [address, authMode, refreshBalances]);
 
   const ensureMeNetwork = useCallback(async (): Promise<boolean> => {
     const provider =
@@ -620,6 +753,9 @@ function CoreWalletProvider({
     setServerSession(null);
     setMecBalance('0.00');
     setTUsdtBalance('0.00');
+    setMainnetUsdtBalance('0.00');
+    setMainnetUsdcBalance('0.00');
+    setMainnetMecBalance('0.0000');
     setActivities([]);
     setStatusMessage(null);
 
@@ -669,16 +805,20 @@ function CoreWalletProvider({
 
   const addActivity = useCallback(
     (entry: Omit<ActivityEntry, 'id' | 'timestampIso'>) => {
-      setActivities((prev) => [
-        {
-          ...entry,
-          id: `act-${Date.now().toString(36)}`,
-          timestampIso: new Date().toISOString(),
-        },
-        ...prev,
-      ]);
+      const created: ActivityEntry = sanitizeActivityEntry({
+        ...entry,
+        id: `act-${Date.now().toString(36)}`,
+        timestampIso: new Date().toISOString(),
+      });
+      setActivities((prev) => {
+        const next = mergeActivityLists(prev, [created]);
+        if (address && authMode !== 'guest') {
+          writeStoredActivities(address, next);
+        }
+        return next;
+      });
     },
-    []
+    [address, authMode]
   );
 
   return (
@@ -694,6 +834,9 @@ function CoreWalletProvider({
         chainId,
         mecBalance,
         tUsdtBalance,
+        mainnetUsdtBalance,
+        mainnetUsdcBalance,
+        mainnetMecBalance,
         currency,
         setCurrency,
         fx,

@@ -67,6 +67,9 @@ function WorkspaceInner() {
     privyConfigured,
     mecBalance,
     tUsdtBalance,
+    mainnetUsdtBalance,
+    mainnetUsdcBalance,
+    mainnetMecBalance,
     currency,
     setCurrency,
     fx,
@@ -81,7 +84,14 @@ function WorkspaceInner() {
 
   const mecNum = Number(mecBalance || 0);
   const tUsdtNum = Number(tUsdtBalance || 0);
-  const totalUsd = tUsdtNum + mecNum * fx.mecUsdPrice;
+  const mainnetUsdtNum = Number(mainnetUsdtBalance || 0);
+  const mainnetUsdcNum = Number(mainnetUsdcBalance || 0);
+  const mainnetMecNum = Number(mainnetMecBalance || 0);
+  const mainnetTotalUsd =
+    mainnetUsdtNum + mainnetUsdcNum + mainnetMecNum * fx.mecUsdPrice;
+  const testnetTotalUsd = tUsdtNum + mecNum * fx.mecUsdPrice;
+  const hasMainnetBalance = mainnetTotalUsd > 0;
+  const totalUsd = hasMainnetBalance ? mainnetTotalUsd : testnetTotalUsd;
   const ngnPerUsd = Number((fx.rates.NGN || 1380).toFixed(2));
 
   const [bankPrefill, setBankPrefill] = useState<BankTabPrefill | null>(null);
@@ -234,12 +244,29 @@ function WorkspaceInner() {
                   : formatFiat(totalUsd, currency, fx.rates)}
               </p>
 
-              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[#64748b]">
-                <span className="font-mono">
-                  {hideBalances
-                    ? '•••• MEC · •••• tUSDT'
-                    : `${mecBalance} MEC · ${tUsdtBalance} tUSDT`}
-                </span>
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[#64748b] tabular-nums">
+                {hideBalances ? (
+                  <span className="font-sans font-medium">
+                    •••• USDT · •••• MEC
+                  </span>
+                ) : hasMainnetBalance ? (
+                  <>
+                    <span className="font-sans font-medium text-[#0f172a]">
+                      {mainnetUsdtBalance} USDT
+                      {mainnetUsdcNum > 0 ? ` · ${mainnetUsdcBalance} USDC` : ''}
+                      {mainnetMecNum > 0 ? ` · ${mainnetMecBalance} MEC` : ''}
+                    </span>
+                    {testnetTotalUsd > 0 && (
+                      <span className="text-xs text-[#64748b]">
+                        Testnet: {tUsdtBalance} tUSDT · {mecBalance} MEC
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="font-sans font-medium">
+                    {mainnetUsdtBalance} USDT · {mecBalance} MEC · {tUsdtBalance} tUSDT
+                  </span>
+                )}
                 {address && tUsdtNum === 0 && (
                   <button
                     type="button"

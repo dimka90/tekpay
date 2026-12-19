@@ -186,6 +186,7 @@ function httpsJsonRequest<T>(
 
     const headers: Record<string, string> = {
       Accept: 'application/json',
+      'User-Agent': 'TekPay/1.0',
       ...(extraHeaders || {}),
     };
     if (body) {
@@ -507,7 +508,16 @@ async function getWalletBridgeBalances(wallet: Address): Promise<BridgeWalletBal
           balances?: Array<{ denom: string; amount: string }>;
         }>(
           `${ME_MAINNET_HUB_REST.replace(/\/$/, '')}/cosmos/bank/v1beta1/balances/${encodeURIComponent(meAddress)}`,
-          { timeoutMs: 6500 }
+          { timeoutMs: 8500 }
+        ).then((first) =>
+          first !== null
+            ? first
+            : httpsJsonRequest<{
+                balances?: Array<{ denom: string; amount: string }>;
+              }>(
+                `${ME_MAINNET_HUB_REST.replace(/\/$/, '')}/cosmos/bank/v1beta1/balances/${encodeURIComponent(meAddress)}`,
+                { timeoutMs: 8500 }
+              )
         )
       : Promise.resolve(null),
   ]);
