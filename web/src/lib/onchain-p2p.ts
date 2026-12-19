@@ -13,6 +13,7 @@ import {
 } from 'viem';
 import {
   getBrowserRpcUrl,
+  meNetworkMainnet,
   meNetworkTestnet,
   TEKPAY_ESCROW_ABI,
   TEKPAY_ESCROW_ADDRESS,
@@ -261,5 +262,59 @@ export async function releaseEscrowOnChain(params: {
   return {
     txHash,
     blockNumber: receipt.blockNumber ? Number(receipt.blockNumber) : null,
+  };
+}
+
+/**
+ * Executes a real on-chain native MEC transfer on ME Network Mainnet (Chain ID 2404).
+ */
+export async function sendMeMainnetMecOnChain(params: {
+  walletClient: WalletClient;
+  account: Address;
+  recipient: Address;
+  amount: number;
+  onStatus?: (step: string) => void;
+}): Promise<P2PSendResult> {
+  const { walletClient, account, recipient, amount, onStatus } = params;
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new Error('Enter a valid amount greater than zero.');
+  }
+
+  const publicClient = createPublicClient({
+    chain: meNetworkMainnet,
+    transport: http(getBrowserRpcUrl('mainnet')),
+  });
+
+  const amountStr = amount.toFixed(12).replace(/\.?0+$/, '') || '0';
+  const valueWei = parseEther(amountStr);
+
+  onStatus?.('Checking ME Network Mainnet balance…');
+  const mecBal = await publicClient.getBalance({ address: account });
+  const gasBuffer = parseEther('0.0002');
+  if (mecBal < valueWei + gasBuffer) {
+    throw new Error(
+      `Insufficient ME Network Mainnet MEC (${Number(formatEther(mecBal)).toFixed(4)} MEC available). Keep a small buffer for network gas.`
+    );
+  }
+
+  onStatus?.('Sending MEC on ME Network Mainnet…');
+  const txHash = await walletClient.sendTransaction({
+    account,
+    to: recipient,
+    value: valueWei,
+    chain: walletClient.chain ?? meNetworkMainnet,
+  });
+
+  onStatus?.('Confirming on ME Network Mainnet…');
+  const receipt = await publicClient.waitForTransactionReceipt({
+    hash: txHash,
+    timeout: 45_000,
+  });
+
+  return {
+    txHash,
+    blockNumber: receipt.blockNumber ? Number(receipt.blockNumber) : null,
+    mode: 'direct',
   };
 }

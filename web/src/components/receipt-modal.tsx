@@ -35,7 +35,7 @@ export interface ReceiptModalData {
   statusLabel: string;
   amountNgn?: number;
   tokenAmount: string;
-  token: 'tUSDT' | 'MEC' | 'USDT';
+  token: 'tUSDT' | 'MEC' | 'USDT' | 'USDC';
   reference: string;
   timestampIso: string;
   counterparty?: string;

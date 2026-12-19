@@ -31,9 +31,14 @@ import type { DisplayCurrency, FxRatesSnapshot } from '@/lib/fx';
 import {
   getBrowserRpcUrl,
   getPrivyMeChain,
+  getPrivyMeMainnetChain,
   isContractsDeployed,
   ME_CHAIN_ID,
   ME_CHAIN_ID_HEX,
+  ME_MAINNET_CHAIN_ID,
+  ME_MAINNET_CHAIN_ID_HEX,
+  ME_MAINNET_EXPLORER_URL,
+  meNetworkMainnet,
   meNetworkTestnet,
   TEKPAY_USD_ABI,
   TEKPAY_USD_ADDRESS,
@@ -106,8 +111,10 @@ interface WalletContextValue {
   enterGuestDemo: () => Promise<void>;
   disconnect: () => Promise<void>;
   ensureMeNetwork: () => Promise<boolean>;
+  ensureMeMainnet: () => Promise<boolean>;
   ensureBscMainnet: () => Promise<boolean>;
   getWalletClient: () => Promise<ReturnType<typeof createWalletClient> | null>;
+  getMeMainnetWalletClient: () => Promise<ReturnType<typeof createWalletClient> | null>;
   getBscWalletClient: () => Promise<ReturnType<typeof createWalletClient> | null>;
   refreshBalances: () => Promise<void>;
   statusMessage: string | null;
@@ -542,6 +549,54 @@ function CoreWalletProvider({
     }
   }, [authMode, privyProviderGetter]);
 
+  const ensureMeMainnet = useCallback(async (): Promise<boolean> => {
+    const provider =
+      authMode === 'privy' && privyProviderGetter
+        ? await privyProviderGetter()
+        : getInjectedEthereum();
+    if (!provider) return false;
+    try {
+      await provider.request({
+        method: 'wallet_switchEthereumChain',
+        params: [{ chainId: ME_MAINNET_CHAIN_ID_HEX }],
+      });
+      setChainId(ME_MAINNET_CHAIN_ID);
+      return true;
+    } catch (switchErr) {
+      const code = (switchErr as { code?: number })?.code;
+      const msg = String((switchErr as { message?: string })?.message || '');
+      const isMissingChain =
+        code === 4902 || /unrecognized chain|not been added/i.test(msg);
+      if (!isMissingChain) {
+        setStatusMessage(
+          code === 4001
+            ? 'Network switch cancelled. Switch to ME Network Mainnet to continue.'
+            : 'Please switch your wallet to ME Network Mainnet (Chain ID 2404).'
+        );
+        return false;
+      }
+      try {
+        await provider.request({
+          method: 'wallet_addEthereumChain',
+          params: [
+            {
+              chainId: ME_MAINNET_CHAIN_ID_HEX,
+              chainName: 'ME Network Mainnet',
+              nativeCurrency: { name: 'Meta Earth Coin', symbol: 'MEC', decimals: 18 },
+              rpcUrls: [getBrowserRpcUrl('mainnet')],
+              blockExplorerUrls: [ME_MAINNET_EXPLORER_URL],
+            },
+          ],
+        });
+        setChainId(ME_MAINNET_CHAIN_ID);
+        return true;
+      } catch {
+        setStatusMessage('Please switch your wallet to ME Network Mainnet (Chain ID 2404).');
+        return false;
+      }
+    }
+  }, [authMode, privyProviderGetter]);
+
   const ensureBscMainnet = useCallback(async (): Promise<boolean> => {
     const provider =
       authMode === 'privy' && privyProviderGetter
@@ -789,6 +844,20 @@ function CoreWalletProvider({
     });
   }, [address, authMode, privyProviderGetter]);
 
+  const getMeMainnetWalletClient = useCallback(async () => {
+    if (!address || authMode === 'guest' || authMode === 'email') return null;
+    const provider =
+      authMode === 'privy' && privyProviderGetter
+        ? await privyProviderGetter()
+        : getInjectedEthereum();
+    if (!provider) return null;
+    return createWalletClient({
+      account: address,
+      chain: meNetworkMainnet,
+      transport: custom(provider),
+    });
+  }, [address, authMode, privyProviderGetter]);
+
   const getBscWalletClient = useCallback(async () => {
     if (!address || authMode === 'guest' || authMode === 'email') return null;
     const provider =
@@ -850,8 +919,10 @@ function CoreWalletProvider({
         enterGuestDemo,
         disconnect,
         ensureMeNetwork,
+        ensureMeMainnet,
         ensureBscMainnet,
         getWalletClient,
+        getMeMainnetWalletClient,
         getBscWalletClient,
         refreshBalances,
         statusMessage,
@@ -964,6 +1035,7 @@ function PrivyBridge({ children }: { children: ReactNode }) {
 export function TekPayWalletProvider({ children }: { children: ReactNode }) {
   const privyAppId = process.env.NEXT_PUBLIC_PRIVY_APP_ID?.trim();
   const privyChain = useMemo(() => getPrivyMeChain(), []);
+  const privyMainnetChain = useMemo(() => getPrivyMeMainnetChain(), []);
 
   if (privyAppId) {
     return (
@@ -972,7 +1044,7 @@ export function TekPayWalletProvider({ children }: { children: ReactNode }) {
         config={{
           loginMethods: ['google', 'email', 'wallet'],
           defaultChain: privyChain,
-          supportedChains: [privyChain, bscMainnetChain],
+          supportedChains: [privyMainnetChain, privyChain, bscMainnetChain],
           embeddedWallets: {
             ethereum: {
               createOnLogin: 'users-without-wallets',

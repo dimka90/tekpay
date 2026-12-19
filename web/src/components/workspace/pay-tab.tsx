@@ -31,6 +31,7 @@ import {
 } from '@/components/receipt-modal';
 import { formatFiat } from '@/lib/fx';
 import {
+  explorerAddressUrl,
   explorerTxUrl,
   KNOWN_SPOOFED_WALLET,
   TEKPAY_USD_ABI,
@@ -38,6 +39,11 @@ import {
   VERIFIED_MERCHANTS,
 } from '@/lib/me-network';
 import {
+  executeBscToMeBridgeOnChain,
+  MIN_BRIDGE_AMOUNT,
+} from '@/lib/me-bridge';
+import {
+  sendMeMainnetMecOnChain,
   sendP2POnChain,
   type P2PExecutionMode,
 } from '@/lib/onchain-p2p';
@@ -81,15 +87,26 @@ export function PayTab() {
     email,
     authMode,
     meIdLabel,
+    mecBalance,
+    tUsdtBalance,
+    mainnetUsdtBalance,
+    mainnetUsdcBalance,
+    mainnetMecBalance,
     currency,
     fx,
     connectWithPrivy,
     ensureMeNetwork,
+    ensureMeMainnet,
+    ensureBscMainnet,
     getWalletClient,
+    getMeMainnetWalletClient,
+    getBscWalletClient,
     refreshBalances,
     addActivity,
   } = useTekPayWallet();
 
+  const [payNetwork, setPayNetwork] = useState<'live' | 'testnet'>('live');
+  const [liveToken, setLiveToken] = useState<'MEC' | 'USDT' | 'USDC'>('MEC');
   const [subTab, setSubTab] = useState<'send' | 'split' | 'subs'>('send');
 
   // Inline Testnet Faucet state (dismissible & auto-cleared on tab switch)
@@ -137,6 +154,8 @@ export function PayTab() {
   const [sendStep, setSendStep] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [lastTxHash, setLastTxHash] = useState<string | null>(null);
+  const [lastTxNetwork, setLastTxNetwork] = useState<'mainnet' | 'testnet'>('mainnet');
+  const [lastTxExplorerUrl, setLastTxExplorerUrl] = useState<string | null>(null);
   const [lastReceipt, setLastReceipt] = useState<ReceiptModalData | null>(null);
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
 
@@ -534,8 +553,22 @@ export function PayTab() {
         /^0x(dead|0000000)/i.test(resolvedWallet))
   );
 
+  const activeAsset: 'MEC' | 'USDT' | 'USDC' | 'tUSDT' =
+    payNetwork === 'live' ? liveToken : token;
+  const availableBalanceLabel =
+    payNetwork === 'live'
+      ? liveToken === 'MEC'
+        ? `${mainnetMecBalance} MEC`
+        : liveToken === 'USDC'
+          ? `${mainnetUsdcBalance} USDC`
+          : `${mainnetUsdtBalance} USDT`
+      : token === 'MEC'
+        ? `${mecBalance} MEC`
+        : `${tUsdtBalance} tUSDT`;
+
   const isMerchantPromoEligible = Boolean(
-    sendMode === 'escrow' &&
+    payNetwork === 'testnet' &&
+      sendMode === 'escrow' &&
       freshDidResult?.verified &&
       resolvedWallet &&
       resolvedWallet.toLowerCase() === VERIFIED_MERCHANTS[0].wallet.toLowerCase()
@@ -544,11 +577,14 @@ export function PayTab() {
   const numericAmt = Math.max(0, Number(amount) || 0);
   const discount =
     isMerchantPromoEligible && usePromo && !promoClaimed ? 0.15 : 0;
-  const netAmt = Number((numericAmt * (1 - discount)).toFixed(token === 'MEC' ? 4 : 2));
+  const netAmt = Number(
+    (numericAmt * (1 - discount)).toFixed(activeAsset === 'MEC' ? 4 : 2)
+  );
 
   async function executeSendOrEscrow() {
     setSendError(null);
     setLastTxHash(null);
+    setLastTxExplorerUrl(null);
 
     if (!address || authMode === 'guest') {
       connectWithPrivy();
@@ -586,8 +622,146 @@ export function PayTab() {
       return;
     }
 
+    const displayTarget = freshDidResult.profile?.handle
+      ? `@${freshDidResult.profile.handle} (${freshDidResult.profile.displayName})`
+      : freshDidResult.profile?.displayName ||
+        `${resolvedWallet.slice(0, 8)}…${resolvedWallet.slice(-6)}`;
+
+    // LIVE MAINNET FLOW (ME Network Mainnet · Chain ID 2404 or Mainnet USDT/USDC -> ME Mainnet)
+    if (payNetwork === 'live') {
+      if (liveToken !== 'MEC' && numericAmt < MIN_BRIDGE_AMOUNT) {
+        setSendError(
+          `Minimum live ${liveToken} transfer is ${MIN_BRIDGE_AMOUNT} ${liveToken}.`
+        );
+        return;
+      }
+
+      setSendBusy(true);
+      try {
+        if (liveToken === 'MEC') {
+          setSendStep('Switching to ME Network Mainnet…');
+          const switched = await ensureMeMainnet();
+          if (!switched) {
+            throw new Error(
+              'Switch your wallet to ME Network Mainnet (Chain ID 2404) to send live MEC.'
+            );
+          }
+          const wc = await getMeMainnetWalletClient();
+          if (!wc) throw new Error('Wallet client unavailable.');
+
+          const res = await sendMeMainnetMecOnChain({
+            walletClient: wc,
+            account: address,
+            recipient: resolvedWallet as Address,
+            amount: numericAmt,
+            onStatus: (step) => setSendStep(step),
+          });
+
+          const mainnetUrl = explorerTxUrl(res.txHash, 'mainnet');
+          setLastTxHash(res.txHash);
+          setLastTxNetwork('mainnet');
+          setLastTxExplorerUrl(mainnetUrl);
+
+          const receiptPayload: ReceiptModalData = {
+            kind: 'p2p',
+            network: 'mainnet',
+            title: 'ME Network Transfer',
+            statusLabel: 'Confirmed',
+            tokenAmount: numericAmt.toFixed(4),
+            token: 'MEC',
+            reference: `P2P-${res.txHash.slice(2, 10).toUpperCase()}`,
+            timestampIso: new Date().toISOString(),
+            counterparty: displayTarget,
+            channel: 'Direct ME Network Mainnet Transfer',
+            walletAddress: resolvedWallet,
+            txHash: res.txHash,
+          };
+          setLastReceipt(receiptPayload);
+          setReceiptModalOpen(true);
+
+          addActivity({
+            title: displayTarget,
+            subtitle: 'Direct MEC transfer · ME Network Mainnet',
+            amountLabel: `-${numericAmt.toFixed(4)} MEC`,
+            direction: 'out',
+            status: 'Settled',
+            txHash: res.txHash,
+            explorerUrl: mainnetUrl,
+            explorerLabel: 'ME Explorer',
+          });
+        } else {
+          setSendStep('Preparing live transfer…');
+          const switched = await ensureBscMainnet();
+          if (!switched) {
+            throw new Error(
+              `Approve network switch in your wallet to send live ${liveToken}.`
+            );
+          }
+          const wc = await getBscWalletClient();
+          if (!wc) throw new Error('Wallet client unavailable.');
+
+          const destInput = freshDidResult.profile?.meAddress || resolvedWallet;
+          const res = await executeBscToMeBridgeOnChain({
+            walletClient: wc,
+            account: address,
+            token: liveToken,
+            amount: numericAmt.toFixed(6).replace(/\.?0+$/, ''),
+            destinationInput: destInput,
+            onStatus: (step) => setSendStep(step),
+          });
+
+          const recipientExplorerUrl = explorerAddressUrl(
+            res.destination.meAddress,
+            'mainnet'
+          );
+          setLastTxHash(res.txHash);
+          setLastTxNetwork('mainnet');
+          setLastTxExplorerUrl(recipientExplorerUrl);
+
+          const receiptPayload: ReceiptModalData = {
+            kind: 'p2p',
+            network: 'mainnet',
+            title: 'ME Network Transfer',
+            statusLabel: res.status === 'pending' ? 'Submitted' : 'Confirmed',
+            tokenAmount: Number(res.amountDisplay).toFixed(2),
+            token: liveToken,
+            reference: `P2P-${res.txHash.slice(2, 10).toUpperCase()}`,
+            timestampIso: new Date().toISOString(),
+            counterparty: displayTarget,
+            channel: `ME Network Mainnet (${liveToken})`,
+            walletAddress: res.destination.meAddress,
+            txHash: res.txHash,
+          };
+          setLastReceipt(receiptPayload);
+          setReceiptModalOpen(true);
+
+          addActivity({
+            title: displayTarget,
+            subtitle: `Sent ${liveToken} to ME Network Mainnet`,
+            amountLabel: `-${res.amountDisplay} ${liveToken}`,
+            direction: 'out',
+            status: res.status === 'pending' ? 'Deposit Submitted' : 'Settled',
+            txHash: res.txHash,
+            explorerUrl: recipientExplorerUrl,
+            explorerLabel: 'ME Explorer',
+          });
+        }
+
+        setTimeout(() => void refreshBalances(), 2500);
+      } catch (err) {
+        setSendError(
+          formatWalletError(err, 'Mainnet transfer could not be completed.')
+        );
+      } finally {
+        setSendBusy(false);
+        setSendStep(null);
+      }
+      return;
+    }
+
+    // TESTNET FLOW (ME Network Testnet · Chain ID 400 — P2P & TekPayEscrow)
     setSendBusy(true);
-    setSendStep('Switching to ME Network…');
+    setSendStep('Switching to ME Network Testnet…');
     try {
       await ensureMeNetwork();
       const wc = await getWalletClient();
@@ -610,11 +784,8 @@ export function PayTab() {
 
       if (discount > 0) setPromoClaimed(true);
       setLastTxHash(res.txHash);
-
-      const displayTarget = freshDidResult.profile?.handle
-        ? `@${freshDidResult.profile.handle} (${freshDidResult.profile.displayName})`
-        : freshDidResult.profile?.displayName ||
-          `${resolvedWallet.slice(0, 8)}…${resolvedWallet.slice(-6)}`;
+      setLastTxNetwork('testnet');
+      setLastTxExplorerUrl(explorerTxUrl(res.txHash, 'testnet'));
 
       const receiptPayload: ReceiptModalData = {
         kind: sendMode === 'escrow' ? 'escrow' : 'p2p',
@@ -648,7 +819,7 @@ export function PayTab() {
             ? discount > 0
               ? 'ME ID Escrow + HARBOR-WELCOME-15 (-15%)'
               : 'TekPayEscrow Protected Order'
-            : `Direct ${token} transfer · ME Network`,
+            : `Direct ${token} transfer · ME Network Testnet`,
         amountLabel: `-${netAmt} ${token}`,
         direction: 'out',
         status: sendMode === 'escrow' ? 'Escrow Locked' : 'Settled',
@@ -1400,23 +1571,68 @@ export function PayTab() {
     <div className="space-y-5">
       {/* Header Bar + Mode Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-baseline gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="text-2xl font-bold tracking-tight text-[#0f172a]">
             Pay &amp; Send
           </h1>
-          <button
-            type="button"
-            disabled={faucetBusy}
-            onClick={() => void claimTestFaucet()}
-            className="inline-flex items-center gap-1 text-xs font-medium text-[#0f4c81] hover:underline disabled:opacity-50 cursor-pointer"
+
+          <div
+            role="group"
+            aria-label="Pay and send network"
+            className="inline-flex items-center rounded-lg bg-[#f3f5f8] p-0.5"
           >
-            {faucetBusy ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
-            ) : (
-              <Coins className="h-3 w-3" />
-            )}
-            <span>{faucetBusy ? 'Minting…' : 'Claim 1,000 test tUSDT'}</span>
-          </button>
+            {(
+              [
+                { id: 'live', label: 'Live' },
+                { id: 'testnet', label: 'Testnet' },
+              ] as const
+            ).map((net) => {
+              const active = payNetwork === net.id;
+              return (
+                <button
+                  key={net.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setPayNetwork(net.id);
+                    if (net.id === 'live') {
+                      setSendMode('direct');
+                    }
+                    setSendError(null);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                      : 'text-[#64748b] hover:text-[#0f172a]'
+                  }`}
+                >
+                  {net.id === 'live' && active && (
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{net.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {payNetwork === 'testnet' && (
+            <button
+              type="button"
+              disabled={faucetBusy}
+              onClick={() => void claimTestFaucet()}
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#0f4c81] hover:underline disabled:opacity-50 cursor-pointer"
+            >
+              {faucetBusy ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Coins className="h-3 w-3" />
+              )}
+              <span>{faucetBusy ? 'Minting…' : 'Claim 1,000 test tUSDT'}</span>
+            </button>
+          )}
         </div>
 
         <div
@@ -1473,7 +1689,7 @@ export function PayTab() {
               )}
               <p className="text-[11.5px] text-[#64748b] truncate">
                 {myHandle
-                  ? `Friends can type "Send 10 tUSDT to @${myHandle}" instead of pasting your address.`
+                  ? `Friends can type "Send 10 ${payNetwork === 'live' ? 'USDT' : 'tUSDT'} to @${myHandle}" instead of pasting your address.`
                   : 'Link a short name like @dimka to your wallet & ME ID so people can pay you by name.'}
               </p>
             </div>
@@ -1734,7 +1950,7 @@ export function PayTab() {
                   )}
                 </div>
               ) : payeeQuery.trim() ? (
-                <div className="rounded-xl bg-[#f8f9fb] border border-[#e8ecf2] px-4 py-2.5 text-xs text-[#64748b]">
+                <div className="rounded-xl bg-[#f8f9fb] px-4 py-2.5 text-xs text-[#64748b]">
                   Tap <strong className="text-[#0f172a]">Verify</strong> or pick a match to check ME ID status before sending.
                 </div>
               ) : null}
@@ -1742,54 +1958,96 @@ export function PayTab() {
 
             {/* Step 2: Unified Amount + Asset Input */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <label
                   htmlFor="escrow-amount-input"
                   className="text-xs font-semibold text-[#525d6d]"
                 >
                   Amount to send
                 </label>
-                <span className="text-xs text-[#64748b] tabular-nums">
-                  ≈{' '}
-                  {formatFiat(
-                    token === 'MEC' ? numericAmt * fx.mecUsdPrice : numericAmt,
-                    currency,
-                    fx.rates
+                <div className="flex items-center gap-2.5 text-xs text-[#64748b] tabular-nums">
+                  {address && (
+                    <span>
+                      Available:{' '}
+                      <strong className="font-sans font-semibold text-[#0f172a]">
+                        {availableBalanceLabel}
+                      </strong>
+                    </span>
                   )}
-                </span>
+                  <span>
+                    ≈{' '}
+                    {formatFiat(
+                      activeAsset === 'MEC'
+                        ? numericAmt * fx.mecUsdPrice
+                        : numericAmt,
+                      currency,
+                      fx.rates
+                    )}
+                  </span>
+                </div>
               </div>
               <div className="flex items-center rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] p-1.5 focus-within:bg-white focus-within:border-[#0d1117] focus-within:ring-[3px] focus-within:ring-[#0d1117]/[0.07] transition-[border-color,box-shadow,background-color] duration-150">
                 <input
                   id="escrow-amount-input"
                   type="number"
-                  min="0.0001"
+                  min={payNetwork === 'live' && liveToken !== 'MEC' ? MIN_BRIDGE_AMOUNT : 0.0001}
                   step="any"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   placeholder="0.00"
-                  className="flex-1 min-w-0 border-0 bg-transparent px-2.5 py-1.5 text-base font-mono font-bold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums focus:outline-none"
+                  className="flex-1 min-w-0 border-0 bg-transparent px-2.5 py-1.5 text-base font-sans font-bold text-[#0f172a] placeholder:text-[#94a3b8] tabular-nums focus:outline-none"
                 />
-                <div
-                  role="group"
-                  aria-label="Payment asset"
-                  className="inline-grid grid-cols-2 rounded-lg bg-[#e9edf3] p-0.5 shrink-0"
-                >
-                  {(['tUSDT', 'MEC'] as const).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      aria-pressed={token === t}
-                      onClick={() => setToken(t)}
-                      className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                        token === t
-                          ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
-                          : 'text-[#525d6d] hover:text-[#0f172a]'
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
+                {payNetwork === 'live' ? (
+                  <div
+                    role="group"
+                    aria-label="Mainnet payment asset"
+                    className="inline-grid grid-cols-3 rounded-lg bg-[#e9edf3] p-0.5 shrink-0"
+                  >
+                    {(['MEC', 'USDT', 'USDC'] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={liveToken === t}
+                        onClick={() => {
+                          setLiveToken(t);
+                          setSendError(null);
+                        }}
+                        className={`rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                          liveToken === t
+                            ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                            : 'text-[#525d6d] hover:text-[#0f172a]'
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div
+                    role="group"
+                    aria-label="Testnet payment asset"
+                    className="inline-grid grid-cols-2 rounded-lg bg-[#e9edf3] p-0.5 shrink-0"
+                  >
+                    {(['tUSDT', 'MEC'] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={token === t}
+                        onClick={() => {
+                          setToken(t);
+                          setSendError(null);
+                        }}
+                        className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                          token === t
+                            ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                            : 'text-[#525d6d] hover:text-[#0f172a]'
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1807,22 +2065,43 @@ export function PayTab() {
                   {
                     id: 'direct' as const,
                     title: 'Instant send',
-                    desc: 'Arrives straight in their wallet in seconds.',
+                    badge: payNetwork === 'live' ? 'Mainnet' : null,
+                    desc:
+                      payNetwork === 'live'
+                        ? liveToken === 'MEC'
+                          ? 'Sends real MEC on ME Network Mainnet in seconds.'
+                          : `Sends real ${liveToken} straight to their ME Network wallet (min ${MIN_BRIDGE_AMOUNT} ${liveToken}).`
+                        : 'Arrives straight in their wallet in seconds.',
                   },
                   {
                     id: 'escrow' as const,
                     title: 'Escrow protection',
-                    desc: 'Held safely until confirmed (60-min auto-refund).',
+                    badge: payNetwork === 'live' ? 'Testnet' : null,
+                    desc:
+                      payNetwork === 'live'
+                        ? '60-min escrow smart contract — click to switch to Testnet.'
+                        : 'Held safely until confirmed (60-min auto-refund).',
                   },
                 ].map((opt) => {
-                  const selected = sendMode === opt.id;
+                  const selected =
+                    payNetwork === 'live'
+                      ? opt.id === 'direct'
+                      : sendMode === opt.id;
                   return (
                     <button
                       key={opt.id}
                       type="button"
                       role="radio"
                       aria-checked={selected}
-                      onClick={() => setSendMode(opt.id)}
+                      onClick={() => {
+                        if (payNetwork === 'live' && opt.id === 'escrow') {
+                          setPayNetwork('testnet');
+                          setSendMode('escrow');
+                          setSendError(null);
+                          return;
+                        }
+                        setSendMode(opt.id);
+                      }}
                       className={`rounded-xl border px-4 py-3 text-left transition-colors cursor-pointer flex items-start justify-between gap-3 ${
                         selected
                           ? 'border-[#0d1117] bg-white ring-1 ring-[#0d1117]'
@@ -1830,9 +2109,22 @@ export function PayTab() {
                       }`}
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[#0f172a]">
-                          {opt.title}
-                        </p>
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-xs font-semibold text-[#0f172a]">
+                            {opt.title}
+                          </p>
+                          {opt.badge && (
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                opt.badge === 'Mainnet'
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-[#eef1f5] text-[#525d6d]'
+                              }`}
+                            >
+                              {opt.badge}
+                            </span>
+                          )}
+                        </div>
                         <p className="mt-0.5 text-[11.5px] text-[#64748b] leading-snug">
                           {opt.desc}
                         </p>
@@ -1879,14 +2171,18 @@ export function PayTab() {
           <div className="rounded-b-2xl border-t border-[#f1f3f6] bg-[#fafbfc] px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs text-[#525d6d]">
-                {sendMode === 'escrow' ? 'Escrow total' : 'Transfer total'}
+                {payNetwork === 'live'
+                  ? 'ME Network Mainnet · Transfer total'
+                  : sendMode === 'escrow'
+                    ? 'ME Network Testnet · Escrow total'
+                    : 'ME Network Testnet · Transfer total'}
               </p>
-              <p className="mt-0.5 text-xl font-bold text-[#0f172a] font-mono tabular-nums">
-                {netAmt.toFixed(token === 'MEC' ? 4 : 2)} {token}{' '}
+              <p className="mt-0.5 text-xl font-bold text-[#0f172a] font-sans tabular-nums">
+                {netAmt.toFixed(activeAsset === 'MEC' ? 4 : 2)} {activeAsset}{' '}
                 <span className="text-xs font-sans font-normal text-[#525d6d]">
                   (≈{' '}
                   {formatFiat(
-                    token === 'MEC' ? netAmt * fx.mecUsdPrice : netAmt,
+                    activeAsset === 'MEC' ? netAmt * fx.mecUsdPrice : netAmt,
                     currency,
                     fx.rates
                   )}
@@ -1907,9 +2203,9 @@ export function PayTab() {
                   ? sendStep || 'Submitting…'
                   : !address || authMode === 'guest'
                     ? 'Sign in to send'
-                    : sendMode === 'escrow'
+                    : payNetwork === 'testnet' && sendMode === 'escrow'
                       ? 'Lock in Escrow'
-                      : `Send ${token}`}
+                      : `Send ${activeAsset}`}
               </span>
             </button>
           </div>
@@ -1928,7 +2224,12 @@ export function PayTab() {
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
                   <CheckCircle2 className="h-4 w-4" />
-                  <span>Confirmed on ME Network</span>
+                  <span>
+                    Confirmed on{' '}
+                    {lastTxNetwork === 'mainnet'
+                      ? 'ME Network Mainnet'
+                      : 'ME Network Testnet'}
+                  </span>
                 </span>
                 <div className="flex items-center gap-3">
                   {lastReceipt && (
@@ -1941,7 +2242,10 @@ export function PayTab() {
                     </button>
                   )}
                   <a
-                    href={explorerTxUrl(lastTxHash)}
+                    href={
+                      lastTxExplorerUrl ||
+                      explorerTxUrl(lastTxHash, lastTxNetwork)
+                    }
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"

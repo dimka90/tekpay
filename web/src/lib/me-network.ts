@@ -50,14 +50,15 @@ export function isContractsDeployed(): boolean {
 
 /**
  * Browser-safe RPC URL: uses our HTTPS Next.js proxy `/api/me/rpc` so browsers
- * on HTTPS deployments (Railway/Vercel) never hit mixed-content errors against
- * `http://118.175.0.249:8545`.
+ * on HTTPS deployments (Railway/Vercel) never hit mixed-content or CORS errors.
  */
-export function getBrowserRpcUrl(): string {
+export function getBrowserRpcUrl(network: MeNetworkKind = 'testnet'): string {
   if (typeof window !== 'undefined') {
-    return `${window.location.origin}/api/me/rpc`;
+    return network === 'mainnet'
+      ? `${window.location.origin}/api/me/rpc?network=mainnet`
+      : `${window.location.origin}/api/me/rpc`;
   }
-  return ME_SERVER_EVM_RPC;
+  return network === 'mainnet' ? ME_MAINNET_EVM_RPC : ME_SERVER_EVM_RPC;
 }
 
 export const meNetworkTestnet = defineChain({
@@ -111,9 +112,20 @@ export const meNetworkMainnet = defineChain({
 });
 
 export function getPrivyMeChain() {
-  const rpcUrl = getBrowserRpcUrl();
+  const rpcUrl = getBrowserRpcUrl('testnet');
   return defineChain({
     ...meNetworkTestnet,
+    rpcUrls: {
+      default: { http: [rpcUrl] },
+      public: { http: [rpcUrl] },
+    },
+  });
+}
+
+export function getPrivyMeMainnetChain() {
+  const rpcUrl = getBrowserRpcUrl('mainnet');
+  return defineChain({
+    ...meNetworkMainnet,
     rpcUrls: {
       default: { http: [rpcUrl] },
       public: { http: [rpcUrl] },
