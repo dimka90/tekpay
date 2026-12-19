@@ -42,15 +42,15 @@ TekPay turns **Meta Earth Network** (`MEC`, `USDT`, `USDC`) into a clean everyda
 | --- | --- |
 | **Block Explorer** | https://www.explorer-testnet.me |
 | **Verified Merchant #1 (Kola Commerce)** | `0x464Ea006F1D76a737Da56B576143aaEC97440089` (`me1ge82qph36a48xld9ddtkzsa2ajt5gqyf9kwn3s` · ME ID `2612149475788`, `KYC_LEVEL_TWO`) |
-| **`TekPayUSD (tUSDT)`** | [`0xFfE18f443143CCE1EB081f915a21614ee16754E5`](https://www.explorer-testnet.me/address/0xFfE18f443143CCE1EB081f915a21614ee16754E5) |
-| **`TekPayEscrow`** | [`0xf512Ffc14767F4A9Ee3B837d936D47B42c836304`](https://www.explorer-testnet.me/address/0xf512Ffc14767F4A9Ee3B837d936D47B42c836304) |
+| **`TekPayUSD (tUSDT)`** | [`0xFfE18f443143CCE1EB081f915a21614ee16754E5`](https://www.explorer-testnet.me/en-US/accountDetails/me1llsc73p3g0xwr6cgr7g45gtpfmskw489ew3c3t) |
+| **`TekPayEscrow`** | [`0xf512Ffc14767F4A9Ee3B837d936D47B42c836304`](https://www.explorer-testnet.me/en-US/accountDetails/me175f0ls28vl62nm3msd7exm28kskgxccycnfh36) |
 
 | Verified Contract Action | Block | Transaction Hash |
 | --- | --- | --- |
-| Deploy `TekPayUSD` & `TekPayEscrow` | `#5,842,820` | [`0x5070de4a…0f9ce05`](https://www.explorer-testnet.me/tx/0x5070de4a436827f6bbf5e2e167e0f480132e74fb4707a5928d57ee3000f9ce05) |
-| Register Verified Merchant & 1-Per-ME-ID Promo | `#5,842,839` | [`0x0864484a…65e4b76`](https://www.explorer-testnet.me/tx/0x0864484adc1e37246b791b4e8e3ad02225f71d0227cfa7cbb791efd1465e4b76) |
-| Lock & Release Escrow Order (`-15%` Promo) | `#5,842,860` | [`0x6d133058…c4a01f6`](https://www.explorer-testnet.me/tx/0x6d13305857ed88448a1504428e143f61ab575b499811fc7230e156b52c4a01f6) |
-| Guardrailed AI Agent Pay (`AgentPaymentReceipt`) | `#5,842,861` | [`0xfe1965d6…b49f3d8`](https://www.explorer-testnet.me/tx/0xfe1965d615db80bc707363928a694ee533f93a3ad26de5a2a109aab4eb49f3d8) |
+| Deploy `TekPayUSD` & `TekPayEscrow` | `#5,842,820` | [`0x5070de4a…0f9ce05`](https://www.explorer-testnet.me/en-US/transactions/A0E0B0453B5EB2A689C626D02150D2B9CB042BA7DA5CAE2E9D20108453E253E0) |
+| Register Verified Merchant & 1-Per-ME-ID Promo | `#5,842,839` | [`0x0864484a…65e4b76`](https://www.explorer-testnet.me/en-US/transactions/6DB3852A2F41CDE891421B4B6E25D62EC524B953CBC520290E408D5EB7B3D6BC) |
+| Lock & Release Escrow Order (`-15%` Promo) | `#5,842,860` | [`0x6d133058…c4a01f6`](https://www.explorer-testnet.me/en-US/transactions/F12348498C8E24F2DEC3D416DB76C620A53278A15F9A24571CBB773BF4021A3E) |
+| Guardrailed AI Agent Pay (`AgentPaymentReceipt`) | `#5,842,861` | [`0xfe1965d6…b49f3d8`](https://www.explorer-testnet.me/en-US/transactions/C679DC00EF061BE704497F9A92031B5BC8193B1002736F11FD5506673B5E506E) |
 
 ---
 

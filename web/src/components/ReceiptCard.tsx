@@ -15,6 +15,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 
+import { explorerTxUrl } from '@/lib/me-network';
+
 export interface ReceiptCardProps {
   orderId: string;
   status: 'Locked' | 'Released' | 'Refunded';
@@ -30,7 +32,7 @@ export interface ReceiptCardProps {
   fiatEquivalent?: string; // e.g. "₦38,500" or "$25.00"
   channelLabel?: string; // e.g. "Nigeria Bank Transfer via Switch"
   txHash: string;
-  explorerBaseUrl?: string; // defaults to "https://www.explorer-testnet.me/tx/"
+  explorerBaseUrl?: string; // optional override base URL; defaults to explorerTxUrl(txHash)
   explorerUrlOverride?: string | null;
   explorerLabel?: string;
   timestampIso: string;
@@ -41,8 +43,12 @@ export interface ReceiptCardProps {
   };
 }
 
+const SAFE_LOCAL_EXPLORER_RE =
+  /^\/api\/me\/explorer\?tx=(?:0x)?[0-9a-fA-F]{64}&network=(?:testnet|mainnet)$/;
+
 function isSafeHttpsUrl(raw: string | null | undefined): raw is string {
   if (!raw) return false;
+  if (SAFE_LOCAL_EXPLORER_RE.test(raw.trim())) return true;
   try {
     const u = new URL(raw);
     return u.protocol === 'https:';
@@ -114,7 +120,7 @@ export function ReceiptCard({
   fiatEquivalent,
   channelLabel,
   txHash,
-  explorerBaseUrl = 'https://www.explorer-testnet.me/tx/',
+  explorerBaseUrl,
   explorerUrlOverride,
   explorerLabel = 'View on ME Explorer',
   timestampIso,
@@ -126,11 +132,16 @@ export function ReceiptCard({
   const statusMeta = getStatusMeta(status);
   const StatusIcon = statusMeta.Icon;
 
-  const normalizedExplorerBase = explorerBaseUrl.endsWith('/')
-    ? explorerBaseUrl
-    : `${explorerBaseUrl}/`;
+  const normalizedExplorerBase = explorerBaseUrl
+    ? explorerBaseUrl.endsWith('/')
+      ? explorerBaseUrl
+      : `${explorerBaseUrl}/`
+    : null;
   const candidateExplorerUrl =
-    explorerUrlOverride || `${normalizedExplorerBase}${encodeURIComponent(txHash)}`;
+    explorerUrlOverride ||
+    (normalizedExplorerBase
+      ? `${normalizedExplorerBase}${encodeURIComponent(txHash)}`
+      : explorerTxUrl(txHash));
   const safeExplorerUrl = isSafeHttpsUrl(candidateExplorerUrl)
     ? candidateExplorerUrl
     : null;

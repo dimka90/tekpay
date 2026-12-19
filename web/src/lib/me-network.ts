@@ -1,4 +1,5 @@
 import { defineChain, type Abi, type Address } from 'viem';
+import { hexToMeBech32 } from './me-bridge';
 import tekPayEscrowAbiJson from './abi/TekPayEscrow.json';
 import tekPayUsdAbiJson from './abi/TekPayUSD.json';
 
@@ -136,6 +137,28 @@ export function getPrivyMeMainnetChain() {
 export const TEKPAY_ESCROW_ABI = tekPayEscrowAbiJson as Abi;
 export const TEKPAY_USD_ABI = tekPayUsdAbiJson as Abi;
 
+/**
+ * Verified ME Testnet EVM 0x... -> ME Hub Cosmos transaction hash mapping so
+ * canonical contract deployment & proof links open directly on ME Explorer
+ * with zero extra redirect hop.
+ */
+export const KNOWN_TESTNET_COSMOS_TX_HASHES: Record<string, string> = {
+  '0x5070de4a436827f6bbf5e2e167e0f480132e74fb4707a5928d57ee3000f9ce05':
+    'A0E0B0453B5EB2A689C626D02150D2B9CB042BA7DA5CAE2E9D20108453E253E0',
+  '0x9895d5ce1cc9a4239433a0f74afb7c678f9d0c60aaf11d08a3abf0ffc3fbc1e1':
+    '14A5FA660DB56372DB8645F614C3B3DC22BC2ABDCEE4CF60C24C14176D42CDE8',
+  '0x0864484adc1e37246b791b4e8e3ad02225f71d0227cfa7cbb791efd1465e4b76':
+    '6DB3852A2F41CDE891421B4B6E25D62EC524B953CBC520290E408D5EB7B3D6BC',
+  '0x90d7df7129b4dcb759f4250b84ff366efa071f65e28190877b51c67322f37660':
+    '1D8F9ED8B9CD71DDE01769DD39AD9D90678FB92275F9E50068D22F101EA09B89',
+  '0x332d6eea9e557ff8763e85adc96bc3754db563d1526ed559338742f146ed7107':
+    'AFB7B14C72E1096380A307431FFB5C875EE97807AA2B07EAF449B4686269EA85',
+  '0x6d13305857ed88448a1504428e143f61ab575b499811fc7230e156b52c4a01f6':
+    'F12348498C8E24F2DEC3D416DB76C620A53278A15F9A24571CBB773BF4021A3E',
+  '0xfe1965d615db80bc707363928a694ee533f93a3ad26de5a2a109aab4eb49f3d8':
+    'C679DC00EF061BE704497F9A92031B5BC8193B1002736F11FD5506673B5E506E',
+};
+
 export function explorerTxUrl(
   txHash: string,
   network: MeNetworkKind = 'testnet'
@@ -143,10 +166,18 @@ export function explorerTxUrl(
   const base = (
     network === 'mainnet' ? ME_MAINNET_EXPLORER_URL : ME_EXPLORER_URL
   ).replace(/\/$/, '');
-  if (network === 'mainnet') {
-    return `${base}/en-US/transactions/${txHash.replace(/^0x/i, '')}`;
+  const cleaned = txHash.trim();
+  if (network === 'testnet') {
+    const knownCosmos = KNOWN_TESTNET_COSMOS_TX_HASHES[cleaned.toLowerCase()];
+    if (knownCosmos) {
+      return `${base}/en-US/transactions/${knownCosmos}`;
+    }
   }
-  return `${base}/tx/${txHash}`;
+  // ME Explorer indexes transactions by Cosmos hash; resolve 0x... EVM hashes via our live search redirect
+  if (/^0x[0-9a-fA-F]{64}$/.test(cleaned)) {
+    return `/api/me/explorer?tx=${encodeURIComponent(cleaned)}&network=${network}`;
+  }
+  return `${base}/en-US/transactions/${encodeURIComponent(cleaned.replace(/^0x/i, ''))}`;
 }
 
 export function explorerAddressUrl(
@@ -156,10 +187,11 @@ export function explorerAddressUrl(
   const base = (
     network === 'mainnet' ? ME_MAINNET_EXPLORER_URL : ME_EXPLORER_URL
   ).replace(/\/$/, '');
-  if (network === 'mainnet') {
-    return `${base}/en-US/accountDetails/${encodeURIComponent(address)}`;
-  }
-  return `${base}/address/${encodeURIComponent(address)}`;
+  const trimmed = address.trim();
+  const meAddr = /^0x[0-9a-fA-F]{40}$/.test(trimmed)
+    ? hexToMeBech32(trimmed) || trimmed
+    : trimmed;
+  return `${base}/en-US/accountDetails/${encodeURIComponent(meAddr)}`;
 }
 
 export interface VerifiedMerchantProfile {

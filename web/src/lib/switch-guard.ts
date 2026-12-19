@@ -33,16 +33,24 @@ const TRUSTED_EXPLORER_HOSTS = new Set([
   'explorer.me-network.me',
 ]);
 
+const SAFE_LOCAL_EXPLORER_RESOLVER_RE =
+  /^\/api\/me\/explorer\?tx=(?:0x)?[0-9a-fA-F]{64}&network=(?:testnet|mainnet)$/;
+
 /**
- * Allows only verified block explorer HTTPS URLs so client-submitted order
- * records can never inject phishing links into Admin or Merchant tables.
+ * Allows only verified block explorer HTTPS URLs (or our strict same-origin
+ * ME Explorer hash resolver) so client-submitted order records can never
+ * inject phishing links into Admin or Merchant tables.
  */
 export function sanitizeTrustedExplorerUrl(
   raw: string | null | undefined
 ): string | null {
   if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (SAFE_LOCAL_EXPLORER_RESOLVER_RE.test(trimmed)) {
+    return trimmed;
+  }
   try {
-    const parsed = new URL(raw.trim());
+    const parsed = new URL(trimmed);
     if (
       parsed.protocol !== 'https:' ||
       !TRUSTED_EXPLORER_HOSTS.has(parsed.hostname.toLowerCase())

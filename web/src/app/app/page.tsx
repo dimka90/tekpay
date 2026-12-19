@@ -28,6 +28,7 @@ import { BankTab, type BankTabPrefill } from '@/components/workspace/bank-tab';
 import { AiAgentTab } from '@/components/workspace/ai-agent-tab';
 import { ActivityReceiptModal } from '@/components/workspace/activity-receipt-modal';
 import { formatFiat, formatNgnRate, type DisplayCurrency } from '@/lib/fx';
+import { explorerTxUrl } from '@/lib/me-network';
 
 const CURRENCIES: DisplayCurrency[] = ['USD', 'EUR', 'NGN'];
 const BALANCE_NETWORKS: Array<{ id: 'live' | 'testnet'; label: string }> = [
@@ -455,7 +456,9 @@ function WorkspaceInner() {
                                 <a
                                   href={
                                     item.explorerUrl ||
-                                    `https://www.explorer-testnet.me/tx/${item.txHash}`
+                                    (item.txHash
+                                      ? explorerTxUrl(item.txHash, 'testnet')
+                                      : undefined)
                                   }
                                   target="_blank"
                                   rel="noreferrer"

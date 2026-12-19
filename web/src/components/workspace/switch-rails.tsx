@@ -41,16 +41,16 @@ import { formatWalletError } from '@/lib/wallet-errors';
 import { SwitchCountryPicker } from './switch-country-picker';
 
 const COUNTRY_QUICK_AMOUNTS: Record<SwitchCountryCode, readonly number[]> = {
-  NG: [2000, 5000, 15000, 50000],
-  KE: [2000, 5000, 10000, 25000],
-  GH: [200, 500, 1000, 2500],
-  UG: [50000, 100000, 250000, 500000],
-  TZ: [40000, 100000, 250000, 500000],
-  RW: [20000, 50000, 100000, 250000],
-  ZM: [300, 750, 1500, 3000],
-  CI: [5000, 15000, 50000, 100000],
-  SN: [10000, 25000, 50000, 100000],
-  BJ: [10000, 25000, 50000, 100000],
+  NG: [1600, 5000, 15000, 50000],
+  KE: [1500, 3000, 5000, 15000],
+  GH: [150, 300, 750, 2000],
+  UG: [45000, 100000, 250000, 500000],
+  TZ: [30000, 75000, 150000, 500000],
+  RW: [16000, 40000, 100000, 250000],
+  ZM: [250, 500, 1500, 3000],
+  CI: [650, 2500, 10000, 50000],
+  SN: [6500, 15000, 50000, 100000],
+  BJ: [6500, 15000, 50000, 100000],
 };
 
 interface SwitchBank {
@@ -279,10 +279,7 @@ export function SwitchLiveOnrampCard({
     }
     return countryCfg.minAmount;
   }, [countryCfg, liveNgRate]);
-  const minAmountLabel =
-    countryCfg.minUsdExact === 1
-      ? `$1 (≈ ${formatSwitchCurrency(effectiveMinAmount, countryCfg)})`
-      : formatSwitchCurrency(effectiveMinAmount, countryCfg);
+  const minAmountLabel = `$${countryCfg.minUsdExact} (≈ ${formatSwitchCurrency(effectiveMinAmount, countryCfg)})`;
   const [amountFiat, setAmountFiat] = useState(() =>
     initialAmount && initialAmount > 0
       ? String(Math.round(initialAmount))
@@ -1073,6 +1070,19 @@ export function SwitchLiveOnrampCard({
                   );
                 })}
               </div>
+
+              {countryCfg.minUsdExact > 1 && (
+                <p className="mt-2.5 text-xs text-[#64748b] leading-relaxed">
+                  Local mobile money minimum (~${countryCfg.minUsdExact}) is set by regional payment rails.{' '}
+                  <button
+                    type="button"
+                    onClick={onOpenBscDeposit}
+                    className="font-semibold text-[#0f4c81] hover:underline cursor-pointer"
+                  >
+                    Deposit from $1 via Crypto →
+                  </button>
+                </p>
+              )}
             </div>
 
             {/* 3. Live Quote Conversion Summary */}

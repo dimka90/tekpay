@@ -15,6 +15,7 @@ import { TekPayMark } from '@/components/tekpay-logo';
 import type { ActivityEntry } from '@/components/wallet-provider';
 import { formatFiat, type DisplayCurrency, type FxRatesSnapshot } from '@/lib/fx';
 import { hexToMeBech32 } from '@/lib/me-bridge';
+import { explorerTxUrl } from '@/lib/me-network';
 
 interface ActivityReceiptModalProps {
   activity: ActivityEntry;
@@ -24,8 +25,12 @@ interface ActivityReceiptModalProps {
   onClose: () => void;
 }
 
+const SAFE_LOCAL_EXPLORER_RE =
+  /^\/api\/me\/explorer\?tx=(?:0x)?[0-9a-fA-F]{64}&network=(?:testnet|mainnet)$/;
+
 function isSafeHttpsUrl(raw: string | null | undefined): raw is string {
   if (!raw) return false;
+  if (SAFE_LOCAL_EXPLORER_RE.test(raw.trim())) return true;
   try {
     const parsed = new URL(raw);
     return parsed.protocol === 'https:';
@@ -149,11 +154,7 @@ export function ActivityReceiptModal({
 
   const candidateExplorerUrl =
     activity.explorerUrl ||
-    (activity.txHash
-      ? network === 'mainnet'
-        ? `https://explorer.mec.me/en-US/transactions/${encodeURIComponent(activity.txHash.replace(/^0x/i, ''))}`
-        : `https://www.explorer-testnet.me/tx/${encodeURIComponent(activity.txHash)}`
-      : null);
+    (activity.txHash ? explorerTxUrl(activity.txHash, network) : null);
   const safeExplorerUrl = isSafeHttpsUrl(candidateExplorerUrl)
     ? candidateExplorerUrl
     : null;
