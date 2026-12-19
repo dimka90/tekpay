@@ -9,13 +9,12 @@ import {
   CreditCard,
   Eye,
   EyeOff,
-  Loader2,
   MessageCircle,
   PlusCircle,
   Store,
   X,
 } from 'lucide-react';
-import { TekPayLogo } from '@/components/tekpay-logo';
+import { TekPayLoadingScreen, TekPayLogo } from '@/components/tekpay-logo';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import {
   WorkspaceShell,
@@ -94,14 +93,7 @@ function WorkspaceInner() {
   }
 
   if (sessionLoading) {
-    return (
-      <main className="grid min-h-dvh place-items-center bg-[#f8f9fb] px-4">
-        <div className="inline-flex items-center gap-2.5 text-sm text-[#525d6d]">
-          <Loader2 className="h-4 w-4 animate-spin text-[#0d1117]" />
-          <span>Opening TekPay…</span>
-        </div>
-      </main>
-    );
+    return <TekPayLoadingScreen />;
   }
 
   if (!address) {
@@ -443,13 +435,7 @@ function WorkspaceInner() {
 
 export default function AppWorkspacePage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[#f8f9fb] flex items-center justify-center text-sm text-[#64748b]">
-          Loading TekPay workspace…
-        </div>
-      }
-    >
+    <Suspense fallback={<TekPayLoadingScreen />}>
       <WorkspaceInner />
     </Suspense>
   );

@@ -215,6 +215,32 @@ a {
   animation: tekpay-gen-ui-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes tekpay-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tekpay-logo-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.95);
+    opacity: 0.86;
+  }
+}
+
+.tekpay-ring-spin {
+  animation: tekpay-ring-spin 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.tekpay-logo-breathe {
+  animation: tekpay-logo-breathe 1.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -228,7 +254,9 @@ a {
   .tekpay-orbit-spin-reverse,
   .tekpay-fade-swap,
   .tekpay-thinking-dot,
-  .tekpay-gen-ui-enter {
+  .tekpay-gen-ui-enter,
+  .tekpay-ring-spin,
+  .tekpay-logo-breathe {
     animation: none !important;
   }
 }

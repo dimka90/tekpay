@@ -63,3 +63,44 @@ export function TekPayLogo({ size = 'md', className = '' }: TekPayLogoProps) {
     </span>
   );
 }
+
+export function TekPayLoadingScreen({
+  label = 'Loading TekPay',
+}: {
+  label?: string;
+}) {
+  return (
+    <main
+      role="status"
+      aria-live="polite"
+      aria-label={label}
+      className="grid min-h-dvh place-items-center bg-[#f8f9fb] px-4"
+    >
+      <div className="relative grid h-20 w-20 place-items-center">
+        <svg
+          viewBox="0 0 80 80"
+          fill="none"
+          aria-hidden="true"
+          className="absolute inset-0 h-full w-full tekpay-ring-spin"
+        >
+          <circle
+            cx="40"
+            cy="40"
+            r="36"
+            stroke="#e2e8f0"
+            strokeWidth="2"
+          />
+          <path
+            d="M40 4 A36 36 0 0 1 76 40"
+            stroke="#0d1117"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+          />
+          <circle cx="76" cy="40" r="2.25" fill="#38bdf8" />
+        </svg>
+        <TekPayMark className="h-11 w-11 rounded-[25%] shadow-[0_6px_18px_rgba(13,17,23,0.12)] tekpay-logo-breathe" />
+        <span className="sr-only">{label}</span>
+      </div>
+    </main>
+  );
+}
