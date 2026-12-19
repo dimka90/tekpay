@@ -5,24 +5,26 @@ import {
   Bot,
   Building2,
   Code2,
+  Coins,
+  Globe,
   Pause,
   Play,
   QrCode,
-  Repeat,
+  ReceiptText,
   ShieldCheck,
-  Split,
-  Tag,
+  Store,
 } from 'lucide-react';
 
 const ITEMS = [
-  { icon: ShieldCheck, label: 'ME ID Confirmation', tag: 'KYC L2' },
-  { icon: Building2, label: '300+ Nigerian Banks & NUBAN' },
-  { icon: Code2, label: '2-Line Checkout SDK', tag: 'checkout.js' },
-  { icon: Split, label: 'All-or-Nothing Split Bills' },
-  { icon: Tag, label: '1-Per-ME-ID Promos', tag: 'Sybil-proof' },
-  { icon: Repeat, label: 'Capped Recurring Subscriptions' },
-  { icon: Bot, label: 'Guardrailed AI Payments', tag: 'On-chain' },
-  { icon: QrCode, label: 'Merchant QR Till' },
+  { icon: Coins, label: 'ME Network Mainnet · MEC & USDT', tag: 'Live' },
+  { icon: Globe, label: '10 African Countries · Bank & MoMo', tag: 'Live' },
+  { icon: Building2, label: '360+ Nigerian Bank Payouts' },
+  { icon: Bot, label: 'Ask TekPay AI · Gen UI', tag: 'Smart' },
+  { icon: Store, label: 'Multi-Shop Storefronts' },
+  { icon: Code2, label: 'Interactive Embed Studio', tag: 'checkout.js' },
+  { icon: QrCode, label: 'Counter QR Till' },
+  { icon: ReceiptText, label: 'Printable On-Chain Receipts' },
+  { icon: ShieldCheck, label: 'ME ID Confirmation & Caps', tag: 'KYC L2' },
 ];
 
 export function CapabilityMarquee() {

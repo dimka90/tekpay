@@ -30,7 +30,7 @@ interface ConstellationPhase {
   receiverEyebrow: string;
   receiverTitle: string;
   receiverUsd: number;
-  receiverMode: 'ngn' | 'tusdt';
+  receiverMode: 'ngn' | 'usdt';
   receiverStatus: string;
 }
 
@@ -38,35 +38,35 @@ const PHASES: ConstellationPhase[] = [
   {
     id: 'ngn-converting',
     converting: true,
-    walletBadge: 'ME Network',
-    walletAsset: '100 tUSDT',
-    walletStatus: 'Sending as Naira…',
-    walletFooter: 'ME ID #2612149475788 · KYC L2',
+    walletBadge: 'ME Mainnet',
+    walletAsset: '100 USDT',
+    walletStatus: 'Sending to Nigerian bank…',
+    walletFooter: 'ME ID Verified · Live rate',
     coinSymbol: '$',
-    invoiceCode: 'ESCROW #1042',
-    invoiceUsd: 21.25,
-    invoiceLabel: 'Kola Commerce',
-    invoiceLinkLabel: '-15% ME ID Promo',
+    invoiceCode: 'MY SHOP #1042',
+    invoiceUsd: 25,
+    invoiceLabel: 'Bank & MoMo · 10 Countries',
+    invoiceLinkLabel: 'Open checkout',
     receiverEyebrow: 'RECEIVER GETS',
-    receiverTitle: 'GTBank · NUBAN Verified',
+    receiverTitle: 'GTBank · Account Verified',
     receiverUsd: 100,
     receiverMode: 'ngn',
-    receiverStatus: 'Verifying NUBAN via Paystack…',
+    receiverStatus: 'Verifying recipient bank account…',
   },
   {
     id: 'ngn-settled',
     converting: false,
-    walletBadge: 'ME Network',
-    walletAsset: '100 tUSDT',
+    walletBadge: 'ME Mainnet',
+    walletAsset: '100 USDT',
     walletStatus: 'Delivered as Naira.',
-    walletFooter: 'ME ID #2612149475788 · KYC L2',
+    walletFooter: 'ME ID Verified · Live rate',
     coinSymbol: '₦',
-    invoiceCode: 'ESCROW #1042',
-    invoiceUsd: 21.25,
+    invoiceCode: 'MY SHOP #1042',
+    invoiceUsd: 25,
     invoiceLabel: 'Paid in full',
-    invoiceLinkLabel: 'Receipt verified',
+    invoiceLinkLabel: 'Printable receipt',
     receiverEyebrow: 'RECEIVER GETS',
-    receiverTitle: 'GTBank · NUBAN Verified',
+    receiverTitle: 'GTBank · Account Verified',
     receiverUsd: 100,
     receiverMode: 'ngn',
     receiverStatus: 'Naira delivered instantly',
@@ -74,38 +74,38 @@ const PHASES: ConstellationPhase[] = [
   {
     id: 'agent-checking',
     converting: true,
-    walletBadge: 'AI GUARD',
-    walletAsset: '25.00 tUSDT',
-    walletStatus: 'Checking ME ID & cap…',
-    walletFooter: '100 tUSDT/tx · 300/day enforced',
+    walletBadge: 'ASK TEKPAY',
+    walletAsset: '25.00 USDT',
+    walletStatus: 'Checking ME ID & spend cap…',
+    walletFooter: 'Plain-English AI · Guardrailed',
     coinSymbol: '$',
-    invoiceCode: 'CHECKOUT #208',
+    invoiceCode: 'EMBED CHECKOUT',
     invoiceUsd: 25,
-    invoiceLabel: 'Lagos Cloud Tools',
-    invoiceLinkLabel: 'ME ID locked',
+    invoiceLabel: '2-line checkout.js',
+    invoiceLinkLabel: 'ME ID verified',
     receiverEyebrow: 'MERCHANT GETS',
-    receiverTitle: 'Verified ME ID Treasury',
+    receiverTitle: 'ME Network Mainnet Wallet',
     receiverUsd: 25,
-    receiverMode: 'tusdt',
-    receiverStatus: 'Validating on TekPayEscrow…',
+    receiverMode: 'usdt',
+    receiverStatus: 'Settling on ME Network…',
   },
   {
     id: 'agent-settled',
     converting: false,
-    walletBadge: 'AI GUARD',
-    walletAsset: '25.00 tUSDT',
-    walletStatus: 'Settled on Meta Earth.',
+    walletBadge: 'ASK TEKPAY',
+    walletAsset: '25.00 USDT',
+    walletStatus: 'Settled on ME Network.',
     walletFooter: 'Spoofed payees blocked on-chain',
     coinSymbol: '₦',
-    invoiceCode: 'CHECKOUT #208',
+    invoiceCode: 'EMBED CHECKOUT',
     invoiceUsd: 25,
-    invoiceLabel: 'Confirmed on ME Network',
-    invoiceLinkLabel: 'View proof',
+    invoiceLabel: 'Confirmed on ME Mainnet',
+    invoiceLinkLabel: 'View on ME Explorer',
     receiverEyebrow: 'MERCHANT GETS',
-    receiverTitle: 'Verified ME ID Treasury',
+    receiverTitle: 'ME Network Mainnet Wallet',
     receiverUsd: 25,
-    receiverMode: 'tusdt',
-    receiverStatus: 'Settled on ME Network',
+    receiverMode: 'usdt',
+    receiverStatus: 'Settled on ME Network Mainnet',
   },
 ];
 
@@ -134,7 +134,7 @@ export function HeroConstellation() {
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/me/rpc', {
+    fetch('/api/me/rpc?network=mainnet', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -169,11 +169,11 @@ export function HeroConstellation() {
   }, []);
 
   const phase = PHASES[phaseIdx];
-  const ngnAmount = Math.round(phase.receiverUsd * (fx.rates.NGN || 1380));
+  const ngnAmount = Math.round(phase.receiverUsd * (fx.rates.NGN || 1513));
   const receiverMajor =
     phase.receiverMode === 'ngn'
       ? `₦${ngnAmount.toLocaleString('en-US')}`
-      : `${phase.receiverUsd.toFixed(0)} tUSDT`;
+      : `${phase.receiverUsd.toFixed(0)} USDT`;
   const receiverMinor = phase.receiverMode === 'ngn' ? '.00' : '';
 
   return (
@@ -283,9 +283,9 @@ export function HeroConstellation() {
           <span className="h-7 w-px bg-[#e6ecf2]" aria-hidden="true" />
 
           <div className="leading-tight">
-            <p className="text-[9.5px] text-[#64748b]">Meta Earth</p>
+            <p className="text-[9.5px] text-[#64748b]">ME Mainnet</p>
             <p className="font-mono text-[10.5px] font-semibold text-[#0f4c81] flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
               {liveBlock ? `#${liveBlock.toLocaleString('en-US')}` : 'ME Network'}
             </p>
           </div>
@@ -293,7 +293,7 @@ export function HeroConstellation() {
 
         {/* 4. MIDDLE-RIGHT TALL ESCROW / CHECKOUT CARD */}
         <Link
-          href="/demo-shop"
+          href="/shop"
           className="tekpay-float-delayed group absolute right-2 top-[88px] z-10 block w-[208px] rotate-[3.2deg] rounded-[22px] border border-[#e6ecf2] bg-white p-5 shadow-[0_16px_42px_rgba(15,23,42,0.05)] transition-all duration-300 hover:border-[#0f4c81]/40 hover:shadow-[0_20px_48px_rgba(15,76,129,0.1)]"
         >
           <div className="flex items-center justify-between">

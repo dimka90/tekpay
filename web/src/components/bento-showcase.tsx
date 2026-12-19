@@ -28,39 +28,39 @@ interface AttackSimResponse {
 const STEPS = [
   {
     num: '01',
-    title: 'Sign in with ME ID',
-    body: 'Use Gmail, email, or your ME wallet. Every merchant binds directly to a verified ME Hub identity.',
+    title: 'Sign in in seconds',
+    body: 'Continue with Email, Google, or your wallet. Your ME Network address and @tag are ready immediately.',
   },
   {
     num: '02',
-    title: 'Pay, sell, or cash out',
-    body: 'Send verified escrow, embed checkout.js on any storefront, or resolve 300+ Nigerian bank accounts live.',
+    title: 'Deposit, sell, or ask AI',
+    body: 'Fund with Bank or Mobile Money across 10 African countries, deposit MEC or USDT directly, launch a shop, or chat with Ask TekPay.',
   },
   {
     num: '03',
-    title: 'Settled on Meta Earth',
-    body: 'Instant Naira payout or on-chain finality on ME Network with a verifiable receipt.',
+    title: 'Settled on ME Network',
+    body: 'Instant Mainnet finality, instant Nigerian bank payouts, and printable receipts verified on ME Explorer.',
   },
 ];
 
 const PILLARS = [
   {
-    title: 'Verified by ME ID',
-    body: 'Merchants and 1-per-person discounts bind to Meta Earth DID. Spoofed wallets are blocked automatically.',
-    href: '/demo-shop',
-    cta: 'Try the demo shop',
+    title: '10 African countries & Nigerian banks',
+    body: 'Deposit from Bank or Mobile Money across 10 African markets at live exchange rates, and withdraw straight to 360+ Nigerian banks.',
+    href: '/app?tab=deposit',
+    cta: 'Deposit or withdraw',
   },
   {
-    title: '300+ Nigerian banks',
-    body: 'Account holder names resolve live via Paystack before a single tUSDT locks — zero wrong-account transfers.',
-    href: '/app?tab=bank',
-    cta: 'Open Bank Bridge',
+    title: 'My Shop, QR Till & Embed Studio',
+    body: 'Launch storefronts in a minute, print a counter QR standee, or drop a live checkout button into any website with 2 lines of HTML or React.',
+    href: '/shop',
+    cta: 'Open My Shop',
   },
   {
-    title: 'AI that can’t overspend',
-    body: 'AI agents draft payments inside hard Solidity caps and verified payee rules. Prompt-injected scams revert.',
+    title: 'Ask TekPay AI & ME ID guardrails',
+    body: 'Check balances, verify @tags, and draft payments in plain English—backed by hard on-chain spend caps and spoofed-payee protection.',
     href: '/app?tab=ai',
-    cta: 'Open AI guardrails',
+    cta: 'Try Ask TekPay',
   },
 ];
 
@@ -113,7 +113,7 @@ export function BentoShowcase() {
       {/* Section 2: Clean Hairline Feature Columns (No Duplicate Card Grids) */}
       <section className="mx-auto max-w-[1120px] px-4 sm:px-6 pb-24">
         <h2 className="text-3xl sm:text-[36px] font-bold tracking-[-0.032em] text-[#0d1117]">
-          Safe for people and AI agents
+          Everything you need, kept simple
         </h2>
 
         <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-10 border-t border-[#eceef2] pt-9">

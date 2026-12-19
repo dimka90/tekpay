@@ -18,10 +18,10 @@ export default function HomePage() {
           <section className="mx-auto w-full max-w-[1220px] px-4 sm:px-6 py-10 lg:py-6 flex-1 flex items-center">
             <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
               <div className="lg:col-span-5">
-                <p className="inline-flex items-center gap-2.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#64748b]">
-                  <span className="h-px w-5 bg-[#94a3b8]" aria-hidden="true" />
-                  ME Pass Ecosystem DApp · ME ID Verified
-                </p>
+                <span className="inline-flex items-center gap-2 rounded-full border border-[#e6ecf2] bg-[#f8f9fb] px-3 py-1 text-[11.5px] font-semibold text-[#0f4c81]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                  <span>Live on ME Network Mainnet</span>
+                </span>
 
                 <h1 className="mt-5 text-[46px] sm:text-[58px] lg:text-[62px] font-bold tracking-[-0.036em] text-[#0d1117] leading-[1.04]">
                   Crypto &amp; bank
@@ -39,7 +39,12 @@ export default function HomePage() {
                 </h1>
 
                 <p className="mt-6 text-[15.5px] sm:text-[16.5px] font-normal text-[#525d6d] leading-[1.68] max-w-[445px]">
-                  Turn your <strong className="font-semibold text-[#0d1117]">ME Pass MEC</strong> and bridged <strong className="font-semibold text-[#0d1117]">USDT/USDC</strong> (BSC &amp; TRON via Meta Earth Bridge) into everyday <code className="font-mono text-[14px] text-[#0d1117]">@tag</code> transfers, 1-minute shops, guest Naira checkout, and 300+ Nigerian bank payouts.
+                  Deposit with Bank or Mobile Money across{' '}
+                  <strong className="font-semibold text-[#0d1117]">10 African countries</strong>,
+                  hold and send{' '}
+                  <strong className="font-semibold text-[#0d1117]">MEC &amp; USDT</strong> on ME
+                  Network, launch a shop in 1 minute, or pay in plain English with{' '}
+                  <strong className="font-semibold text-[#0d1117]">Ask TekPay</strong>.
                 </p>
 
                 <div className="mt-8 flex flex-wrap items-center gap-5">
@@ -79,11 +84,14 @@ export default function HomePage() {
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-5 font-medium">
-            <Link href="/demo-shop" className="hover:text-[#0d1117]">
-              Demo Shop
+            <Link href="/shop" className="hover:text-[#0d1117]">
+              My Shop
             </Link>
             <Link href="/till" className="hover:text-[#0d1117]">
               QR Till
+            </Link>
+            <Link href="/demo-shop" className="hover:text-[#0d1117]">
+              Demo Shop
             </Link>
             <Link href="/proof" className="hover:text-[#0d1117]">
               Proof of payment
@@ -105,7 +113,7 @@ export default function HomePage() {
               GitHub
             </a>
             <a
-              href="https://www.explorer-testnet.me/address/0xf512Ffc14767F4A9Ee3B837d936D47B42c836304"
+              href="https://explorer.mec.me"
               target="_blank"
               rel="noreferrer"
               className="hover:text-[#0d1117]"
