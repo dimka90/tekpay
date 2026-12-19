@@ -4,14 +4,10 @@ import { use, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
-  Check,
   CheckCircle2,
-  Clock,
-  Copy,
   CreditCard,
   ExternalLink,
   Loader2,
-  Printer,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -28,6 +24,7 @@ import {
   type Address,
 } from 'viem';
 import { SiteNav } from '@/components/site-nav';
+import { ReceiptCard } from '@/components/ReceiptCard';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import { formatFiat } from '@/lib/fx';
 import {
@@ -221,9 +218,11 @@ export default function HostedPayPage({
   const [paidExplorerUrl, setPaidExplorerUrl] = useState<string | null>(null);
   const [paidExplorerLabel, setPaidExplorerLabel] = useState<string>('Explorer');
   const [paidPending, setPaidPending] = useState(false);
+  const [paidTimestampIso, setPaidTimestampIso] = useState<string>(() =>
+    new Date().toISOString()
+  );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [errorTxUrl, setErrorTxUrl] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   // Pan-African Live Switch Fiat Checkout (10 African countries) + Nigeria Paystack Testnet
   const [switchEnabled, setSwitchEnabled] = useState(false);
@@ -1121,16 +1120,21 @@ export default function HostedPayPage({
     }
   }
 
-  async function copyHash() {
-    if (!paidTx) return;
-    try {
-      await navigator.clipboard.writeText(paidTx);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // Clipboard unavailable
+  useEffect(() => {
+    if (paidTx) {
+      setPaidTimestampIso(new Date().toISOString());
     }
-  }
+  }, [paidTx]);
+
+  const receiptTokenSymbol: 'MEC' | 'tUSDT' | 'USDT' | 'USDC' =
+    method === 'MEC'
+      ? 'MEC'
+      : method === 'CROSSCHAIN'
+        ? crossToken
+        : method === 'NGN'
+          ? 'USDT'
+          : 'tUSDT';
+  const discountUsd = Number((rawAmount - netAmount).toFixed(2));
 
   return (
     <div className="min-h-screen bg-[#f8f9fb] flex flex-col">
@@ -1140,6 +1144,45 @@ export default function HostedPayPage({
         id="main-content"
         className="mx-auto w-full max-w-[460px] px-4 py-8 sm:py-12 flex-1"
       >
+        {paidTx ? (
+          <div className="space-y-4">
+            <ReceiptCard
+              orderId={orderId}
+              status={paidPending ? 'Locked' : 'Released'}
+              merchantName={matchedMerchant.name}
+              merchantWallet={merchantWallet}
+              merchantMeId={liveMeId || matchedMerchant.meId || ''}
+              merchantVerified={liveVerified}
+              payerWallet={
+                address || guestEmail.trim() || userEmail || 'Guest checkout'
+              }
+              tokenSymbol={receiptTokenSymbol}
+              grossAmount={rawAmount.toFixed(2)}
+              discountApplied={discountUsd > 0 ? discountUsd.toFixed(2) : undefined}
+              netAmount={netAmount.toFixed(2)}
+              fiatEquivalent={formatFiat(netAmount, currency, fx.rates)}
+              channelLabel={paidChannel || itemName}
+              txHash={paidTx}
+              explorerUrlOverride={paidExplorerUrl || explorerTxUrl(paidTx)}
+              explorerLabel={
+                paidExplorerLabel === 'Explorer'
+                  ? 'View on ME Explorer'
+                  : `View on ${paidExplorerLabel}`
+              }
+              timestampIso={paidTimestampIso}
+            />
+            {!isEmbed && (
+              <div className="no-print text-center">
+                <Link
+                  href="/app"
+                  className="text-xs font-medium text-[#525d6d] hover:text-[#0f172a] transition-colors"
+                >
+                  ← Back to TekPay
+                </Link>
+              </div>
+            )}
+          </div>
+        ) : (
         <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
           {/* Header */}
           <div className="px-6 py-5 flex items-start justify-between gap-3">
@@ -1906,77 +1949,7 @@ export default function HostedPayPage({
                   </p>
                 </div>
               )
-            ) : (
-              <div className="space-y-3">
-                <div
-                  className={`rounded-xl border px-4 py-3 text-xs ${
-                    paidPending
-                      ? 'bg-amber-50/70 border-amber-200'
-                      : 'bg-emerald-50/70 border-emerald-200'
-                  }`}
-                >
-                  <p
-                    className={`font-semibold flex items-center gap-1.5 ${
-                      paidPending ? 'text-amber-900' : 'text-emerald-800'
-                    }`}
-                  >
-                    {paidPending ? (
-                      <Clock className="h-4 w-4 shrink-0" />
-                    ) : (
-                      <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    )}
-                    <span>
-                      {paidPending
-                        ? 'Payment submitted — awaiting confirmation'
-                        : 'Payment confirmed'}
-                    </span>
-                  </p>
-                  {paidChannel && (
-                    <p
-                      className={`mt-0.5 text-[11px] ${
-                        paidPending ? 'text-amber-800' : 'text-emerald-700'
-                      }`}
-                    >
-                      {paidChannel}
-                    </p>
-                  )}
-                  <p className="mt-1.5 font-mono text-[11px] text-[#334155] break-all">
-                    {paidTx}
-                  </p>
-                </div>
-                <div className="no-print flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void copyHash()}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-3 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb] cursor-pointer"
-                  >
-                    {copied ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-700" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5 text-[#525d6d]" />
-                    )}
-                    <span>{copied ? 'Copied' : 'Copy Ref'}</span>
-                  </button>
-                  <a
-                    href={paidExplorerUrl || explorerTxUrl(paidTx)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e5e9f0] bg-white px-3 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8f9fb]"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5 text-[#525d6d]" />
-                    <span>{paidExplorerLabel}</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0d1117] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f2937] cursor-pointer"
-                  >
-                    <Printer className="h-3.5 w-3.5" />
-                    <span>PDF</span>
-                  </button>
-                </div>
-              </div>
-            )}
+            ) : null}
           </div>
 
           {!isEmbed && (
@@ -1990,6 +1963,7 @@ export default function HostedPayPage({
             </div>
           )}
         </section>
+        )}
       </main>
     </div>
   );

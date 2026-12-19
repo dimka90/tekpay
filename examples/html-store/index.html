@@ -140,17 +140,8 @@
       }
 
       .hero {
-        padding: 56px 0 36px;
+        padding: 48px 0 36px;
         border-bottom: 1px solid var(--border);
-      }
-
-      .eyebrow {
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: var(--muted);
-        margin: 0 0 10px;
       }
 
       h1 {
@@ -241,10 +232,10 @@
       }
 
       .price {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-          monospace;
         font-size: 22px;
         font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.02em;
         color: var(--text);
       }
 
@@ -335,8 +326,7 @@
 
     <main class="container">
       <section class="hero">
-        <p class="eyebrow">Static HTML Demo Storefront</p>
-        <h1>Drop-in escrow checkout in two lines of HTML.</h1>
+        <h1>Drop-in TekPay checkout in two lines of HTML.</h1>
         <p>
           Every item below is wired directly to TekPay's
           <code>data-tekpay-checkout</code> contract. Switch the host bar above
@@ -368,7 +358,7 @@
               data-tekpay-checkout
               data-host="https://tekpay.up.railway.app"
               data-merchant="0x464Ea006F1D76a737Da56B576143aaEC97440089"
-              data-merchant-meid="MEID:TEKFIR:MERCHANT:001"
+              data-merchant-meid="2612149475788"
               data-amount="25.00"
               data-currency="USD"
               data-token="tUSDT"
@@ -402,7 +392,7 @@
               data-tekpay-checkout
               data-host="https://tekpay.up.railway.app"
               data-merchant="0x464Ea006F1D76a737Da56B576143aaEC97440089"
-              data-merchant-meid="MEID:TEKFIR:MERCHANT:001"
+              data-merchant-meid="2612149475788"
               data-amount="42.00"
               data-currency="EUR"
               data-token="MEC"
@@ -413,20 +403,20 @@
           </div>
         </article>
 
-        <!-- Product 3: NGN -->
+        <!-- Product 3: NGN (priced in USD settlement units; checkout converts to live NGN) -->
         <article class="card">
           <div class="card-art">
             <span class="sku">SKU · KOLA-003</span>
-            <span class="token-pill">tUSDT</span>
+            <span class="token-pill">NGN · Bank / MoMo</span>
           </div>
           <div class="card-body">
             <h2 class="card-title">Lagos Artisan Tasting Box</h2>
             <p class="card-desc">
-              Curated seasonal coffee, spiced cocoa, and tasting notes. Priced
-              in Nigerian Naira with instant ME ID settlement proof.
+              Curated seasonal coffee, spiced cocoa, and tasting notes. Shoppers
+              pay in Nigerian Naira or across 10 African markets via Switch.
             </p>
             <div class="price-row">
-              <span class="price">₦38,500</span>
+              <span class="price">₦38,000</span>
               <span class="promo-tag">HARBOR-WELCOME-15</span>
             </div>
             <button
@@ -435,10 +425,10 @@
               data-tekpay-checkout
               data-host="https://tekpay.up.railway.app"
               data-merchant="0x464Ea006F1D76a737Da56B576143aaEC97440089"
-              data-merchant-meid="MEID:TEKFIR:MERCHANT:001"
-              data-amount="38500"
+              data-merchant-meid="2612149475788"
+              data-amount="25.00"
               data-currency="NGN"
-              data-token="tUSDT"
+              data-token="NGN"
               data-promo="HARBOR-WELCOME-15"
               data-item="Lagos Artisan Tasting Box"
             >
@@ -464,7 +454,26 @@
         var activeScript = null;
 
         function normalizeHost(raw) {
-          return raw.trim().replace(/\/+$/, '');
+          try {
+            var parsed = new URL(raw.trim());
+            if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+              return null;
+            }
+            return (parsed.origin + parsed.pathname).replace(/\/+$/, '');
+          } catch (_) {
+            return null;
+          }
+        }
+
+        function setStatus(prefix, codeText, suffix) {
+          hostStatus.textContent = '';
+          hostStatus.appendChild(document.createTextNode(prefix));
+          var codeEl = document.createElement('code');
+          codeEl.textContent = codeText;
+          hostStatus.appendChild(codeEl);
+          if (suffix) {
+            hostStatus.appendChild(document.createTextNode(suffix));
+          }
         }
 
         function loadCheckoutScript(host) {
@@ -478,14 +487,10 @@
             if (window.TekPayCheckout && typeof window.TekPayCheckout.bind === 'function') {
               window.TekPayCheckout.bind();
             }
-            hostStatus.innerHTML =
-              'Loaded <code>' + host + '/checkout.js</code>';
+            setStatus('Loaded ', host + '/checkout.js', '');
           };
           s.onerror = function () {
-            hostStatus.innerHTML =
-              'Host set to <code>' +
-              host +
-              '</code> (could not fetch <code>checkout.js</code> yet)';
+            setStatus('Host set to ', host, ' (could not fetch checkout.js yet)');
           };
           activeScript = s;
           document.body.appendChild(s);
@@ -493,7 +498,10 @@
 
         function applyHost(rawHost) {
           var host = normalizeHost(rawHost);
-          if (!host) return;
+          if (!host) {
+            hostStatus.textContent = 'Enter a valid http:// or https:// TekPay host URL.';
+            return;
+          }
           var buttons = document.querySelectorAll('[data-tekpay-checkout]');
           buttons.forEach(function (btn) {
             btn.setAttribute('data-host', host);

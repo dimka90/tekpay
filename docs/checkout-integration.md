@@ -1,6 +1,6 @@
 # TekPay Checkout Widget Integration Guide
 
-Drop TekPay's zero-dependency `checkout.js` widget onto any website to accept **MEC** and **tUSDT** on Meta Earth Network (`chainId: 400`) with **ME ID verified escrow protection** and Sybil-proof **1-per-ME-ID promos**.
+Drop TekPay's zero-dependency `checkout.js` widget onto any website to accept **local bank & mobile money across 10 African countries (Switch)**, **BNB Chain & TRON USDT**, and **MEC / tUSDT on Meta Earth Network (`chainId: 400`)** with **ME ID verified escrow protection** and Sybil-proof **1-per-ME-ID promos**.
 
 ---
 
@@ -9,11 +9,11 @@ Drop TekPay's zero-dependency `checkout.js` widget onto any website to accept **
 Paste the script tag and attach `data-tekpay-checkout` to any button or clickable element:
 
 ```html
-<script src="https://YOUR_TEKPAY_DOMAIN/checkout.js" async></script>
+<script src="https://tekpay.up.railway.app/checkout.js" async></script>
 <button
   data-tekpay-checkout
-  data-merchant="0xYOUR_MERCHANT_ADDRESS"
-  data-merchant-meid="MEID:TEKFIR:MERCHANT:001"
+  data-merchant="0x464Ea006F1D76a737Da56B576143aaEC97440089"
+  data-merchant-meid="2612149475788"
   data-amount="25.00"
   data-currency="USD"
   data-token="tUSDT"
@@ -33,12 +33,12 @@ When a shopper clicks the button, `checkout.js` opens a hosted TekPay checkout m
 | Attribute | Required | Default | Description |
 | --- | --- | --- | --- |
 | `data-tekpay-checkout` | **Yes** | — | Marks the element as a TekPay checkout trigger. |
-| `data-merchant` | **Yes** | — | Merchant EVM wallet address receiving escrowed settlement (`0x...`). |
-| `data-amount` | **Yes** | — | Order amount in the display currency (e.g., `"25.00"`, `"45000"`). |
-| `data-merchant-meid` | Recommended | — | Merchant's ME ID identifier shown on the verified escrow receipt (e.g., `MEID:TEKFIR:MERCHANT:001`). |
-| `data-currency` | Optional | `USD` | Fiat display currency code for conversion (`USD`, `EUR`, `NGN`). |
-| `data-token` | Optional | `tUSDT` | Settlement token on ME Network: `tUSDT` (ERC-20) or `MEC` (native). |
-| `data-promo` | Optional | — | On-chain promo campaign code enforcing 1 claim per verified ME ID (e.g., `HARBOR-WELCOME-15`). |
+| `data-merchant` | **Yes** | — | Merchant EVM wallet address receiving settlement (`0x...`). |
+| `data-amount` | **Yes** | — | Order amount in **USD / settlement token units** (e.g. `"25.00"`). Hosted checkout converts live into local currency (`NGN`, `KES`, `GHS`, etc.) automatically. |
+| `data-merchant-meid` | Recommended | — | Merchant's numeric ME ID shown on the verified receipt (e.g. `2612149475788`). |
+| `data-currency` | Optional | `USD` | Preferred display currency hint (`USD`, `EUR`, `NGN`). |
+| `data-token` | Optional | `tUSDT` | Default payment rail: `tUSDT`, `MEC`, `NGN` (Bank & MoMo across 10 African countries), `BSC`, or `TRON`. |
+| `data-promo` | Optional | — | On-chain promo campaign code enforcing 1 claim per verified ME ID (e.g. `HARBOR-WELCOME-15`). |
 | `data-item` | Optional | — | Human-readable product or order label displayed in checkout and receipts. |
 | `data-order-id` | Optional | Auto-generated (`ORD-XXXXXX`) | Custom invoice/order ID passed to `/pay/[orderId]`. |
 | `data-host` | Optional | Script origin | Override the TekPay host URL per button (useful for local testing against `http://localhost:3000`). |
