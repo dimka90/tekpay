@@ -20,14 +20,14 @@ import {
   RefreshCw,
   ShoppingBag,
   SlidersHorizontal,
-  Store,
   Trash2,
-  Wallet,
   X,
 } from 'lucide-react';
 import { WorkspaceShell } from '@/components/workspace-shell';
 import { ShopPicker } from '@/components/workspace/shop-picker';
 import { ShopEmbedStudio } from '@/components/workspace/shop-embed-studio';
+import { TekPayLoadingScreen } from '@/components/tekpay-logo';
+import DemoShopPage from '@/app/demo-shop/page';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import { formatFiat } from '@/lib/fx';
 import type { MerchantShop, ShopProductItem } from '@/lib/shops';
@@ -153,6 +153,7 @@ export default function MyShopPage() {
     address,
     email,
     authMode,
+    sessionLoading,
     currency,
     fx,
     connectWithPrivy,
@@ -849,6 +850,14 @@ export default function MyShopPage() {
     );
   }
 
+  if (sessionLoading) {
+    return <TekPayLoadingScreen />;
+  }
+
+  if (!address || authMode === 'guest') {
+    return <DemoShopPage />;
+  }
+
   return (
     <WorkspaceShell activeNav="shop" maxWidthClass="max-w-[840px]">
       <div className="space-y-6">
@@ -920,30 +929,7 @@ export default function MyShopPage() {
           </div>
         )}
 
-        {/* Auth Gate */}
-        {!address || authMode === 'guest' ? (
-          <section className="rounded-2xl border border-[#e8ecf2] bg-white p-8 text-center space-y-4">
-            <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[#f3f5f8] text-[#0f4c81] mx-auto">
-              <Store className="h-5 w-5" />
-            </span>
-            <div className="space-y-1 max-w-[44ch] mx-auto">
-              <h2 className="text-base font-bold text-[#0f172a]">
-                Sign in to launch your TekPay shop
-              </h2>
-              <p className="text-xs text-[#525d6d] leading-relaxed">
-                Sign in with Email, Google, or MetaMask so customer checkout payments settle straight into your own ME Network wallet.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={connectWithPrivy}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#0d1117] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
-            >
-              <Wallet className="h-4 w-4" />
-              <span>Sign in to create my shop</span>
-            </button>
-          </section>
-        ) : loading ? (
+        {loading ? (
           <div className="rounded-2xl border border-[#e8ecf2] bg-white p-8 flex items-center justify-center gap-2 text-xs text-[#64748b]">
             <Loader2 className="h-4 w-4 animate-spin" />
             <span>Loading your storefront…</span>

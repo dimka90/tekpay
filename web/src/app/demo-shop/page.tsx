@@ -275,7 +275,16 @@ function flattenTabCode(tab: CodeTabSpec): string {
 }
 
 export default function DemoShopPage() {
-  const { address, currency, setCurrency, fx } = useTekPayWallet();
+  const {
+    address,
+    authMode,
+    currency,
+    setCurrency,
+    fx,
+    privyConfigured,
+    connectWithPrivy,
+    connectInjectedWallet,
+  } = useTekPayWallet();
   const merchant = VERIFIED_MERCHANTS[0];
 
   const [activeCategory, setActiveCategory] = useState<Category>('All products');
@@ -366,7 +375,7 @@ export default function DemoShopPage() {
               Build a basket and try the ME ID checkout your customers would use.
             </p>
             <div className="flex items-center gap-3">
-              {address && (
+              {address && authMode !== 'guest' ? (
                 <Link
                   href="/shop"
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#d5dee9] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0d1117] hover:bg-[#f8f9fb] transition-colors"
@@ -374,6 +383,21 @@ export default function DemoShopPage() {
                   <Store className="h-3.5 w-3.5 text-[#0f4c81]" />
                   <span>Manage my shop</span>
                 </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (privyConfigured) {
+                      connectWithPrivy();
+                    } else {
+                      void connectInjectedWallet();
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#0d1117] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#1f2937] transition-colors cursor-pointer"
+                >
+                  <Store className="h-3.5 w-3.5 text-[#38bdf8]" />
+                  <span>Create your own shop</span>
+                </button>
               )}
               {address && (
                 <div

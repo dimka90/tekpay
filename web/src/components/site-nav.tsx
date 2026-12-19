@@ -70,7 +70,10 @@ export function SiteNav() {
 
   const navLinks = [
     { href: '/app', label: 'Personal' },
-    { href: '/shop', label: 'My Shop' },
+    {
+      href: address && authMode !== 'guest' ? '/shop' : '/demo-shop',
+      label: address && authMode !== 'guest' ? 'My Shop' : 'Shop',
+    },
     { href: '/app?tab=ai', label: 'AI' },
     { href: '/till', label: 'QR Till' },
     { href: '/proof', label: 'Proof of payment' },
