@@ -43,7 +43,10 @@ export async function GET(req: NextRequest) {
       },
       mainnet: telemetry.mainnet,
       testnet: telemetry.testnet,
-      verifiedMerchants: VERIFIED_MERCHANTS,
+      verifiedMerchants: VERIFIED_MERCHANTS.map((m) => ({
+        ...m,
+        meId: maskIdentifier(m.meId) || '',
+      })),
     });
   }
 
@@ -138,10 +141,7 @@ export async function GET(req: NextRequest) {
           category: merchantMatch?.category,
           wallet: resolvedWallet,
           meAddress: resolvedMeAddress,
-          meId:
-            merchantMatch || query === rawMeId
-              ? rawMeId || ''
-              : maskIdentifier(rawMeId) || '',
+          meId: maskIdentifier(rawMeId) || '',
           didStatus: hubResult.info?.status || undefined,
           settledCount: merchantMatch?.settledCount,
           region: merchantMatch?.region,

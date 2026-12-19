@@ -83,9 +83,9 @@ const CODE_TABS: CodeTabSpec[] = [
         { text: '"0x464Ea006F1D76a737Da56B576143aaEC97440089"', kind: 'string' },
       ],
       [
-        { text: '  data-merchant-meid', kind: 'attr' },
+        { text: '  data-shop-name', kind: 'attr' },
         { text: '=', kind: 'plain' },
-        { text: '"2612149475788"', kind: 'string' },
+        { text: '"Kola Commerce"', kind: 'string' },
       ],
       [
         { text: '  data-amount', kind: 'attr' },
@@ -123,7 +123,7 @@ const CODE_TABS: CodeTabSpec[] = [
         { text: '(', kind: 'plain' },
       ],
       [
-        { text: "  'https://usetekpay.xyz/api/me/did?query=2612149475788'", kind: 'string' },
+        { text: "  'https://usetekpay.xyz/api/me/did?query=@kola'", kind: 'string' },
       ],
       [{ text: ');', kind: 'plain' }],
       [
