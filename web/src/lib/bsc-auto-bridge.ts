@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { getTekPayDataDir } from '@/lib/data-dir';
 import {
   createPublicClient,
   createWalletClient,
@@ -79,7 +80,7 @@ export type PublicSwitchOnrampOrder = Omit<
   'userDestBytes32' | 'switchWalletTarget' | 'userDestHex'
 >;
 
-const DATA_DIR = path.join(process.cwd(), '.tekpay-data');
+const DATA_DIR = getTekPayDataDir();
 const SWITCH_ORDERS_FILE = path.join(DATA_DIR, 'switch-orders.json');
 const MAX_TERMINAL_PERSISTED = 300;
 const MAX_BRIDGE_ATTEMPTS = 3;

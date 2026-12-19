@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { getTekPayDataDir } from '@/lib/data-dir';
 import type { MeNetworkKind } from './me-network';
 
 export interface PilotClaimRecord {
@@ -34,7 +35,7 @@ export interface PublicPilotClaimItem {
   claimedAt: string;
 }
 
-const DATA_DIR = path.join(process.cwd(), '.tekpay-data');
+const DATA_DIR = getTekPayDataDir();
 const CLAIMS_FILE = path.join(DATA_DIR, 'pilot-claims.json');
 
 let memoryClaims: PilotClaimRecord[] | null = null;

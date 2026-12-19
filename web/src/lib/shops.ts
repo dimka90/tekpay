@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { getTekPayDataDir } from '@/lib/data-dir';
 
 export interface ShopProductItem {
   id: string;
@@ -38,7 +39,7 @@ const RESERVED_SLUGS = new Set([
   'settings',
 ]);
 
-const DATA_DIR = path.join(process.cwd(), '.tekpay-data');
+const DATA_DIR = getTekPayDataDir();
 const SHOPS_FILE = path.join(DATA_DIR, 'shops.json');
 
 let memoryShops: Map<string, MerchantShop> | null = null;

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { getTekPayDataDir } from '@/lib/data-dir';
 import { VERIFIED_MERCHANTS, type MeNetworkKind } from './me-network';
 
 export interface TekPayHandleRecord {
@@ -46,7 +47,7 @@ const RESERVED_HANDLES = new Set([
   'boss',
 ]);
 
-const DATA_DIR = path.join(process.cwd(), '.tekpay-data');
+const DATA_DIR = getTekPayDataDir();
 const HANDLES_FILE = path.join(DATA_DIR, 'handles.json');
 
 const SEED_HANDLES: TekPayHandleRecord[] = [

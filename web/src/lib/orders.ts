@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { getTekPayDataDir } from '@/lib/data-dir';
 import { getAddress, isAddress } from 'viem';
 
 export type ShopOrderMethod =
@@ -35,7 +36,7 @@ export interface ShopOrderRecord {
   source?: 'recorded' | 'onchain';
 }
 
-const DATA_DIR = path.join(process.cwd(), '.tekpay-data');
+const DATA_DIR = getTekPayDataDir();
 const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
 const MAX_STORED_ORDERS = 500;
 

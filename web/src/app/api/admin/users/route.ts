@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminAuth } from '@/lib/admin';
+import { listAllSwitchOnrampOrders } from '@/lib/bsc-auto-bridge';
 import { listAllHandles } from '@/lib/handles';
-import { explorerTxUrl, ME_MAINNET_EXPLORER_URL } from '@/lib/me-network';
+import { explorerTxUrl } from '@/lib/me-network';
 import { listAllShopOrders } from '@/lib/orders';
 import { listAllPilotClaims, sanitizePublicClaim } from '@/lib/pilot-claims';
 import { listAllMerchantShops } from '@/lib/shops';
@@ -20,9 +21,7 @@ export async function GET(req: NextRequest) {
     .map((c) => {
       const pub = sanitizePublicClaim(c);
       const rawUrl = c.txHash
-        ? c.network === 'mainnet'
-          ? `${ME_MAINNET_EXPLORER_URL}/tx/${c.txHash}`
-          : explorerTxUrl(c.txHash)
+        ? explorerTxUrl(c.txHash, c.network === 'mainnet' ? 'mainnet' : 'testnet')
         : null;
       return {
         ...pub,
@@ -39,7 +38,7 @@ export async function GET(req: NextRequest) {
         .includes(q);
     });
 
-  // Aggregate unique active wallets across handles, shops, and orders
+  // Aggregate unique active wallets across handles, shops, orders, and settled fiat deposits
   const walletMap = new Map<
     string,
     {
@@ -69,6 +68,8 @@ export async function GET(req: NextRequest) {
         firstSeen: createdAt,
       };
       walletMap.set(key, row);
+    } else if (Date.parse(createdAt) < Date.parse(row.firstSeen)) {
+      row.firstSeen = createdAt;
     }
     return row;
   };
@@ -85,7 +86,29 @@ export async function GET(req: NextRequest) {
     row.shops += 1;
     if (s.ownerHandle && !row.handle) row.handle = `@${s.ownerHandle}`;
   }
+
+  const switchOrders = listAllSwitchOnrampOrders();
+  const switchKeys = new Set<string>();
+  for (const o of switchOrders) {
+    if (o.reference) switchKeys.add(o.reference.toLowerCase());
+    if (o.bridgeTxHash) switchKeys.add(o.bridgeTxHash.toLowerCase());
+    const settled =
+      (o.bridgeStatus === 'bridged' && Boolean(o.bridgeTxHash)) ||
+      (o.deliveryMode === 'direct-bsc' && o.switchStatus === 'completed');
+    if (!settled) continue;
+    const destWallet = o.userDestHex || o.userDestMe;
+    if (!destWallet) continue;
+    const row = ensureWallet(destWallet, o.createdAt);
+    row.ordersReceived += 1;
+    const usdVal = Number(o.bridgedUsdt) || Number(o.expectedUsdt) || 0;
+    if (Number.isFinite(usdVal) && usdVal > 0) {
+      row.volumeUsd += usdVal;
+    }
+  }
+
   for (const o of listAllShopOrders()) {
+    const tx = (o.txHash || '').trim().toLowerCase();
+    if (tx && switchKeys.has(tx)) continue;
     const row = ensureWallet(o.merchantWallet, o.createdAt);
     row.ordersReceived += 1;
     row.volumeUsd += o.amountUsd || 0;

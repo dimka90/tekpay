@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { getTekPayDataDir } from '@/lib/data-dir';
 import { NextRequest, NextResponse } from 'next/server';
 import { checkSwitchRateLimit, getClientIpForLog } from './switch-guard';
 
@@ -22,7 +23,7 @@ export interface AdminAuditEntry {
   createdAt: string;
 }
 
-const DATA_DIR = path.join(process.cwd(), '.tekpay-data');
+const DATA_DIR = getTekPayDataDir();
 const CONTROLS_FILE = path.join(DATA_DIR, 'admin-controls.json');
 const AUDIT_FILE = path.join(DATA_DIR, 'admin-audit.json');
 const MAX_AUDIT_ENTRIES = 1000;
