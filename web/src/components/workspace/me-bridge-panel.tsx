@@ -571,7 +571,9 @@ export function InlineMetaEarthBridgePanel({
             <h2 className="text-sm font-semibold text-[#0f172a]">
               {chain === 'me'
                 ? 'Deposit MEC / USDT / USDC'
-                : 'Deposit USDT / USDC'}
+                : chain === 'bsc'
+                  ? 'Bridge USDT / USDC from BNB Chain'
+                  : 'Bridge USDT / USDC from TRON'}
             </h2>
             <span className="rounded-md bg-[#f1f5f9] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#475569]">
               Mainnet
@@ -801,8 +803,8 @@ export function InlineMetaEarthBridgePanel({
                 />
                 <span>
                   {chain === 'bsc'
-                    ? 'BNB Chain (BEP-20) · USDT & USDC'
-                    : 'TRON (TRC-20) · USDT & USDC'}
+                    ? 'From connected BNB Chain wallet · Needs BEP-20 + BNB gas'
+                    : 'From connected TronLink wallet · Needs TRC-20 + TRX gas'}
                 </span>
               </span>
               {chain === 'tron' && tronAddress && (
@@ -1037,33 +1039,44 @@ export function InlineMetaEarthBridgePanel({
                   parsedAmount.numeric > availableNum && (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#f8f9fb] border border-[#e2e8f0] px-3 py-2 text-[11.5px] text-[#475569]">
                       <span>
-                        Your connected wallet holds{' '}
+                        Bridges from your connected wallet (
                         <strong className="font-semibold text-[#0f172a]">
                           {availableStr} {token}
-                        </strong>{' '}
-                        on {chain === 'bsc' ? 'BNB Chain' : 'TRON'}.
+                        </strong>
+                        {gasStr ? ` · ${gasStr}` : ''}).
                         {chain === 'bsc' && address
-                          ? ` Send BEP-20 ${token} + BNB gas to your wallet address to bridge.`
-                          : ''}
+                          ? ` Fund this wallet on BNB Chain (BEP-20 ${token} + BNB gas), or connect a wallet that holds ${token}.`
+                          : ` Hold TRC-20 ${token} + TRX gas in TronLink to bridge.`}
                       </span>
                       {chain === 'bsc' && address && (
-                        <button
-                          type="button"
-                          onClick={() => void copyUserBscAddress()}
-                          className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline shrink-0 cursor-pointer"
-                        >
-                          {copiedBscAddr ? (
-                            <>
-                              <Check className="h-3 w-3 text-emerald-600" />
-                              <span className="text-emerald-700">Copied {shortAddr(address)}</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3 w-3" />
-                              <span>Copy {shortAddr(address)}</span>
-                            </>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void copyUserBscAddress()}
+                            className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline cursor-pointer"
+                          >
+                            {copiedBscAddr ? (
+                              <>
+                                <Check className="h-3 w-3 text-emerald-600" />
+                                <span className="text-emerald-700">Copied {shortAddr(address)}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" />
+                                <span>Copy {shortAddr(address)}</span>
+                              </>
+                            )}
+                          </button>
+                          {authMode === 'privy' && (
+                            <button
+                              type="button"
+                              onClick={() => void connectInjectedWallet()}
+                              className="font-semibold text-[#0f172a] hover:underline cursor-pointer"
+                            >
+                              Use MetaMask
+                            </button>
                           )}
-                        </button>
+                        </div>
                       )}
                     </div>
                   )}
@@ -1213,8 +1226,8 @@ export function InlineMetaEarthBridgePanel({
                       )}
                       <span>
                         {busy
-                          ? stepLabel || 'Depositing…'
-                          : `Deposit${parsedAmount.ok ? ` ${parsedAmount.normalized}` : ''} ${token}`}
+                          ? stepLabel || 'Bridging…'
+                          : `Bridge${parsedAmount.ok ? ` ${parsedAmount.normalized}` : ''} ${token}`}
                       </span>
                     </button>
                   ) : tronInstalled ? (
@@ -1255,8 +1268,8 @@ export function InlineMetaEarthBridgePanel({
                     )}
                     <span>
                       {busy
-                        ? stepLabel || 'Depositing…'
-                        : `Deposit${parsedAmount.ok ? ` ${parsedAmount.normalized}` : ''} ${token}`}
+                        ? stepLabel || 'Bridging…'
+                        : `Bridge${parsedAmount.ok ? ` ${parsedAmount.normalized}` : ''} ${token}`}
                     </span>
                   </button>
                 ) : (
