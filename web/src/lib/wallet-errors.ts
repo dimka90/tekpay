@@ -1,3 +1,8 @@
+export interface WalletErrorContext {
+  chainName?: string;
+  gasSymbol?: string;
+}
+
 /**
  * Converts verbose viem / MetaMask / Privy / EVM revert errors into clean,
  * consumer-friendly messages without ever exposing raw calldata, RPC arguments,
@@ -5,7 +10,8 @@
  */
 export function formatWalletError(
   err: unknown,
-  fallback = 'Transaction could not be completed. Please try again.'
+  fallback = 'Transaction could not be completed. Please try again.',
+  context?: WalletErrorContext
 ): string {
   if (!err) return fallback;
 
@@ -20,6 +26,10 @@ export function formatWalletError(
         ? err
         : shortMsg;
   const combined = `${shortMsg} ${rawMsg}`.trim();
+  const cleanCandidate = (shortMsg || rawMsg)
+    .split(/\b(?:Request Arguments|Contract Call|Details|Docs|Version):/i)[0]
+    .replace(/\s+/g, ' ')
+    .trim();
 
   // 1. User cancelled / rejected in wallet modal
   if (
@@ -57,37 +67,48 @@ export function formatWalletError(
     return 'Insufficient prepaid MEC reserve for this payment.';
   }
 
-  // 4. Insufficient balance / gas
+  // 4. Insufficient balance / gas (preserve chain-specific messages for BSC / TRON / ME Mainnet)
   if (
-    /insufficient funds|exceeds balance|gas required exceeds|transfer amount exceeds balance|not enough.*gas/i.test(
+    /insufficient|exceeds balance|gas required exceeds|transfer amount exceeds balance|not enough.*gas/i.test(
       combined
     )
   ) {
+    if (
+      cleanCandidate &&
+      cleanCandidate.length <= 200 &&
+      /\b(BNB|BSC|BNB Smart Chain|BNB Chain|TRON|TRX|USDT|USDC)\b/i.test(cleanCandidate)
+    ) {
+      return cleanCandidate;
+    }
+    if (context?.gasSymbol && context.gasSymbol !== 'MEC') {
+      return `Not enough ${context.gasSymbol} for ${context.chainName || 'network'} gas (or insufficient token balance).`;
+    }
     return 'Not enough MEC for ME Network gas (or insufficient token balance). Deposit via Paystack for a free 0.01 MEC gas top-up.';
   }
 
-  // 5. Chain switch / wallet disconnected
-  if (/chain.*mismatch|wrong network|switch.*chain|unrecognized chain/i.test(combined)) {
-    return 'Please approve switching your wallet to ME Network Testnet and try again.';
+  // 5. Chain switch / wallet disconnected (never overwrite BNB / TRON / Mainnet errors with Testnet)
+  if (/chain.*mismatch|wrong network|switch.*chain|switching to|unrecognized chain/i.test(combined)) {
+    if (
+      cleanCandidate &&
+      cleanCandidate.length <= 200 &&
+      /\b(BNB|BSC|Chain ID 56|TRON|ME Network Mainnet|Chain ID 2404)\b/i.test(cleanCandidate)
+    ) {
+      return cleanCandidate;
+    }
+    const targetChain = context?.chainName || 'ME Network Testnet';
+    return `Please approve switching your wallet to ${targetChain} and try again.`;
   }
 
   // 6. Network / RPC timeout
   if (/timeout|timed out|failed to fetch|network error|econnrefused|502|503/i.test(combined)) {
-    return 'ME Network took too long to respond. Please try again in a moment.';
+    const targetChain = context?.chainName || 'ME Network';
+    return `${targetChain} took too long to respond. Please try again in a moment.`;
   }
 
   // 7. Cleanly strip verbose viem diagnostics ("Request Arguments:", "Contract Call:", "Docs:", "Version:")
-  const candidate = shortMsg || rawMsg;
-  if (!candidate) return fallback;
-
-  const stripped = candidate
-    .split(/\b(?:Request Arguments|Contract Call|Details|Docs|Version):/i)[0]
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  if (!stripped || /^execution reverted$/i.test(stripped)) {
+  if (!cleanCandidate || /^execution reverted$/i.test(cleanCandidate)) {
     return fallback;
   }
 
-  return stripped.length > 180 ? `${stripped.slice(0, 177)}…` : stripped;
+  return cleanCandidate.length > 180 ? `${cleanCandidate.slice(0, 177)}…` : cleanCandidate;
 }

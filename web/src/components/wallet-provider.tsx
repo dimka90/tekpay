@@ -224,6 +224,7 @@ function CoreWalletProvider({
   privyLogin,
   privyLogout,
   privyProviderGetter,
+  privySwitchChain,
 }: {
   children: ReactNode;
   privyConfigured: boolean;
@@ -234,6 +235,7 @@ function CoreWalletProvider({
   privyLogin: (() => void) | null;
   privyLogout: (() => Promise<void>) | null;
   privyProviderGetter: (() => Promise<Eip1193Provider | null>) | null;
+  privySwitchChain: ((targetChainId: number) => Promise<boolean>) | null;
 }) {
   const router = useRouter();
   const [serverSession, setServerSession] = useState<ServerSessionState | null>(null);
@@ -502,6 +504,17 @@ function CoreWalletProvider({
   }, [address, authMode, refreshBalances]);
 
   const ensureMeNetwork = useCallback(async (): Promise<boolean> => {
+    if (authMode === 'privy' && privySwitchChain) {
+      try {
+        const ok = await privySwitchChain(ME_CHAIN_ID);
+        if (ok) {
+          setChainId(ME_CHAIN_ID);
+          return true;
+        }
+      } catch {
+        // Fall through to EIP-1193 provider switch
+      }
+    }
     const provider =
       authMode === 'privy' && privyProviderGetter
         ? await privyProviderGetter()
@@ -547,9 +560,20 @@ function CoreWalletProvider({
         return false;
       }
     }
-  }, [authMode, privyProviderGetter]);
+  }, [authMode, privyProviderGetter, privySwitchChain]);
 
   const ensureMeMainnet = useCallback(async (): Promise<boolean> => {
+    if (authMode === 'privy' && privySwitchChain) {
+      try {
+        const ok = await privySwitchChain(ME_MAINNET_CHAIN_ID);
+        if (ok) {
+          setChainId(ME_MAINNET_CHAIN_ID);
+          return true;
+        }
+      } catch {
+        // Fall through to EIP-1193 provider switch
+      }
+    }
     const provider =
       authMode === 'privy' && privyProviderGetter
         ? await privyProviderGetter()
@@ -595,9 +619,20 @@ function CoreWalletProvider({
         return false;
       }
     }
-  }, [authMode, privyProviderGetter]);
+  }, [authMode, privyProviderGetter, privySwitchChain]);
 
   const ensureBscMainnet = useCallback(async (): Promise<boolean> => {
+    if (authMode === 'privy' && privySwitchChain) {
+      try {
+        const ok = await privySwitchChain(BSC_MAINNET_CHAIN_ID);
+        if (ok) {
+          setChainId(BSC_MAINNET_CHAIN_ID);
+          return true;
+        }
+      } catch {
+        // Fall through to EIP-1193 provider switch
+      }
+    }
     const provider =
       authMode === 'privy' && privyProviderGetter
         ? await privyProviderGetter()
@@ -644,7 +679,7 @@ function CoreWalletProvider({
         return false;
       }
     }
-  }, [authMode, privyProviderGetter]);
+  }, [authMode, privyProviderGetter, privySwitchChain]);
 
   // Keep local chainId state synced with external wallet network switches (e.g. BSC <-> ME)
   useEffect(() => {
@@ -1016,6 +1051,19 @@ function PrivyBridge({ children }: { children: ReactNode }) {
     }
   }, [isPrivyAuthed, activeWallet]);
 
+  const switchPrivyChain = useCallback(
+    async (targetChainId: number): Promise<boolean> => {
+      if (!isPrivyAuthed || !activeWallet) return false;
+      try {
+        await activeWallet.switchChain(targetChainId);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [isPrivyAuthed, activeWallet]
+  );
+
   return (
     <CoreWalletProvider
       privyConfigured={true}
@@ -1026,6 +1074,7 @@ function PrivyBridge({ children }: { children: ReactNode }) {
       privyLogin={handlePrivyLogin}
       privyLogout={handlePrivyLogout}
       privyProviderGetter={getPrivyProvider}
+      privySwitchChain={switchPrivyChain}
     >
       {children}
     </CoreWalletProvider>
@@ -1072,6 +1121,7 @@ export function TekPayWalletProvider({ children }: { children: ReactNode }) {
       privyLogin={null}
       privyLogout={null}
       privyProviderGetter={null}
+      privySwitchChain={null}
     >
       {children}
     </CoreWalletProvider>

@@ -750,7 +750,13 @@ export function PayTab() {
         setTimeout(() => void refreshBalances(), 2500);
       } catch (err) {
         setSendError(
-          formatWalletError(err, 'Mainnet transfer could not be completed.')
+          formatWalletError(
+            err,
+            'Mainnet transfer could not be completed.',
+            liveToken === 'MEC'
+              ? { chainName: 'ME Network Mainnet (Chain ID 2404)', gasSymbol: 'MEC' }
+              : { chainName: 'BNB Smart Chain (Chain ID 56)', gasSymbol: 'BNB' }
+          )
         );
       } finally {
         setSendBusy(false);

@@ -154,6 +154,7 @@ export function InlineMetaEarthBridgePanel({
   const [meToken, setMeToken] = useState<'MEC' | 'USDT' | 'USDC'>('MEC');
   const [meQrSvg, setMeQrSvg] = useState<string>('');
   const [copiedMeAddr, setCopiedMeAddr] = useState(false);
+  const [copiedBscAddr, setCopiedBscAddr] = useState(false);
   const [checkingMe, setCheckingMe] = useState(false);
   const [meCheckNote, setMeCheckNote] = useState<string | null>(null);
   const [token, setToken] = useState<BridgeTokenSymbol>('USDT');
@@ -210,6 +211,17 @@ export function InlineMetaEarthBridgePanel({
       await navigator.clipboard.writeText(userMeAddress);
       setCopiedMeAddr(true);
       window.setTimeout(() => setCopiedMeAddr(false), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
+  }
+
+  async function copyUserBscAddress() {
+    if (!address) return;
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopiedBscAddr(true);
+      window.setTimeout(() => setCopiedBscAddr(false), 1800);
     } catch {
       // Clipboard unavailable
     }
@@ -430,7 +442,10 @@ export function InlineMetaEarthBridgePanel({
           setErrorTxUrl(err.explorerUrl || null);
         } else {
           setError(
-            formatWalletError(err, 'TRON deposit could not be completed.')
+            formatWalletError(err, 'TRON deposit could not be completed.', {
+              chainName: 'TRON',
+              gasSymbol: 'TRX',
+            })
           );
         }
       } finally {
@@ -450,12 +465,19 @@ export function InlineMetaEarthBridgePanel({
       return;
     }
 
+    if (availableStr !== null && parsedAmount.numeric > availableNum) {
+      setError(
+        `Insufficient ${token} on BNB Smart Chain. Your wallet holds ${availableStr} ${token} (need ${parsedAmount.normalized} ${token}). Send BEP-20 ${token} + a small amount of BNB for gas to ${shortAddr(address)}, or connect MetaMask.`
+      );
+      return;
+    }
+
     setBusy(true);
     setStepLabel('Switching to BNB Chain…');
     try {
       const switched = await ensureBscMainnet();
       if (!switched) {
-        throw new Error('Approve switching to BNB Chain in your wallet to deposit.');
+        throw new Error('Approve switching to BNB Smart Chain (Chain ID 56) in your wallet to deposit.');
       }
       const wc = await getBscWalletClient();
       if (!wc) {
@@ -512,7 +534,10 @@ export function InlineMetaEarthBridgePanel({
         setErrorTxUrl(err.explorerUrl || null);
       } else {
         setError(
-          formatWalletError(err, 'Deposit could not be completed.')
+          formatWalletError(err, 'BNB Chain deposit could not be completed.', {
+            chainName: 'BNB Smart Chain (Chain ID 56)',
+            gasSymbol: 'BNB',
+          })
         );
       }
     } finally {
@@ -915,7 +940,7 @@ export function InlineMetaEarthBridgePanel({
               </div>
             </div>
           ) : (
-            <form onSubmit={(e) => void handleBridgeSubmit(e)} className="space-y-4">
+            <form noValidate onSubmit={(e) => void handleBridgeSubmit(e)} className="space-y-4">
               {/* Amount + Token Selector */}
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -951,7 +976,13 @@ export function InlineMetaEarthBridgePanel({
                   )}
                 </div>
 
-                <div className="flex items-center rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] p-1.5 focus-within:bg-white focus-within:border-[#0d1117] focus-within:ring-[3px] focus-within:ring-[#0d1117]/[0.07] transition-[border-color,box-shadow,background-color] duration-150">
+                <div
+                  className={`flex items-center rounded-xl border bg-[#f8f9fb] p-1.5 focus-within:bg-white focus-within:ring-[3px] transition-[border-color,box-shadow,background-color] duration-150 ${
+                    amountInput.trim() && !parsedAmount.ok
+                      ? 'border-[#fca5a5] focus-within:border-[#dc2626] focus-within:ring-[#dc2626]/10'
+                      : 'border-[#e2e8f0] focus-within:border-[#0d1117] focus-within:ring-[#0d1117]/[0.07]'
+                  }`}
+                >
                   <input
                     id="bridge-amount-input"
                     type="number"
@@ -992,6 +1023,50 @@ export function InlineMetaEarthBridgePanel({
                     ))}
                   </div>
                 </div>
+
+                {amountInput.trim() !== '' && !parsedAmount.ok && (
+                  <p role="alert" className="text-[11.5px] font-medium text-[#b91c1c]">
+                    {parsedAmount.error.includes('Minimum')
+                      ? `Minimum deposit is ${MIN_BRIDGE_AMOUNT} ${token} on ${chain === 'bsc' ? 'BNB Chain' : 'TRON'}.`
+                      : parsedAmount.error}
+                  </p>
+                )}
+
+                {parsedAmount.ok &&
+                  availableStr !== null &&
+                  parsedAmount.numeric > availableNum && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#f8f9fb] border border-[#e2e8f0] px-3 py-2 text-[11.5px] text-[#475569]">
+                      <span>
+                        Your connected wallet holds{' '}
+                        <strong className="font-semibold text-[#0f172a]">
+                          {availableStr} {token}
+                        </strong>{' '}
+                        on {chain === 'bsc' ? 'BNB Chain' : 'TRON'}.
+                        {chain === 'bsc' && address
+                          ? ` Send BEP-20 ${token} + BNB gas to your wallet address to bridge.`
+                          : ''}
+                      </span>
+                      {chain === 'bsc' && address && (
+                        <button
+                          type="button"
+                          onClick={() => void copyUserBscAddress()}
+                          className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline shrink-0 cursor-pointer"
+                        >
+                          {copiedBscAddr ? (
+                            <>
+                              <Check className="h-3 w-3 text-emerald-600" />
+                              <span className="text-emerald-700">Copied {shortAddr(address)}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" />
+                              <span>Copy {shortAddr(address)}</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )}
               </div>
 
               {/* Recipient */}
@@ -1126,7 +1201,6 @@ export function InlineMetaEarthBridgePanel({
                       disabled={
                         busy ||
                         !parsedDest?.ok ||
-                        !parsedAmount.ok ||
                         (isCustomDestination && !customDestConfirmed)
                       }
                       aria-busy={busy}
@@ -1140,7 +1214,7 @@ export function InlineMetaEarthBridgePanel({
                       <span>
                         {busy
                           ? stepLabel || 'Depositing…'
-                          : `Deposit ${parsedAmount.ok ? parsedAmount.normalized : ''} ${token}`}
+                          : `Deposit${parsedAmount.ok ? ` ${parsedAmount.normalized}` : ''} ${token}`}
                       </span>
                     </button>
                   ) : tronInstalled ? (
@@ -1169,7 +1243,6 @@ export function InlineMetaEarthBridgePanel({
                     disabled={
                       busy ||
                       !parsedDest?.ok ||
-                      !parsedAmount.ok ||
                       (isCustomDestination && !customDestConfirmed)
                     }
                     aria-busy={busy}
@@ -1183,7 +1256,7 @@ export function InlineMetaEarthBridgePanel({
                     <span>
                       {busy
                         ? stepLabel || 'Depositing…'
-                        : `Deposit ${parsedAmount.ok ? parsedAmount.normalized : ''} ${token}`}
+                        : `Deposit${parsedAmount.ok ? ` ${parsedAmount.normalized}` : ''} ${token}`}
                     </span>
                   </button>
                 ) : (

@@ -1647,7 +1647,10 @@ export function SwitchLiveOfframpCard({
         setFailedTxUrl(err.bscScanUrl);
       }
       setError(
-        formatWalletError(err, 'Live bank withdrawal could not be completed.')
+        formatWalletError(err, 'Live bank withdrawal could not be completed.', {
+          chainName: 'BNB Smart Chain (Chain ID 56)',
+          gasSymbol: 'BNB',
+        })
       );
     } finally {
       setBusy(false);
