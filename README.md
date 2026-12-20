@@ -7,6 +7,7 @@ TekPay turns **Meta Earth Network** (`MEC`, `USDT`, `USDC`) into an everyday pay
 | | |
 | --- | --- |
 | **Live App** | https://usetekpay.xyz |
+| **Demo Video (5 min, English CC)** | [youtu.be/qjSZAMgVHwo](https://youtu.be/qjSZAMgVHwo) |
 | **Demo Shop & Checkout Widget** *(no login)* | https://usetekpay.xyz/demo-shop |
 | **AI Guardrails & Live Attack Playground** *(no login)* | https://usetekpay.xyz/agents |
 | **Countertop QR Till** | https://usetekpay.xyz/till |
