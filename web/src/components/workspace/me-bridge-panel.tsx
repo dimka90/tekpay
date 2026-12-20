@@ -803,8 +803,8 @@ export function InlineMetaEarthBridgePanel({
                 />
                 <span>
                   {chain === 'bsc'
-                    ? 'From connected BNB Chain wallet · Needs BEP-20 + BNB gas'
-                    : 'From connected TronLink wallet · Needs TRC-20 + TRX gas'}
+                    ? 'Bridges from your connected wallet — requires USDT/USDC + a little BNB for gas'
+                    : 'Bridges from your connected TronLink wallet — requires USDT/USDC + a little TRX for gas'}
                 </span>
               </span>
               {chain === 'tron' && tronAddress && (
@@ -1039,14 +1039,14 @@ export function InlineMetaEarthBridgePanel({
                   parsedAmount.numeric > availableNum && (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#f8f9fb] border border-[#e2e8f0] px-3 py-2 text-[11.5px] text-[#475569]">
                       <span>
-                        Bridges from your connected wallet (
+                        Your connected wallet has{' '}
                         <strong className="font-semibold text-[#0f172a]">
                           {availableStr} {token}
                         </strong>
-                        {gasStr ? ` · ${gasStr}` : ''}).
+                        {gasStr ? ` · ${gasStr}` : ''} on {chain === 'bsc' ? 'BNB Chain' : 'TRON'}.
                         {chain === 'bsc' && address
-                          ? ` Fund this wallet on BNB Chain (BEP-20 ${token} + BNB gas), or connect a wallet that holds ${token}.`
-                          : ` Hold TRC-20 ${token} + TRX gas in TronLink to bridge.`}
+                          ? ` Send ${token} + a little BNB for gas to this address first, or switch to MetaMask.`
+                          : ` Add ${token} + a little TRX for gas in TronLink to bridge.`}
                       </span>
                       {chain === 'bsc' && address && (
                         <div className="flex items-center gap-3 shrink-0">
