@@ -187,3 +187,7 @@ npm run build
   - **Shaaibu (`@shaaibu7`)** — Contributor (Smart Contract Fuzz Testing, `ReceiptCard` UI & Checkout SDK Docs)
 - **Stack & Infrastructure:** Next.js 15 (App Router), React, Tailwind CSS, Solidity 0.8.24 / Foundry, viem, Privy (embedded wallets & social login), OpenServ AI, Switch (Pan-African fiat rails), Meta Earth Network (`me-chain` & `mechain_400-1`), and Railway (with persistent `/data` volume).
 - **Contributing:** See [`CONTRIBUTING.md`](./CONTRIBUTING.md).
+
+## License
+
+MIT. See [LICENSE](./LICENSE).
