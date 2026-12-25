@@ -10,6 +10,7 @@ import { initiateSwitchOnramp, isSwitchConfigured } from '@/lib/switch';
 import {
   findSwitchCountry,
   formatSwitchCurrency,
+  normalizeMobileMoneyPhone,
 } from '@/lib/switch-countries';
 import {
   checkSwitchRateLimit,
@@ -49,6 +50,8 @@ export async function POST(req: NextRequest) {
       exactOutput?: boolean;
       destinationInput?: string;
       holderName?: string;
+      mobileNetwork?: string;
+      mobileNumber?: string;
     };
 
     const cfg = findSwitchCountry(body.country);
@@ -106,6 +109,26 @@ export async function POST(req: NextRequest) {
         ? relayer.address
         : parsedDest.dest.hexAddress;
 
+    let normalizedMobileNumber: string | undefined;
+    let selectedMobileNetwork: string | undefined;
+    if (cfg.channel === 'MOBILEMONEY') {
+      const checkedPhone = normalizeMobileMoneyPhone(
+        cfg.code,
+        String(body.mobileNumber || '')
+      );
+      if (!checkedPhone.ok) {
+        return NextResponse.json(
+          { ok: false, error: checkedPhone.error },
+          { status: 400 }
+        );
+      }
+      normalizedMobileNumber = checkedPhone.phone;
+      selectedMobileNetwork =
+        String(body.mobileNetwork || '').trim() ||
+        cfg.defaultNetworks[0]?.code ||
+        'MTN';
+    }
+
     // Switch strictly requires a valid UUID/GUID reference (122 bits of entropy)
     const reference = randomUUID();
     const callbackUrl = getCanonicalSwitchCallbackUrl();
@@ -117,6 +140,8 @@ export async function POST(req: NextRequest) {
       exactOutput,
       walletAddress: switchWalletTarget,
       holderName: body.holderName,
+      mobileNetwork: selectedMobileNetwork,
+      mobileNumber: normalizedMobileNumber,
       callbackUrl,
     });
 

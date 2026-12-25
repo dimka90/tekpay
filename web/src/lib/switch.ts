@@ -3,6 +3,8 @@ import https from 'node:https';
 import { getAddress, isAddress } from 'viem';
 import {
   getSwitchCountry,
+  normalizeMobileMoneyPhone,
+  type MobileMoneyNetworkOption,
   type SwitchChannel,
   type SwitchCountryCode,
   type SwitchCurrencyCode,
@@ -330,6 +332,78 @@ export async function getSwitchBanks(): Promise<SwitchBank[]> {
   return banks;
 }
 
+const cachedMobileProviders = new Map<
+  string,
+  { providers: MobileMoneyNetworkOption[]; expiresAt: number }
+>();
+
+export async function getSwitchMobileProviders(
+  countryCode: SwitchCountryCode
+): Promise<MobileMoneyNetworkOption[]> {
+  const cfg = getSwitchCountry(countryCode);
+  if (cfg.channel !== 'MOBILEMONEY') return [];
+  const cached = cachedMobileProviders.get(cfg.code);
+  if (cached && Date.now() < cached.expiresAt) return cached.providers;
+
+  try {
+    const rows = await switchRequest<Array<{ code?: string; name?: string }>>(
+      'GET',
+      `/institution?country=${cfg.code}&channel=MOBILEMONEY`
+    );
+    const live = Array.isArray(rows)
+      ? rows
+          .filter((r) => r?.code && r?.name)
+          .map((r) => ({ code: String(r.code).trim(), name: String(r.name).trim() }))
+      : [];
+    const providers = live.length > 0 ? live : [...cfg.defaultNetworks];
+    cachedMobileProviders.set(cfg.code, {
+      providers,
+      expiresAt: Date.now() + 60 * 60 * 1000,
+    });
+    return providers;
+  } catch {
+    return [...cfg.defaultNetworks];
+  }
+}
+
+let cachedCoverageMinUsd: { map: Map<string, number>; expiresAt: number } | null = null;
+
+export async function getSwitchOnrampMinUsd(
+  countryCode: SwitchCountryCode
+): Promise<number> {
+  const cfg = getSwitchCountry(countryCode);
+  if (cachedCoverageMinUsd && Date.now() < cachedCoverageMinUsd.expiresAt) {
+    return cachedCoverageMinUsd.map.get(cfg.code) ?? cfg.minUsdExact;
+  }
+  try {
+    const data = await switchRequest<unknown>('GET', '/coverage?direction=ONRAMP');
+    const rows: Array<Record<string, unknown>> = Array.isArray(data)
+      ? (data as Array<Record<string, unknown>>)
+      : Array.isArray((data as { countries?: unknown })?.countries)
+        ? ((data as { countries: Array<Record<string, unknown>> }).countries)
+        : [];
+    const map = new Map<string, number>();
+    for (const row of rows) {
+      const code = String(row.country || row.code || '').trim().toUpperCase();
+      const rawMin = Number(
+        row.min_amount ??
+          row.minAmount ??
+          row.min_usd ??
+          row.minUsd ??
+          (row.limits as { min?: number } | undefined)?.min ??
+          NaN
+      );
+      if (code && Number.isFinite(rawMin) && rawMin > 0) {
+        map.set(code, rawMin);
+      }
+    }
+    cachedCoverageMinUsd = { map, expiresAt: Date.now() + 15 * 60 * 1000 };
+    return map.get(cfg.code) ?? cfg.minUsdExact;
+  } catch {
+    return cfg.minUsdExact;
+  }
+}
+
 export async function lookupSwitchAccountName(
   bankCode: string,
   accountNumber: string
@@ -412,6 +486,8 @@ export async function initiateSwitchOnramp(params: {
   exactOutput?: boolean;
   walletAddress: string;
   holderName?: string;
+  mobileNetwork?: string;
+  mobileNumber?: string;
   callbackUrl?: string;
 }): Promise<SwitchOnrampInstructions> {
   if (!isAddress(params.walletAddress)) {
@@ -419,6 +495,26 @@ export async function initiateSwitchOnramp(params: {
   }
   const cfg = getSwitchCountry(params.country);
   const exactOutput = Boolean(params.exactOutput);
+
+  let payer: { mobile_network: string; mobile_number: string } | undefined;
+  if (cfg.channel === 'MOBILEMONEY') {
+    const normalized = normalizeMobileMoneyPhone(
+      cfg.code,
+      String(params.mobileNumber || '')
+    );
+    if (!normalized.ok) {
+      throw new Error(normalized.error);
+    }
+    const networkCode =
+      String(params.mobileNetwork || '').trim() ||
+      cfg.defaultNetworks[0]?.code ||
+      'MTN';
+    payer = {
+      mobile_network: networkCode,
+      mobile_number: normalized.phone,
+    };
+  }
+
   const data = await switchRequest<SwitchRawPayment>(
     'POST',
     '/onramp/initiate',
@@ -433,6 +529,7 @@ export async function initiateSwitchOnramp(params: {
         holder_name: switchBeneficiaryName(params.holderName),
         wallet_address: params.walletAddress,
       },
+      ...(payer ? { payer } : {}),
       reference: params.reference,
       ...(params.callbackUrl ? { callback_url: params.callbackUrl } : {}),
       exact_output: exactOutput,

@@ -34,6 +34,8 @@ import {
 import {
   formatSwitchCurrency,
   getSwitchCountry,
+  normalizeMobileMoneyPhone,
+  type MobileMoneyNetworkOption,
   type SwitchCountryCode,
 } from '@/lib/switch-countries';
 import { explorerAddressUrl } from '@/lib/me-network';
@@ -273,13 +275,24 @@ export function SwitchLiveOnrampCard({
     useState<SwitchCountryCode>(startingCountry);
   const countryCfg = useMemo(() => getSwitchCountry(countryCode), [countryCode]);
   const liveNgRate = fx.switchOnrampRate || fx.rates.NGN || 1515;
+  const [liveMinFiat, setLiveMinFiat] = useState<number | null>(null);
+  const [liveMinUsd, setLiveMinUsd] = useState<number | null>(null);
   const effectiveMinAmount = useMemo(() => {
+    if (liveMinFiat && liveMinFiat > 0) return liveMinFiat;
     if (countryCfg.code === 'NG') {
       return Math.max(countryCfg.minAmount, Math.ceil(liveNgRate));
     }
     return countryCfg.minAmount;
-  }, [countryCfg, liveNgRate]);
-  const minAmountLabel = `$${countryCfg.minUsdExact} (≈ ${formatSwitchCurrency(effectiveMinAmount, countryCfg)})`;
+  }, [countryCfg, liveNgRate, liveMinFiat]);
+  const effectiveMinUsd = liveMinUsd ?? countryCfg.minUsdExact;
+  const minAmountLabel = `$${effectiveMinUsd} (≈ ${formatSwitchCurrency(effectiveMinAmount, countryCfg)})`;
+  const [mobileProviders, setMobileProviders] = useState<MobileMoneyNetworkOption[]>(() => [
+    ...getSwitchCountry(startingCountry).defaultNetworks,
+  ]);
+  const [mobileNetwork, setMobileNetwork] = useState<string>(
+    () => getSwitchCountry(startingCountry).defaultNetworks[0]?.code || ''
+  );
+  const [mobileNumber, setMobileNumber] = useState('');
   const [amountFiat, setAmountFiat] = useState(() =>
     initialAmount && initialAmount > 0
       ? String(Math.round(initialAmount))
@@ -333,6 +346,37 @@ export function SwitchLiveOnrampCard({
     setDestinationInput((prev) => (prev.trim() ? prev : meAddr || address));
   }, [address]);
 
+  // Fetch live Mobile Money providers when a MOBILEMONEY country is active
+  useEffect(() => {
+    if (countryCfg.channel !== 'MOBILEMONEY') {
+      setMobileProviders([]);
+      setMobileNetwork('');
+      return;
+    }
+    let active = true;
+    const defaults = [...countryCfg.defaultNetworks];
+    setMobileProviders(defaults);
+    setMobileNetwork((prev) =>
+      defaults.some((d) => d.code === prev) ? prev : defaults[0]?.code || ''
+    );
+    fetch(`/api/switch/providers?country=${encodeURIComponent(countryCfg.code)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!active || !d.ok || !Array.isArray(d.providers) || d.providers.length === 0) {
+          return;
+        }
+        const live = d.providers as MobileMoneyNetworkOption[];
+        setMobileProviders(live);
+        setMobileNetwork((prev) =>
+          live.some((p) => p.code === prev) ? prev : live[0]?.code || ''
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [countryCfg]);
+
   // Live Switch Local Fiat -> USDT quote (immediate on first load / country switch, debounced on typing)
   useEffect(() => {
     if (session) return;
@@ -370,6 +414,12 @@ export function SwitchLiveOnrampCard({
           setQuoteError(data.error || 'Could not fetch live rate.');
         } else {
           setQuote(data.quote as SwitchQuote);
+          if (typeof data.minFiat === 'number' && data.minFiat > 0) {
+            setLiveMinFiat(data.minFiat);
+          }
+          if (typeof data.minUsd === 'number' && data.minUsd > 0) {
+            setLiveMinUsd(data.minUsd);
+          }
           setQuoteError(null);
         }
       } catch {
@@ -525,7 +575,10 @@ export function SwitchLiveOnrampCard({
     const nextCfg = getSwitchCountry(nextCode);
     firstOnrampQuoteRef.current = true;
     setCountryCode(nextCfg.code);
+    setLiveMinFiat(null);
+    setLiveMinUsd(null);
     setAmountFiat(String(nextCfg.defaultAmount));
+    setMobileNumber('');
     setError(null);
     setQuoteError(null);
   }
@@ -545,6 +598,16 @@ export function SwitchLiveOnrampCard({
       return;
     }
 
+    let normalizedMobileNumber: string | undefined;
+    if (countryCfg.channel === 'MOBILEMONEY') {
+      const checkedPhone = normalizeMobileMoneyPhone(countryCfg.code, mobileNumber);
+      if (!checkedPhone.ok) {
+        setError(checkedPhone.error);
+        return;
+      }
+      normalizedMobileNumber = checkedPhone.phone;
+    }
+
     setBusy(true);
     try {
       const res = await fetch('/api/switch/onramp/initiate', {
@@ -555,6 +618,12 @@ export function SwitchLiveOnrampCard({
           country: countryCfg.code,
           destinationInput: destinationInput.trim(),
           holderName: holderName.trim() || undefined,
+          ...(countryCfg.channel === 'MOBILEMONEY'
+            ? {
+                mobileNetwork: mobileNetwork || mobileProviders[0]?.code || 'MTN',
+                mobileNumber: normalizedMobileNumber,
+              }
+            : {}),
         }),
       });
       const data = await res.json();
@@ -1000,6 +1069,54 @@ export function SwitchLiveOnrampCard({
                 onChange={handleCountryChange}
               />
             </div>
+
+            {countryCfg.channel === 'MOBILEMONEY' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor={`switch-momo-net-${uid}`}
+                    className="block text-xs font-semibold text-[#525d6d] mb-1.5"
+                  >
+                    Mobile Money network
+                  </label>
+                  <select
+                    id={`switch-momo-net-${uid}`}
+                    value={mobileNetwork}
+                    onChange={(e) => {
+                      setMobileNetwork(e.target.value);
+                      setError(null);
+                    }}
+                    className="w-full h-[44px] rounded-xl border border-[#dfe5ee] bg-white px-3 text-sm font-medium text-[#0f172a] hover:border-[#c7d1df] focus:border-[#0d1117] focus:outline-none"
+                  >
+                    {mobileProviders.map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor={`switch-momo-phone-${uid}`}
+                    className="block text-xs font-semibold text-[#525d6d] mb-1.5"
+                  >
+                    Phone number
+                  </label>
+                  <input
+                    id={`switch-momo-phone-${uid}`}
+                    type="tel"
+                    inputMode="tel"
+                    value={mobileNumber}
+                    onChange={(e) => {
+                      setMobileNumber(e.target.value);
+                      setError(null);
+                    }}
+                    placeholder={countryCfg.phonePlaceholder}
+                    className="w-full h-[44px] rounded-xl border border-[#dfe5ee] bg-white px-3.5 text-sm font-mono text-[#0f172a] placeholder:text-[#94a3b8] hover:border-[#c7d1df] focus:border-[#0d1117] focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
 
             {/* 2. Prominent Converter Amount Input + One-Tap Presets */}
             <div>

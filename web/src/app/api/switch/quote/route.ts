@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getBscAutoBridgeRelayerStatus } from '@/lib/bsc-auto-bridge';
 import {
   getSwitchOfframpQuote,
+  getSwitchOnrampMinUsd,
   getSwitchOnrampQuote,
   isSwitchConfigured,
 } from '@/lib/switch';
@@ -72,18 +73,25 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const [quote, relayer] = await Promise.all([
+      const [quote, relayer, minUsd] = await Promise.all([
         getSwitchOnrampQuote({
           amount: Number(amount.toFixed(2)),
           country: cfg.code,
           exactOutput,
         }),
         getBscAutoBridgeRelayerStatus(),
+        getSwitchOnrampMinUsd(cfg.code),
       ]);
+      const minFiat =
+        quote.rate > 0
+          ? Math.max(cfg.minAmount, Math.ceil(minUsd * quote.rate))
+          : cfg.minAmount;
       return NextResponse.json({
         ok: true,
         direction,
         quote,
+        minUsd,
+        minFiat,
         autoBridgeReady: relayer.ready,
       });
     }

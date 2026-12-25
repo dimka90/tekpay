@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   ChevronDown,
@@ -30,8 +31,10 @@ export function SwitchCountryPicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const [menuStyle, setMenuStyle] = useState<React.CSSProperties | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const selected = useMemo(() => getSwitchCountry(value), [value]);
@@ -52,13 +55,45 @@ export function SwitchCountryPicker({
     setActiveIndex(idx >= 0 ? idx : 0);
   }, [open, filtered, value]);
 
+  const updateMenuPosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const openUpward = spaceBelow < 280 && spaceAbove > spaceBelow;
+    const width = Math.max(rect.width, 260);
+    const maxLeft = Math.max(8, window.innerWidth - width - 8);
+    const left = Math.max(8, Math.min(maxLeft, rect.left));
+    setMenuStyle({
+      position: 'fixed',
+      left,
+      width: rect.width,
+      minWidth: 260,
+      zIndex: 700,
+      ...(openUpward
+        ? { bottom: window.innerHeight - rect.top + 8 }
+        : { top: rect.bottom + 8 }),
+    });
+  }, []);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setMenuStyle(null);
+      return;
+    }
+    updateMenuPosition();
     const frame = window.requestAnimationFrame(() => {
+      updateMenuPosition();
       searchInputRef.current?.focus();
     });
     const onMouseDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        rootRef.current &&
+        !rootRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     };
@@ -68,14 +103,19 @@ export function SwitchCountryPicker({
         triggerRef.current?.focus();
       }
     };
+    const onViewportChange = () => updateMenuPosition();
     document.addEventListener('mousedown', onMouseDown);
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onViewportChange);
+    window.addEventListener('scroll', onViewportChange, true);
     return () => {
       window.cancelAnimationFrame(frame);
       document.removeEventListener('mousedown', onMouseDown);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onViewportChange);
+      window.removeEventListener('scroll', onViewportChange, true);
     };
-  }, [open]);
+  }, [open, updateMenuPosition]);
 
   function selectCode(code: SwitchCountryCode) {
     onChange(code);
@@ -167,8 +207,13 @@ export function SwitchCountryPicker({
         </div>
       </button>
 
-      {open && (
-        <div className="absolute left-0 right-0 z-40 mt-2 rounded-2xl border border-[#e2e8f0] bg-white shadow-[0_18px_42px_rgba(15,23,42,0.12)]">
+      {open && menuStyle && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              ref={menuRef}
+              style={menuStyle}
+              className="rounded-2xl border border-[#e2e8f0] bg-white shadow-[0_18px_42px_rgba(15,23,42,0.16)]"
+            >
           <div className="border-b border-[#f1f3f6] px-3 py-2.5 flex items-center gap-2">
             <Search className="h-3.5 w-3.5 shrink-0 text-[#94a3b8]" />
             <input
@@ -255,8 +300,10 @@ export function SwitchCountryPicker({
               })
             )}
           </div>
-        </div>
-      )}
+        </div>,
+            document.body
+          )
+        : null}
     </div>
   );
 }

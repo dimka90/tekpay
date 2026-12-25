@@ -70,7 +70,7 @@
 
     var shell = document.createElement('div');
     shell.style.cssText =
-      'width:100%;max-width:460px;height:min(680px,92vh);background:#ffffff;' +
+      'width:100%;max-width:460px;height:min(740px,92vh);background:#ffffff;' +
       'border-radius:20px;overflow:hidden;border:1px solid #e5e7eb;' +
       'box-shadow:0 24px 60px rgba(15,23,42,0.22);display:flex;flex-direction:column;';
 

@@ -53,6 +53,8 @@ import { openPaystackInApp } from '@/lib/paystack-inline';
 import {
   formatSwitchCurrency,
   getSwitchCountry,
+  normalizeMobileMoneyPhone,
+  type MobileMoneyNetworkOption,
   type SwitchCountryCode,
 } from '@/lib/switch-countries';
 import { SwitchCountryPicker } from '@/components/workspace/switch-country-picker';
@@ -250,7 +252,38 @@ export default function HostedPayPage({
     useState<SwitchCheckoutSession | null>(null);
   const [switchPolling, setSwitchPolling] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [momoProviders, setMomoProviders] = useState<MobileMoneyNetworkOption[]>([]);
+  const [momoNetwork, setMomoNetwork] = useState('');
+  const [momoPhone, setMomoPhone] = useState('');
   const switchSettledRef = useRef(false);
+
+  useEffect(() => {
+    if (fiatCountryCfg.channel !== 'MOBILEMONEY') {
+      setMomoProviders([]);
+      setMomoNetwork('');
+      return;
+    }
+    let active = true;
+    const defaults = [...fiatCountryCfg.defaultNetworks];
+    setMomoProviders(defaults);
+    setMomoNetwork((prev) =>
+      defaults.some((d) => d.code === prev) ? prev : defaults[0]?.code || ''
+    );
+    fetch(`/api/switch/providers?country=${encodeURIComponent(fiatCountryCfg.code)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!active || !d.ok || !Array.isArray(d.providers) || d.providers.length === 0) return;
+        const live = d.providers as MobileMoneyNetworkOption[];
+        setMomoProviders(live);
+        setMomoNetwork((prev) =>
+          live.some((p) => p.code === prev) ? prev : live[0]?.code || ''
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [fiatCountryCfg]);
 
   useEffect(() => {
     fetch('/api/switch/config', { cache: 'no-store' })
@@ -632,6 +665,15 @@ export default function HostedPayPage({
       );
       return;
     }
+    let normalizedPhone: string | undefined;
+    if (fiatCountryCfg.channel === 'MOBILEMONEY') {
+      const checked = normalizeMobileMoneyPhone(fiatCountryCfg.code, momoPhone);
+      if (!checked.ok) {
+        setErrorMsg(checked.error);
+        return;
+      }
+      normalizedPhone = checked.phone;
+    }
     setPaying(true);
     setPayingLabel(`Preparing ${fiatCountryCfg.name} payment…`);
     try {
@@ -647,6 +689,12 @@ export default function HostedPayPage({
           country: fiatCountryCfg.code,
           destinationInput: merchantWallet,
           holderName,
+          ...(fiatCountryCfg.channel === 'MOBILEMONEY'
+            ? {
+                mobileNetwork: momoNetwork || momoProviders[0]?.code || 'MTN',
+                mobileNumber: normalizedPhone,
+              }
+            : {}),
         }),
       });
       const data = await res.json();
@@ -1577,11 +1625,60 @@ export default function HostedPayPage({
                           value={fiatCountry}
                           onChange={(nextCode) => {
                             setFiatCountry(nextCode);
+                            setMomoPhone('');
                             setErrorMsg(null);
                           }}
                           compact
                         />
                       </div>
+
+                      {useLiveSwitchFiat && fiatCountryCfg.channel === 'MOBILEMONEY' && (
+                        <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label
+                              htmlFor="checkout-momo-network"
+                              className="block text-[11px] font-semibold text-[#525d6d] mb-1"
+                            >
+                              Mobile Money network
+                            </label>
+                            <select
+                              id="checkout-momo-network"
+                              value={momoNetwork}
+                              onChange={(e) => {
+                                setMomoNetwork(e.target.value);
+                                setErrorMsg(null);
+                              }}
+                              className="w-full h-[38px] rounded-xl border border-[#e2e8f0] bg-white px-2.5 text-xs font-medium text-[#0f172a] focus:border-[#0d1117] focus:outline-none"
+                            >
+                              {momoProviders.map((p) => (
+                                <option key={p.code} value={p.code}>
+                                  {p.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label
+                              htmlFor="checkout-momo-phone"
+                              className="block text-[11px] font-semibold text-[#525d6d] mb-1"
+                            >
+                              Phone number
+                            </label>
+                            <input
+                              id="checkout-momo-phone"
+                              type="tel"
+                              inputMode="tel"
+                              value={momoPhone}
+                              onChange={(e) => {
+                                setMomoPhone(e.target.value);
+                                setErrorMsg(null);
+                              }}
+                              placeholder={fiatCountryCfg.phonePlaceholder}
+                              className="w-full h-[38px] rounded-xl border border-[#e2e8f0] bg-white px-3 text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] focus:border-[#0d1117] focus:outline-none"
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -1636,35 +1733,41 @@ export default function HostedPayPage({
           )}
 
           {/* Price Breakdown */}
-          <div className="border-t border-[#f1f3f6] px-6 py-4 space-y-2 text-xs">
-            <div className="flex items-center justify-between text-[#525d6d]">
-              <span>Subtotal</span>
-              <span className="font-sans font-medium text-[#0f172a] tabular-nums">
-                {method === 'NGN'
-                  ? useLiveSwitchFiat
-                    ? switchQuoteLoading
-                      ? 'Calculating…'
-                      : switchQuote
-                        ? formatSwitchCurrency(
-                            switchQuote.sourceAmount,
-                            fiatCountryCfg
-                          )
-                        : `$${rawAmount.toFixed(2)}`
-                    : `₦${amountNgn.toLocaleString('en-US')}`
-                  : method === 'CROSSCHAIN'
-                    ? `${rawAmount.toFixed(2)} ${crossToken}`
-                    : `${rawAmount.toFixed(2)} ${method}`}
-              </span>
-            </div>
+          <div className="border-t border-[#f1f3f6] px-6 py-3.5 space-y-2 text-xs">
             {discountPct > 0 && (
-              <div className="flex items-center justify-between text-[#0f4c81]">
-                <span>ME ID promo ({initialPromo})</span>
-                <span className="font-sans font-medium tabular-nums">
-                  -{(rawAmount - netAmount).toFixed(2)} {method}
-                </span>
-              </div>
+              <>
+                <div className="flex items-center justify-between text-[#525d6d]">
+                  <span>Subtotal</span>
+                  <span className="font-sans font-medium text-[#0f172a] tabular-nums">
+                    {method === 'NGN'
+                      ? useLiveSwitchFiat
+                        ? switchQuoteLoading
+                          ? 'Calculating…'
+                          : switchQuote
+                            ? formatSwitchCurrency(
+                                switchQuote.sourceAmount,
+                                fiatCountryCfg
+                              )
+                            : `$${rawAmount.toFixed(2)}`
+                        : `₦${amountNgn.toLocaleString('en-US')}`
+                      : method === 'CROSSCHAIN'
+                        ? `${rawAmount.toFixed(2)} ${crossToken}`
+                        : `${rawAmount.toFixed(2)} ${method}`}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[#0f4c81]">
+                  <span>ME ID promo ({initialPromo})</span>
+                  <span className="font-sans font-medium tabular-nums">
+                    -{(rawAmount - netAmount).toFixed(2)} {method}
+                  </span>
+                </div>
+              </>
             )}
-            <div className="flex items-baseline justify-between gap-3 pt-2.5 border-t border-[#f1f3f6]">
+            <div
+              className={`flex items-baseline justify-between gap-3 ${
+                discountPct > 0 ? 'pt-2.5 border-t border-[#f1f3f6]' : ''
+              }`}
+            >
               <span className="text-sm font-semibold text-[#0f172a] whitespace-nowrap shrink-0">
                 Total to pay
               </span>
