@@ -33,8 +33,9 @@ import {
 } from '@/lib/me-bridge';
 import { explorerAddressUrl } from '@/lib/me-network';
 import { formatWalletError } from '@/lib/wallet-errors';
+import { MultichainDepositView } from './multichain-deposit-view';
 
-export type DepositCryptoChain = 'me' | BridgeChain;
+export type DepositCryptoChain = 'me' | 'any-chain' | BridgeChain;
 
 interface BridgeTelemetryResponse {
   ok: boolean;
@@ -588,11 +589,12 @@ export function InlineMetaEarthBridgePanel({
         <div
           role="group"
           aria-label="Deposit network"
-          className="inline-grid grid-cols-3 rounded-lg bg-[#eef1f5] p-0.5 text-xs"
+          className="inline-grid grid-cols-4 rounded-lg bg-[#eef1f5] p-0.5 text-xs"
         >
           {(
             [
               { id: 'me', label: 'ME Network' },
+              { id: 'any-chain', label: 'Any Chain' },
               { id: 'bsc', label: 'BNB Chain' },
               { id: 'tron', label: 'TRON' },
             ] as const
@@ -607,7 +609,7 @@ export function InlineMetaEarthBridgePanel({
                 setErrorTxUrl(null);
                 setMeCheckNote(null);
               }}
-              className={`rounded-md px-2.5 sm:px-3 py-1 font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`rounded-md px-2 sm:px-2.5 py-1 font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 chain === net.id
                   ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
                   : 'text-[#525d6d] hover:text-[#0f172a]'
@@ -619,7 +621,9 @@ export function InlineMetaEarthBridgePanel({
         </div>
       </div>
 
-      {chain === 'me' ? (
+      {chain === 'any-chain' ? (
+        <MultichainDepositView />
+      ) : chain === 'me' ? (
         <div className="space-y-4">
           {/* Quiet Live Status Bar */}
           <div className="rounded-xl bg-[#f8f9fb] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
