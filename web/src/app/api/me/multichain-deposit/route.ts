@@ -183,3 +183,30 @@ export async function GET(req: NextRequest) {
     });
   }
 }
+
+export async function DELETE(req: NextRequest) {
+  const { searchParams } = new URL(req.url);
+  const reference = (searchParams.get('reference') || '').trim();
+  if (!reference) {
+    return NextResponse.json(
+      { ok: false, error: 'Reference is required.' },
+      { status: 400 }
+    );
+  }
+  const existing = getSwitchOnrampOrder(reference);
+  if (!existing) {
+    return NextResponse.json({ ok: true, cancelled: true });
+  }
+  if (existing.switchStatus !== 'waiting' || existing.bridgeStatus !== 'idle') {
+    return NextResponse.json(
+      { ok: false, error: 'Deposit is already in progress and cannot be cancelled.' },
+      { status: 409 }
+    );
+  }
+  patchSwitchOnrampOrder(reference, (current) => ({
+    ...current,
+    switchStatus: 'expired',
+    updatedAt: new Date().toISOString(),
+  }));
+  return NextResponse.json({ ok: true, cancelled: true });
+}

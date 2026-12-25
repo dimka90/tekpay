@@ -13,6 +13,7 @@ import {
   ExternalLink,
   Loader2,
   RefreshCw,
+  X,
 } from 'lucide-react';
 import { useTekPayWallet } from '@/components/wallet-provider';
 import { hexToMeBech32, parseMeBridgeDestination } from '@/lib/me-bridge';
@@ -244,7 +245,24 @@ export function MultichainDepositView() {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [polling, setPolling] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const loggedRefs = useRef<Set<string>>(new Set());
+
+  async function handleCancelSession() {
+    if (!session) return;
+    const refToCancel = session.reference;
+    setCancelling(true);
+    try {
+      await fetch(
+        `/api/me/multichain-deposit?reference=${encodeURIComponent(refToCancel)}`,
+        { method: 'DELETE' }
+      ).catch(() => {});
+    } finally {
+      setCancelling(false);
+      setSession(null);
+      setError(null);
+    }
+  }
 
   const activeRail: MultichainDepositRail =
     MULTICHAIN_DEPOSIT_RAILS.find((r) => r.id === railId) || MULTICHAIN_DEPOSIT_RAILS[0];
@@ -542,15 +560,28 @@ export function MultichainDepositView() {
             </span>
           </span>
 
-          <button
-            type="button"
-            disabled={polling}
-            onClick={() => void pollStatus(session.reference)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0d1117] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-60 cursor-pointer"
-          >
-            <RefreshCw className={`h-3 w-3 ${polling ? 'animate-spin' : ''}`} />
-            <span>{polling ? 'Checking…' : 'Check status'}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={polling || cancelling}
+              onClick={() => void pollStatus(session.reference)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0d1117] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-60 cursor-pointer"
+            >
+              <RefreshCw className={`h-3 w-3 ${polling ? 'animate-spin' : ''}`} />
+              <span>{polling ? 'Checking…' : 'Check status'}</span>
+            </button>
+            {session.switchStatus === 'waiting' && session.bridgeStatus === 'idle' && (
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => void handleCancelSession()}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#525d6d] hover:border-[#fecaca] hover:bg-[#fef2f2] hover:text-[#991b1b] disabled:opacity-60 transition-colors cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+                <span>{cancelling ? 'Cancelling…' : 'Cancel'}</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     );

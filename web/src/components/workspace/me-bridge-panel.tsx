@@ -572,9 +572,11 @@ export function InlineMetaEarthBridgePanel({
             <h2 className="text-sm font-semibold text-[#0f172a]">
               {chain === 'me'
                 ? 'Deposit MEC / USDT / USDC'
-                : chain === 'bsc'
-                  ? 'Bridge USDT / USDC from BNB Chain'
-                  : 'Bridge USDT / USDC from TRON'}
+                : chain === 'any-chain'
+                  ? 'Deposit from any chain or exchange'
+                  : chain === 'bsc'
+                    ? 'Bridge USDT / USDC from BNB Chain'
+                    : 'Bridge USDT / USDC from TRON'}
             </h2>
             <span className="rounded-md bg-[#f1f5f9] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#475569]">
               Mainnet
