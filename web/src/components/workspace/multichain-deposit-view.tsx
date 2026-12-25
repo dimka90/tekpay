@@ -18,7 +18,7 @@ import { explorerAddressUrl } from '@/lib/me-network';
 import {
   MULTICHAIN_DEPOSIT_RAILS,
   type MultichainDepositRail,
-} from '@/lib/multichain-deposit';
+} from '@/lib/multichain-rails';
 
 interface ActiveMultichainDeposit {
   reference: string;
