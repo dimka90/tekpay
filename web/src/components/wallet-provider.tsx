@@ -492,7 +492,7 @@ function CoreWalletProvider({
             setManagedMeAddress(selfCustodyAddr);
 
             const selfRes = await fetch(
-              `/api/me/account?meAddress=${encodeURIComponent(selfCustodyAddr)}`,
+              `/api/me/account?meAddress=${encodeURIComponent(selfCustodyAddr)}&fresh=1`,
               { cache: 'no-store' }
             );
             const selfData = (await selfRes.json()) as {

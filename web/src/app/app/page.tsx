@@ -88,6 +88,7 @@ function WorkspaceInner() {
     activities,
     connectWithPrivy,
     connectInjectedWallet,
+    refreshBalances,
     statusMessage,
     clearStatus,
   } = useTekPayWallet();
@@ -105,6 +106,12 @@ function WorkspaceInner() {
     (safeActivityPage - 1) * ACTIVITY_PAGE_SIZE,
     safeActivityPage * ACTIVITY_PAGE_SIZE
   );
+
+  useEffect(() => {
+    if (tab === 'home') {
+      void refreshBalances();
+    }
+  }, [tab, refreshBalances]);
 
   const mecNum = Number(mecBalance || 0);
   const tUsdtNum = Number(tUsdtBalance || 0);
