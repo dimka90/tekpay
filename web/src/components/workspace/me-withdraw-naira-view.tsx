@@ -564,7 +564,7 @@ export function MeWithdrawNairaView() {
                   : 'text-[#525d6d] hover:text-[#0f172a]'
               }`}
             >
-              TekPay ME Wallet (1-click)
+              TekPay ME Wallet
             </button>
             <button
               type="button"
@@ -588,20 +588,6 @@ export function MeWithdrawNairaView() {
           )}
         </div>
       )}
-
-      <div className="rounded-xl bg-[#f8f9fb] px-3.5 py-2.5 text-xs text-[#334155] leading-relaxed">
-        {sendMode === 'managed' && managedMeAddress ? (
-          <>
-            Withdraw straight from your <strong>TekPay ME Network wallet</strong> in 1 click.
-            TekPay sponsors ME network gas (~0.02 USDT bridge fee) and delivers Naira to your bank.
-          </>
-        ) : (
-          <>
-            Send <strong>USDT on ME Network</strong> from ME Pass or ME Wallet. TekPay bridges it
-            automatically (~0.02 USDT bridge fee) and pays Naira straight to your Nigerian bank.
-          </>
-        )}
-      </div>
 
       {treasuryInfo &&
         treasuryInfo.configured &&
@@ -644,7 +630,7 @@ export function MeWithdrawNairaView() {
           {quoteBusy
             ? 'Fetching live bank payout rate…'
             : quoteNgn
-              ? `You receive ≈ ₦${quoteNgn.toLocaleString('en-US')} NGN${quoteRate ? ` (₦${quoteRate.toLocaleString('en-US')}/USDT · 0.02 USDT bridge fee)` : ''}`
+              ? `You receive ≈ ₦${quoteNgn.toLocaleString('en-US')} NGN${quoteRate ? ` (₦${quoteRate.toLocaleString('en-US')}/USDT)` : ''}`
               : 'Enter at least 2 USDT to preview Naira payout.'}
         </p>
       </div>
