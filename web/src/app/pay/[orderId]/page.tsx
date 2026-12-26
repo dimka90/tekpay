@@ -58,6 +58,8 @@ import {
   type SwitchCountryCode,
 } from '@/lib/switch-countries';
 import { SwitchCountryPicker } from '@/components/workspace/switch-country-picker';
+import { MultichainDepositView } from '@/components/workspace/multichain-deposit-view';
+import { signBrowserMsgBankSend } from '@/lib/me-client-wallet';
 import {
   isPastExpiry,
   SwitchExpiryCountdown,
@@ -72,7 +74,7 @@ import type {
 
 const EVM_ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
 
-type CheckoutMethod = 'NGN' | 'tUSDT' | 'MEC' | 'CROSSCHAIN';
+type CheckoutMethod = 'NGN' | 'ANYCHAIN' | 'ME_MAINNET' | 'tUSDT' | 'MEC' | 'CROSSCHAIN';
 
 interface StoredOrderReceipt {
   txHash: string;
@@ -136,7 +138,7 @@ export default function HostedPayPage({
         ? 'NGN'
         : search.get('token') === 'BSC' || search.get('token') === 'TRON'
           ? 'CROSSCHAIN'
-          : 'tUSDT';
+          : 'ANYCHAIN';
   const initialCrossChain: BridgeChain =
     search.get('token') === 'TRON' ? 'tron' : 'bsc';
   const rawPromoParam = search.get('promo');
@@ -150,6 +152,9 @@ export default function HostedPayPage({
 
   const {
     address,
+    managedMeAddress,
+    managedMeUsdtBalance,
+    getBrowserMeWallet,
     authMode,
     email: userEmail,
     currency,
@@ -209,7 +214,7 @@ export default function HostedPayPage({
   const [method, setMethod] = useState<CheckoutMethod>(initialMethod);
   const [lastCryptoMethod, setLastCryptoMethod] = useState<
     Exclude<CheckoutMethod, 'NGN'>
-  >(initialMethod === 'NGN' ? 'CROSSCHAIN' : initialMethod);
+  >(initialMethod === 'NGN' ? 'ANYCHAIN' : initialMethod);
   const [crossChain, setCrossChain] = useState<BridgeChain>(initialCrossChain);
   const [crossToken, setCrossToken] = useState<BridgeTokenSymbol>('USDT');
   const [tronInstalled, setTronInstalled] = useState(false);
@@ -1339,9 +1344,99 @@ export default function HostedPayPage({
                     Choose network &amp; token
                   </span>
                   <div className="rounded-xl bg-[#f8f9fb] divide-y divide-[#eaedf2]">
-                    {/* Option 1: BNB Chain (Mainnet) */}
+                    {/* Option 0: Any Chain (Mainnet — Base, Arbitrum, Polygon, Ethereum, BNB, TRON) */}
                     <div
                       className={`px-3.5 py-3 flex items-center justify-between gap-3 transition-colors first:rounded-t-xl ${
+                        method === 'ANYCHAIN' ? 'bg-white' : ''
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMethod('ANYCHAIN');
+                          setLastCryptoMethod('ANYCHAIN');
+                          setErrorMsg(null);
+                          setErrorTxUrl(null);
+                        }}
+                        className="flex items-start gap-2.5 text-left flex-1 min-w-0 cursor-pointer"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
+                            method === 'ANYCHAIN'
+                              ? 'border-[#0d1117]'
+                              : 'border-[#cbd5e1]'
+                          }`}
+                        >
+                          {method === 'ANYCHAIN' && (
+                            <span className="h-2 w-2 rounded-full bg-[#0d1117]" />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-semibold text-[#0f172a]">
+                              Any Chain (QR / Deposit Address)
+                            </span>
+                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                              Mainnet
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-[#64748b] truncate">
+                            Base, Arbitrum, Polygon, Ethereum, BNB, TRON · USDC or USDT
+                          </p>
+                        </div>
+                      </button>
+                    </div>
+
+                    {/* Option 0b: ME Network Mainnet (Self-Custodial ME Wallet) */}
+                    {managedMeAddress && (
+                      <div
+                        className={`px-3.5 py-3 flex items-center justify-between gap-3 transition-colors ${
+                          method === 'ME_MAINNET' ? 'bg-white' : ''
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMethod('ME_MAINNET');
+                            setLastCryptoMethod('ME_MAINNET');
+                            setErrorMsg(null);
+                            setErrorTxUrl(null);
+                          }}
+                          className="flex items-start gap-2.5 text-left flex-1 min-w-0 cursor-pointer"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
+                              method === 'ME_MAINNET'
+                                ? 'border-[#0d1117]'
+                                : 'border-[#cbd5e1]'
+                            }`}
+                          >
+                            {method === 'ME_MAINNET' && (
+                              <span className="h-2 w-2 rounded-full bg-[#0d1117]" />
+                            )}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-semibold text-[#0f172a]">
+                                ME Network
+                              </span>
+                              <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                Mainnet
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-[#64748b] truncate">
+                              Pay with USDT from your TekPay ME Wallet ({managedMeUsdtBalance} USDT available)
+                            </p>
+                          </div>
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Option 1: BNB Chain (Mainnet) */}
+                    <div
+                      className={`px-3.5 py-3 flex items-center justify-between gap-3 transition-colors ${
                         method === 'CROSSCHAIN' && crossChain === 'bsc'
                           ? 'bg-white'
                           : ''
@@ -1804,6 +1899,17 @@ export default function HostedPayPage({
                       </p>
                     </>
                   )
+                ) : method === 'ANYCHAIN' || method === 'ME_MAINNET' ? (
+                  <>
+                    <p className="text-lg font-bold font-sans text-[#0f172a] tabular-nums">
+                      {rawAmount.toFixed(2)} USDT
+                    </p>
+                    <p className="text-xs text-[#525d6d] tabular-nums">
+                      {method === 'ANYCHAIN'
+                        ? 'Any Chain · Mainnet'
+                        : 'ME Network · Mainnet'}
+                    </p>
+                  </>
                 ) : method === 'CROSSCHAIN' ? (
                   <>
                     <p className="text-lg font-bold font-sans text-[#0f172a] tabular-nums">
@@ -2121,6 +2227,103 @@ export default function HostedPayPage({
                     </p>
                   </div>
                 )
+              ) : method === 'ANYCHAIN' ? (
+                <MultichainDepositView
+                  lockedAmountUsd={rawAmount}
+                  lockedDestination={
+                    hexToMeBech32(matchedMerchant.wallet) || matchedMerchant.wallet
+                  }
+                  onSettled={({ txHash, chain, token }) => {
+                    setPaidTx(txHash);
+                    setPaidChannel(`${chain} (${token}) → ME Mainnet`);
+                    setPaidExplorerUrl(explorerTxUrl(txHash, 'mainnet'));
+                    setPaidExplorerLabel('ME Explorer');
+                    setPaidPending(false);
+                    setPaidTimestampIso(new Date().toISOString());
+                  }}
+                />
+              ) : method === 'ME_MAINNET' ? (
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    disabled={paying || (Number(managedMeUsdtBalance) || 0) < rawAmount}
+                    onClick={async () => {
+                      setErrorMsg(null);
+                      setPaying(true);
+                      setPayingLabel('Signing ME Network payment…');
+                      try {
+                        const browserWallet = await getBrowserMeWallet();
+                        if (!browserWallet) {
+                          throw new Error('Sign in to pay from your TekPay ME Wallet.');
+                        }
+                        const destMe = hexToMeBech32(matchedMerchant.wallet);
+                        if (!destMe) throw new Error('Invalid merchant ME address.');
+                        const prepRes = await fetch('/api/me/tx/prepare', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            senderMeAddress: browserWallet.meAddress,
+                            kind: 'send',
+                            sponsorGas: true,
+                          }),
+                        });
+                        const prep = await prepRes.json();
+                        if (!prepRes.ok || !prep.ok) {
+                          throw new Error(prep.error || 'Could not prepare ME Network payment.');
+                        }
+                        const txBytesBase64 = await signBrowserMsgBankSend({
+                          wallet: browserWallet,
+                          toMeAddress: destMe,
+                          denom: 'uusdt',
+                          amountUnits: String(Math.round(rawAmount * 1e6)),
+                          accountNumber: BigInt(prep.accountNumber),
+                          sequence: BigInt(prep.sequence),
+                          memo: `TekPay Order ${orderId.slice(0, 12)}`,
+                        });
+                        const bcRes = await fetch('/api/me/tx/broadcast', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ txBytesBase64 }),
+                        });
+                        const bc = await bcRes.json();
+                        if (!bcRes.ok || !bc.ok || !bc.txHash) {
+                          throw new Error(bc.error || 'ME Network payment failed.');
+                        }
+                        setPaidTx(bc.txHash);
+                        setPaidChannel('ME Network Mainnet (USDT)');
+                        setPaidExplorerUrl(explorerTxUrl(bc.txHash, 'mainnet'));
+                        setPaidExplorerLabel('ME Explorer');
+                        setPaidPending(false);
+                        setPaidTimestampIso(new Date().toISOString());
+                        void refreshBalances();
+                      } catch (err) {
+                        setErrorMsg(
+                          err instanceof Error ? err.message : 'ME Network payment failed.'
+                        );
+                      } finally {
+                        setPaying(false);
+                        setPayingLabel(null);
+                      }
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-3 text-sm font-semibold text-white hover:bg-[#1f2937] disabled:opacity-45 transition-colors cursor-pointer"
+                  >
+                    {paying ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <ShieldCheck className="h-4 w-4" />
+                    )}
+                    <span>
+                      {paying
+                        ? payingLabel || 'Processing payment…'
+                        : `Pay ${rawAmount.toFixed(2)} USDT`}
+                    </span>
+                  </button>
+                  <p className="text-center text-[11.5px] text-[#64748b]">
+                    {(Number(managedMeUsdtBalance) || 0) < rawAmount
+                      ? `Available: ${managedMeUsdtBalance} USDT (need ${rawAmount.toFixed(2)} USDT). Use Any Chain or Bank & MoMo instead.`
+                      : `Direct ME Network Mainnet USDT transfer to ${matchedMerchant.name}.`}
+                  </p>
+                </div>
               ) : method === 'CROSSCHAIN' ? (
                 <div className="space-y-2.5">
                   {crossChain === 'tron' && !tronInstalled && !tronAddr ? (

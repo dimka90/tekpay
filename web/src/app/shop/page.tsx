@@ -1102,7 +1102,7 @@ export default function MyShopPage() {
                               : 'text-[#525d6d] hover:text-[#0f172a]'
                           }`}
                         >
-                          {t === 'tUSDT' ? 'tUSDT (Stable USD)' : 'MEC (ME Network)'}
+                          {t === 'tUSDT' ? 'USDT (Stable USD)' : 'MEC (ME Network)'}
                         </button>
                       ))}
                     </div>
@@ -1854,7 +1854,7 @@ export default function MyShopPage() {
                               : 'text-[#525d6d] hover:text-[#0f172a]'
                           }`}
                         >
-                          {t === 'tUSDT' ? 'tUSDT (Stable USD)' : 'MEC (ME Network)'}
+                          {t === 'tUSDT' ? 'USDT (Stable USD)' : 'MEC (ME Network)'}
                         </button>
                       ))}
                     </div>

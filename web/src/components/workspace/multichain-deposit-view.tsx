@@ -234,11 +234,21 @@ function MultichainRailPicker({
   );
 }
 
-export function MultichainDepositView() {
+export function MultichainDepositView({
+  lockedAmountUsd,
+  lockedDestination,
+  onSettled,
+}: {
+  lockedAmountUsd?: number;
+  lockedDestination?: string;
+  onSettled?: (info: { txHash: string; chain: string; token: string }) => void;
+} = {}) {
   const { address, managedMeAddress, addActivity, refreshBalances } = useTekPayWallet();
   const [railId, setRailId] = useState<string>('base-usdc');
-  const [amount, setAmount] = useState<string>('10');
-  const [destInput, setDestInput] = useState<string>('');
+  const [amount, setAmount] = useState<string>(
+    lockedAmountUsd && lockedAmountUsd > 0 ? lockedAmountUsd.toFixed(2) : '10'
+  );
+  const [destInput, setDestInput] = useState<string>(lockedDestination || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [session, setSession] = useState<ActiveMultichainDeposit | null>(null);
@@ -285,6 +295,10 @@ export function MultichainDepositView() {
     MULTICHAIN_DEPOSIT_RAILS.find((r) => r.id === railId) || MULTICHAIN_DEPOSIT_RAILS[0];
 
   useEffect(() => {
+    if (lockedDestination) {
+      setDestInput(lockedDestination);
+      return;
+    }
     const legacyMe = address ? hexToMeBech32(address) : null;
     if (managedMeAddress) {
       setDestInput((prev) => {
@@ -298,7 +312,7 @@ export function MultichainDepositView() {
     }
     if (!address) return;
     setDestInput((prev) => (prev.trim() ? prev : legacyMe || address));
-  }, [address, managedMeAddress]);
+  }, [address, managedMeAddress, lockedDestination]);
 
   useEffect(() => {
     if (!session?.depositAddress) {
@@ -365,6 +379,13 @@ export function MultichainDepositView() {
               explorerLabel: 'ME Explorer',
             });
             void refreshBalances();
+            if (onSettled) {
+              onSettled({
+                txHash: next.bridgeTxHash || next.reference,
+                chain: next.chain,
+                token: next.token,
+              });
+            }
           }
 
           return next;
@@ -712,7 +733,9 @@ export function MultichainDepositView() {
             min={activeRail.minUsd}
             step="1"
             value={amount}
+            readOnly={Boolean(lockedAmountUsd)}
             onChange={(e) => {
+              if (lockedAmountUsd) return;
               setAmount(e.target.value);
               setError(null);
             }}
@@ -724,28 +747,30 @@ export function MultichainDepositView() {
           </span>
         </div>
 
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-          {presets.map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => {
-                setAmount(String(p));
-                setError(null);
-              }}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                numericAmt === p
-                  ? 'bg-[#0d1117] text-white'
-                  : 'border border-[#e2e8f0] bg-white text-[#525d6d] hover:text-[#0f172a]'
-              }`}
-            >
-              ${p}
-            </button>
-          ))}
-        </div>
+        {!lockedAmountUsd && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {presets.map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => {
+                  setAmount(String(p));
+                  setError(null);
+                }}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                  numericAmt === p
+                    ? 'bg-[#0d1117] text-white'
+                    : 'border border-[#e2e8f0] bg-white text-[#525d6d] hover:text-[#0f172a]'
+                }`}
+              >
+                ${p}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {!address && (
+      {!address && !lockedDestination && (
         <div>
           <label
             htmlFor="multichain-dest-input"

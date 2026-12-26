@@ -301,7 +301,7 @@ export default function PublicMerchantShopPage({
                 <p className="text-lg font-sans font-bold text-[#0f172a] tabular-nums">
                   {formatFiat(totalUsd, currency, fx.rates)}{' '}
                   <span className="text-xs font-normal text-[#64748b]">
-                    ({totalUsd.toFixed(2)} {shop.defaultToken})
+                    ({totalUsd.toFixed(2)} {shop.defaultToken === 'tUSDT' ? 'USDT' : shop.defaultToken})
                   </span>
                 </p>
               </div>
