@@ -93,8 +93,9 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Anti-Sybil gas sponsorship: only sponsor if sender actually holds >= 0.5 USDT and under daily cap
-    if (body.sponsorGas !== false && senderBal.mec < 0.011) {
+    // Anti-Sybil gas sponsorship: skip sponsorship if user already holds enough MEC for this tx
+    const minNeededMec = body.kind === 'withdraw_naira' ? 0.011 : 0.0046;
+    if (body.sponsorGas !== false && senderBal.mec < minNeededMec) {
       if (senderBal.usdt < 0.5) {
         return NextResponse.json(
           {

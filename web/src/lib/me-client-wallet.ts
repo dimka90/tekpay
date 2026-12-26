@@ -15,7 +15,8 @@ import { hexToMeBech32 } from '@/lib/me-bridge';
 
 const STORAGE_PREFIX = 'tekpay_self_custody_me_key_v1:';
 const ME_COSMOS_CHAIN_ID = 'me-chain';
-const ME_GAS_FEE_UMEC = '10000'; // 0.01 MEC
+const ME_SEND_GAS_FEE_UMEC = '4500'; // 0.0045 MEC (200k gas @ ~0.02 umec/gas)
+const ME_BRIDGE_GAS_FEE_UMEC = '10500'; // 0.0105 MEC (500k gas @ ~0.02 umec/gas)
 
 // ---------------------------------------------------------------------------
 // Pure-JS RIPEMD-160 (verified bit-exact against OpenSSL/Node crypto)
@@ -258,6 +259,7 @@ async function signCosmosMsgInBrowser(params: {
   sequence: bigint;
   memo: string;
   gasLimit: bigint;
+  feeUmec: string;
 }): Promise<string> {
   const bodyBytes = concatBytes(
     encodeBytes(1, params.msgAny),
@@ -274,7 +276,7 @@ async function signCosmosMsgInBrowser(params: {
     encodeUint64(3, params.sequence)
   );
   const fee = concatBytes(
-    encodeBytes(1, encodeCoin('umec', ME_GAS_FEE_UMEC)),
+    encodeBytes(1, encodeCoin('umec', params.feeUmec)),
     encodeUint64(2, params.gasLimit)
   );
   const authInfoBytes = concatBytes(encodeBytes(1, signerInfo), encodeBytes(2, fee));
@@ -323,7 +325,8 @@ export async function signBrowserMsgBankSend(params: {
     accountNumber: params.accountNumber,
     sequence: params.sequence,
     memo: params.memo || 'TekPay ME Network Transfer',
-    gasLimit: 250_000n,
+    gasLimit: 200_000n,
+    feeUmec: ME_SEND_GAS_FEE_UMEC,
   });
 }
 
@@ -352,5 +355,6 @@ export async function signBrowserMsgSendToExternal(params: {
     sequence: params.sequence,
     memo: params.memo || 'TekPay ME->BSC Cashout',
     gasLimit: 500_000n,
+    feeUmec: ME_BRIDGE_GAS_FEE_UMEC,
   });
 }
