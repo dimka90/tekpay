@@ -1247,6 +1247,11 @@ export default function HostedPayPage({
               <h1 className="mt-1 text-lg font-bold tracking-tight text-[#0f172a] leading-snug">
                 {itemName}
               </h1>
+              {!paidTx && method === 'NGN' && switchSession && (
+                <p className="mt-0.5 text-xs text-[#525d6d]">
+                  Paying <span className="font-semibold text-[#0f172a]">{matchedMerchant.name}</span>
+                </p>
+              )}
             </div>
             <span
               className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
@@ -1260,6 +1265,7 @@ export default function HostedPayPage({
           </div>
 
           {/* Merchant Payee Summary */}
+          {!(!paidTx && method === 'NGN' && switchSession) && (
           <div className="border-t border-[#f1f3f6] bg-[#fafbfc] px-6 py-4">
             <div className="flex items-center justify-between gap-2">
               {liveVerified ? (
@@ -1285,9 +1291,10 @@ export default function HostedPayPage({
               {shortMerchantWallet} · ME Network
             </p>
           </div>
+          )}
 
           {/* Payment Method Switcher */}
-          {!paidTx && (
+          {!paidTx && !(method === 'NGN' && switchSession) && (
             <div className="border-t border-[#f1f3f6] px-6 py-4 space-y-4">
               <div>
                 <span className="block text-xs font-semibold text-[#525d6d]">
@@ -1501,6 +1508,7 @@ export default function HostedPayPage({
           )}
 
           {/* Price Breakdown */}
+          {!(!paidTx && method === 'NGN' && switchSession) && (
           <div className="border-t border-[#f1f3f6] px-6 py-3.5 space-y-2 text-xs">
             {discountPct > 0 && (
               <>
@@ -1605,6 +1613,7 @@ export default function HostedPayPage({
               </div>
             </div>
           </div>
+          )}
 
           {errorMsg && (
             <div className="px-6 pb-2">
@@ -1753,16 +1762,6 @@ export default function HostedPayPage({
                           <span className="font-semibold text-[#0f172a] text-right">
                             {switchSession.accountName}
                           </span>
-                        </div>
-                      )}
-                      {switchSession.note.length > 0 && (
-                        <div className="px-3.5 py-2.5 space-y-1">
-                          <span className="block text-[#525d6d]">Steps</span>
-                          {switchSession.note.map((n, i) => (
-                            <p key={i} className="text-[#0f172a]">
-                              {n}
-                            </p>
-                          ))}
                         </div>
                       )}
                       {switchSession.switchStatus === 'waiting' &&
