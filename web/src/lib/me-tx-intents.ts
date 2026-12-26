@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { getTekPayDataDir } from '@/lib/data-dir';
 import { parseMeBridgeDestination } from '@/lib/me-bridge';
 
 export interface PreparedMeWithdrawIntent {
@@ -23,27 +26,46 @@ export interface PreparedMeWithdrawIntent {
 const INTENT_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_GAS_SPONSORS_PER_DAY = 3;
 
-const intents = new Map<string, PreparedMeWithdrawIntent>();
+const INTENTS_FILE = path.join(getTekPayDataDir(), 'me-tx-intents.json');
 const gasSponsorLog = new Map<string, number[]>();
 
-function pruneExpiredIntents(now: number) {
-  for (const [k, v] of intents.entries()) {
-    if (v.expiresAtMs < now) intents.delete(k);
+function readIntents(): Record<string, PreparedMeWithdrawIntent> {
+  try {
+    if (!fs.existsSync(INTENTS_FILE)) return {};
+    const parsed = JSON.parse(fs.readFileSync(INTENTS_FILE, 'utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
   }
+}
+
+function writeIntents(map: Record<string, PreparedMeWithdrawIntent>): void {
+  const now = Date.now();
+  const pruned: Record<string, PreparedMeWithdrawIntent> = {};
+  for (const [k, v] of Object.entries(map)) {
+    if (v && v.expiresAtMs >= now) {
+      pruned[k] = v;
+    }
+  }
+  fs.mkdirSync(path.dirname(INTENTS_FILE), { recursive: true });
+  const tmp = `${INTENTS_FILE}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(pruned, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, INTENTS_FILE);
 }
 
 export function savePreparedWithdrawIntent(
   intent: Omit<PreparedMeWithdrawIntent, 'createdAtMs' | 'expiresAtMs' | 'consumed'>
 ): PreparedMeWithdrawIntent {
   const now = Date.now();
-  pruneExpiredIntents(now);
+  const map = readIntents();
   const full: PreparedMeWithdrawIntent = {
     ...intent,
     createdAtMs: now,
     expiresAtMs: now + INTENT_TTL_MS,
     consumed: false,
   };
-  intents.set(intent.switchReference, full);
+  map[intent.switchReference] = full;
+  writeIntents(map);
   return full;
 }
 
@@ -51,18 +73,24 @@ export function peekPreparedWithdrawIntent(
   switchReference: string
 ): PreparedMeWithdrawIntent | null {
   const now = Date.now();
-  const item = intents.get(switchReference);
+  const map = readIntents();
+  const item = map[switchReference];
   if (!item) return null;
   if (item.expiresAtMs < now) {
-    intents.delete(switchReference);
+    delete map[switchReference];
+    writeIntents(map);
     return null;
   }
   return item;
 }
 
 export function markPreparedWithdrawIntentConsumed(switchReference: string): void {
-  const item = intents.get(switchReference);
-  if (item) item.consumed = true;
+  const map = readIntents();
+  const item = map[switchReference];
+  if (item) {
+    item.consumed = true;
+    writeIntents(map);
+  }
 }
 
 export function canSponsorGasForOwner(ownerKey: string): boolean {
