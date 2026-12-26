@@ -173,6 +173,9 @@ function parseCosmosTx(
   let matchedCoin: { symbol: 'USDT' | 'USDC' | 'MEC'; formatted: string } | null =
     null;
 
+  // Cosmos AnteHandler emits gas fee (umec) as the first coin_spent event, followed by
+  // the actual MsgSend/MsgSendToExternal transfer event. Prefer USDT/USDC or the last
+  // matching event so we display the real transfer amount instead of the gas fee!
   for (const ev of events) {
     if (
       (direction === 'in' && ev.type === 'coin_received') ||
@@ -187,8 +190,12 @@ function parseCosmosTx(
       if (addrVal === targetAddr && amtVal) {
         const parsed = parseCoinAmount(amtVal);
         if (parsed) {
+          if (parsed.symbol === 'USDT' || parsed.symbol === 'USDC') {
+            matchedCoin = parsed;
+            break;
+          }
+          // Keep updating so a real MEC transfer overrides the earlier AnteHandler gas fee
           matchedCoin = parsed;
-          break;
         }
       }
     }
