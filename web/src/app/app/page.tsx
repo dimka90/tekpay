@@ -94,8 +94,17 @@ function WorkspaceInner() {
 
   const [balanceNetwork, setBalanceNetwork] = useState<'live' | 'testnet'>('live');
   const [selectedActivity, setSelectedActivity] = useState<ActivityEntry | null>(null);
+  const [activityPage, setActivityPage] = useState(1);
   const [bankPrefill, setBankPrefill] = useState<BankTabPrefill | null>(null);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
+
+  const ACTIVITY_PAGE_SIZE = 4;
+  const totalActivityPages = Math.max(1, Math.ceil(activities.length / ACTIVITY_PAGE_SIZE));
+  const safeActivityPage = Math.min(activityPage, totalActivityPages);
+  const pagedActivities = activities.slice(
+    (safeActivityPage - 1) * ACTIVITY_PAGE_SIZE,
+    safeActivityPage * ACTIVITY_PAGE_SIZE
+  );
 
   const mecNum = Number(mecBalance || 0);
   const tUsdtNum = Number(tUsdtBalance || 0);
@@ -439,8 +448,9 @@ function WorkspaceInner() {
                     No payments yet. Send your first ME ID payment or claim test tUSDT.
                   </p>
                 ) : (
+                  <>
                   <div className="divide-y divide-[#f1f3f6]">
-                    {activities.map((item) => (
+                    {pagedActivities.map((item) => (
                       <div
                         key={item.id}
                         className="py-3.5 first:pt-1 last:pb-0 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
@@ -501,6 +511,39 @@ function WorkspaceInner() {
                       </div>
                     ))}
                   </div>
+                  {totalActivityPages > 1 && (
+                    <div className="mt-4 pt-3.5 border-t border-[#f1f3f6] flex items-center justify-between gap-3 text-xs">
+                      <span className="text-[#64748b] tabular-nums">
+                        Showing {(safeActivityPage - 1) * ACTIVITY_PAGE_SIZE + 1}–
+                        {Math.min(safeActivityPage * ACTIVITY_PAGE_SIZE, activities.length)} of{' '}
+                        {activities.length}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={safeActivityPage <= 1}
+                          onClick={() => setActivityPage((p) => Math.max(1, p - 1))}
+                          className="rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1 font-semibold text-[#0f172a] hover:bg-[#f8f9fb] disabled:opacity-40 transition-colors cursor-pointer"
+                        >
+                          Previous
+                        </button>
+                        <span className="px-2 font-medium text-[#525d6d] tabular-nums">
+                          {safeActivityPage} / {totalActivityPages}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={safeActivityPage >= totalActivityPages}
+                          onClick={() =>
+                            setActivityPage((p) => Math.min(totalActivityPages, p + 1))
+                          }
+                          className="rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1 font-semibold text-[#0f172a] hover:bg-[#f8f9fb] disabled:opacity-40 transition-colors cursor-pointer"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  </>
                 )}
               </section>
             </div>
