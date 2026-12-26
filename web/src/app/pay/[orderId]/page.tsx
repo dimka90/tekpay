@@ -1321,9 +1321,8 @@ export default function HostedPayPage({
                     type="button"
                     aria-pressed={method !== 'NGN'}
                     onClick={() => {
-                      if (method === 'NGN') {
-                        setMethod(lastCryptoMethod);
-                      }
+                      setMethod('ANYCHAIN');
+                      setLastCryptoMethod('ANYCHAIN');
                       setErrorMsg(null);
                       setErrorTxUrl(null);
                     }}
@@ -1337,47 +1336,6 @@ export default function HostedPayPage({
                   </button>
                 </div>
               </div>
-
-              {method !== 'NGN' && managedMeAddress && (
-                <div
-                  role="group"
-                  aria-label="Crypto payment method"
-                  className="grid grid-cols-2 rounded-xl bg-[#eef1f5] p-1 text-xs"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMethod('ANYCHAIN');
-                      setLastCryptoMethod('ANYCHAIN');
-                      setErrorMsg(null);
-                      setErrorTxUrl(null);
-                    }}
-                    className={`rounded-lg py-2 px-3 font-semibold transition-colors cursor-pointer ${
-                      method === 'ANYCHAIN'
-                        ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
-                        : 'text-[#525d6d] hover:text-[#0f172a]'
-                    }`}
-                  >
-                    Any Chain (QR)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMethod('ME_MAINNET');
-                      setLastCryptoMethod('ME_MAINNET');
-                      setErrorMsg(null);
-                      setErrorTxUrl(null);
-                    }}
-                    className={`rounded-lg py-2 px-3 font-semibold transition-colors cursor-pointer ${
-                      method === 'ME_MAINNET'
-                        ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
-                        : 'text-[#525d6d] hover:text-[#0f172a]'
-                    }`}
-                  >
-                    ME Wallet ({managedMeUsdtBalance} USDT)
-                  </button>
-                </div>
-              )}
 
               {method === 'NGN' && !switchSession && (
                 <div className="space-y-3">
