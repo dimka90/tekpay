@@ -18,7 +18,7 @@ export const ME_USDT_DECIMALS = 6;
 export const ME_BRIDGE_FEE_USDT = 0.02; // ~0.0186 USDT observed live on ME Hub Mainnet
 export const ME_GAS_FEE_UMEC = '10000'; // 0.01 MEC
 export const ME_GAS_LIMIT = 500_000n;
-export const ME_MIN_WITHDRAW_USDT = 2;
+export const ME_MIN_WITHDRAW_USDT = 1.1;
 
 export type MeWithdrawStatus =
   | 'awaiting_me_deposit'

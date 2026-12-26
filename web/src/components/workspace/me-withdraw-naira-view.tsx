@@ -173,7 +173,7 @@ export function MeWithdrawNairaView() {
   useEffect(() => {
     if (order) return;
     const num = Number(amountUsdt) || 0;
-    if (num < 2) {
+    if (num < 1.1) {
       setQuoteNgn(null);
       setQuoteRate(null);
       return;
@@ -277,8 +277,8 @@ export function MeWithdrawNairaView() {
   async function handleStartWithdraw() {
     setError(null);
     const num = Number(amountUsdt) || 0;
-    if (num < 2) {
-      setError('Minimum ME Network withdrawal is 2 USDT.');
+    if (num < 1.1) {
+      setError('Minimum ME Network withdrawal is 1.10 USDT.');
       return;
     }
     if (!selectedBank || !accountName) {
@@ -606,15 +606,15 @@ export function MeWithdrawNairaView() {
           <label htmlFor="me-withdraw-amount" className="text-xs font-semibold text-[#525d6d]">
             You send (ME Network USDT)
           </label>
-          <span className="text-[11px] font-medium text-[#64748b]">Min 2 USDT</span>
+          <span className="text-[11px] font-medium text-[#64748b]">Min 1.10 USDT</span>
         </div>
         <div className="flex items-center gap-2.5 rounded-xl border border-[#dfe5ee] bg-white px-3.5 py-2.5 focus-within:border-[#0d1117]">
           <input
             id="me-withdraw-amount"
             type="number"
             inputMode="decimal"
-            min={2}
-            step="1"
+            min={1.1}
+            step="0.1"
             value={amountUsdt}
             onChange={(e) => {
               setAmountUsdt(e.target.value);
@@ -631,7 +631,7 @@ export function MeWithdrawNairaView() {
             ? 'Fetching live bank payout rate…'
             : quoteNgn
               ? `You receive ≈ ₦${quoteNgn.toLocaleString('en-US')} NGN${quoteRate ? ` (₦${quoteRate.toLocaleString('en-US')}/USDT)` : ''}`
-              : 'Enter at least 2 USDT to preview Naira payout.'}
+              : 'Enter at least 1.10 USDT to preview Naira payout.'}
         </p>
       </div>
 
@@ -726,7 +726,7 @@ export function MeWithdrawNairaView() {
 
       <button
         type="button"
-        disabled={busy || !accountName || (Number(amountUsdt) || 0) < 2}
+        disabled={busy || !accountName || (Number(amountUsdt) || 0) < 1.1}
         onClick={() => void handleStartWithdraw()}
         className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#0d1117] px-5 py-3 text-sm font-semibold text-white hover:bg-[#1f2937] disabled:opacity-50 transition-colors cursor-pointer"
       >
