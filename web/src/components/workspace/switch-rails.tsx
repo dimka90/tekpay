@@ -41,6 +41,7 @@ import {
 import { explorerAddressUrl } from '@/lib/me-network';
 import { formatWalletError } from '@/lib/wallet-errors';
 import { SwitchCountryPicker } from './switch-country-picker';
+import { MeWithdrawNairaView } from './me-withdraw-naira-view';
 
 const COUNTRY_QUICK_AMOUNTS: Record<SwitchCountryCode, readonly number[]> = {
   NG: [1600, 5000, 15000, 50000],
@@ -1775,12 +1776,51 @@ export function SwitchLiveOfframpCard({
     }
   }
 
+  const [withdrawSource, setWithdrawSource] = useState<'bsc' | 'me'>('bsc');
   const ngnReceive = quote ? Math.round(quote.destinationAmount) : 0;
 
   return (
     <section className="rounded-2xl border border-[#e8ecf2] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
       {headerSlot}
 
+      <div className="border-b border-[#f1f3f6] px-5 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-[#525d6d]">Withdraw from</span>
+        <div
+          role="group"
+          aria-label="Withdrawal source network"
+          className="inline-grid grid-cols-2 rounded-lg bg-[#eef1f5] p-0.5 text-xs"
+        >
+          <button
+            type="button"
+            aria-pressed={withdrawSource === 'bsc'}
+            onClick={() => setWithdrawSource('bsc')}
+            className={`rounded-md px-3 py-1 font-semibold transition-colors cursor-pointer ${
+              withdrawSource === 'bsc'
+                ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                : 'text-[#525d6d] hover:text-[#0f172a]'
+            }`}
+          >
+            BNB Chain (USDT)
+          </button>
+          <button
+            type="button"
+            aria-pressed={withdrawSource === 'me'}
+            onClick={() => setWithdrawSource('me')}
+            className={`rounded-md px-3 py-1 font-semibold transition-colors cursor-pointer ${
+              withdrawSource === 'me'
+                ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                : 'text-[#525d6d] hover:text-[#0f172a]'
+            }`}
+          >
+            ME Network (USDT)
+          </button>
+        </div>
+      </div>
+
+      {withdrawSource === 'me' ? (
+        <MeWithdrawNairaView />
+      ) : (
+        <>
       <div className="p-5 sm:p-6 space-y-4">
         {/* Searchable Switch Bank Combobox */}
         <div className="relative" ref={bankBoxRef}>
@@ -2103,6 +2143,8 @@ export function SwitchLiveOfframpCard({
               )}
           </div>
         </div>
+      )}
+        </>
       )}
     </section>
   );
