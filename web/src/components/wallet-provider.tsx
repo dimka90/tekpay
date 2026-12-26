@@ -475,7 +475,8 @@ function CoreWalletProvider({
 
     const readMainnet = async () => {
       try {
-        const accountScope = (email || address || '').trim().toLowerCase();
+        // Use stable address-first scope so Privy email hydration never flips localStorage wallet keys
+        const accountScope = (address || email || '').trim().toLowerCase();
         const clearManaged = () => {
           setManagedMeAddress(null);
           setManagedMeUsdtBalance('0.00');
@@ -491,7 +492,7 @@ function CoreWalletProvider({
             setManagedMeAddress(selfCustodyAddr);
 
             const selfRes = await fetch(
-              `/api/me/account?wallet=${encodeURIComponent(selfCustodyAddr)}`,
+              `/api/me/account?meAddress=${encodeURIComponent(selfCustodyAddr)}`,
               { cache: 'no-store' }
             );
             const selfData = (await selfRes.json()) as {
@@ -564,7 +565,7 @@ function CoreWalletProvider({
     };
 
     await Promise.allSettled([readTestnet(), readMainnet()]);
-  }, [address, authMode]);
+  }, [address, email, authMode]);
 
   useEffect(() => {
     void refreshBalances();
@@ -1012,22 +1013,22 @@ function CoreWalletProvider({
   );
 
   const getBrowserMeWallet = useCallback(async (): Promise<ClientMeWallet | null> => {
-    const scope = (email || address || '').trim().toLowerCase();
+    const scope = (address || email || '').trim().toLowerCase();
     if (!scope || authMode === 'guest') return null;
     return loadOrCreateBrowserMeWallet(scope);
-  }, [email, address, authMode]);
+  }, [address, email, authMode]);
 
   const exportBrowserMeKey = useCallback((): string | null => {
-    const scope = (email || address || '').trim().toLowerCase();
+    const scope = (address || email || '').trim().toLowerCase();
     if (!scope || authMode === 'guest') return null;
     return getBrowserMePrivateKey(scope);
-  }, [email, address, authMode]);
+  }, [address, email, authMode]);
 
   const importBrowserMeKey = useCallback(
     async (
       privateKeyInput: string
     ): Promise<{ ok: boolean; meAddress?: string; error?: string }> => {
-      const scope = (email || address || '').trim().toLowerCase();
+      const scope = (address || email || '').trim().toLowerCase();
       if (!scope || authMode === 'guest') {
         return { ok: false, error: 'Sign in first to import your ME Network wallet.' };
       }

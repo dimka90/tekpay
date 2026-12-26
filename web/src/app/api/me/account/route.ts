@@ -233,11 +233,14 @@ export async function GET(req: NextRequest) {
   const bypassCache = req.nextUrl.searchParams.get('fresh') === '1';
 
   let meAddress: string | null = null;
-  if (meParam) {
-    const parsed = parseMeBridgeDestination(meParam);
-    if (parsed.ok && parsed.dest.meAddress) meAddress = parsed.dest.meAddress;
-  } else if (walletParam && isAddress(walletParam)) {
-    meAddress = hexToMeBech32(walletParam as Address);
+  const rawInput = meParam || walletParam;
+  if (rawInput) {
+    if (isAddress(rawInput)) {
+      meAddress = hexToMeBech32(rawInput as Address);
+    } else {
+      const parsed = parseMeBridgeDestination(rawInput);
+      if (parsed.ok && parsed.dest.meAddress) meAddress = parsed.dest.meAddress;
+    }
   }
 
   if (!meAddress) {
