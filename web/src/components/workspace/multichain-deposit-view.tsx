@@ -670,10 +670,12 @@ export function MultichainDepositView({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl bg-[#f8f9fb] px-3.5 py-2.5 text-xs text-[#334155] leading-relaxed">
-        Send from <strong>Binance, Bybit, OKX, Trust Wallet, or MetaMask</strong> with no wallet
-        connection needed. TekPay gives you a one-time address and credits USDT to your ME wallet.
-      </div>
+      {!lockedAmountUsd && (
+        <div className="rounded-xl bg-[#f8f9fb] px-3.5 py-2.5 text-xs text-[#334155] leading-relaxed">
+          Send from <strong>Binance, Bybit, OKX, Trust Wallet, or MetaMask</strong> with no wallet
+          connection needed. TekPay gives you a one-time address and credits USDT to your ME wallet.
+        </div>
+      )}
 
       {/* 1. Custom Portaled Network & Token Picker */}
       <div>
@@ -692,7 +694,7 @@ export function MultichainDepositView({
           value={activeRail}
           onChange={(next) => {
             setRailId(next.id);
-            if ((Number(amount) || 0) < next.minUsd) {
+            if (!lockedAmountUsd && (Number(amount) || 0) < next.minUsd) {
               setAmount(String(next.defaultUsd));
             }
             setError(null);
@@ -700,8 +702,9 @@ export function MultichainDepositView({
         />
       </div>
 
-      {/* 2. Tactile Amount Box + Presets */}
-      <div>
+      {/* 2. Tactile Amount Box + Presets (hidden when Checkout locks order amount) */}
+      {!lockedAmountUsd && (
+        <div>
         <div className="flex items-center justify-between gap-2 mb-1.5">
           <label
             htmlFor="multichain-amount-input"
@@ -769,6 +772,7 @@ export function MultichainDepositView({
           </div>
         )}
       </div>
+      )}
 
       {!address && !lockedDestination && (
         <div>

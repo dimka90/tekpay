@@ -1339,328 +1339,45 @@ export default function HostedPayPage({
               </div>
 
               {method !== 'NGN' && (
-                <div className="space-y-1.5">
-                  <span className="block text-xs font-semibold text-[#525d6d]">
-                    Choose network &amp; token
-                  </span>
-                  <div className="rounded-xl bg-[#f8f9fb] divide-y divide-[#eaedf2]">
-                    {/* Option 0: Any Chain (Mainnet — Base, Arbitrum, Polygon, Ethereum, BNB, TRON) */}
-                    <div
-                      className={`px-3.5 py-3 flex items-center justify-between gap-3 transition-colors first:rounded-t-xl ${
-                        method === 'ANYCHAIN' ? 'bg-white' : ''
+                <div
+                  role="group"
+                  aria-label="Crypto payment method"
+                  className={`grid ${managedMeAddress ? 'grid-cols-2' : 'grid-cols-1'} rounded-xl bg-[#eef1f5] p-1 text-xs`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMethod('ANYCHAIN');
+                      setLastCryptoMethod('ANYCHAIN');
+                      setErrorMsg(null);
+                      setErrorTxUrl(null);
+                    }}
+                    className={`rounded-lg py-2 px-3 font-semibold transition-colors cursor-pointer ${
+                      method === 'ANYCHAIN'
+                        ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                        : 'text-[#525d6d] hover:text-[#0f172a]'
+                    }`}
+                  >
+                    Any Chain (QR)
+                  </button>
+                  {managedMeAddress && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMethod('ME_MAINNET');
+                        setLastCryptoMethod('ME_MAINNET');
+                        setErrorMsg(null);
+                        setErrorTxUrl(null);
+                      }}
+                      className={`rounded-lg py-2 px-3 font-semibold transition-colors cursor-pointer ${
+                        method === 'ME_MAINNET'
+                          ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                          : 'text-[#525d6d] hover:text-[#0f172a]'
                       }`}
                     >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMethod('ANYCHAIN');
-                          setLastCryptoMethod('ANYCHAIN');
-                          setErrorMsg(null);
-                          setErrorTxUrl(null);
-                        }}
-                        className="flex items-start gap-2.5 text-left flex-1 min-w-0 cursor-pointer"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
-                            method === 'ANYCHAIN'
-                              ? 'border-[#0d1117]'
-                              : 'border-[#cbd5e1]'
-                          }`}
-                        >
-                          {method === 'ANYCHAIN' && (
-                            <span className="h-2 w-2 rounded-full bg-[#0d1117]" />
-                          )}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-semibold text-[#0f172a]">
-                              Any Chain (QR / Deposit Address)
-                            </span>
-                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                              Mainnet
-                            </span>
-                          </div>
-                          <p className="mt-0.5 text-[11px] text-[#64748b] truncate">
-                            Base, Arbitrum, Polygon, Ethereum, BNB, TRON · USDC or USDT
-                          </p>
-                        </div>
-                      </button>
-                    </div>
-
-                    {/* Option 0b: ME Network Mainnet (Self-Custodial ME Wallet) */}
-                    {managedMeAddress && (
-                      <div
-                        className={`px-3.5 py-3 flex items-center justify-between gap-3 transition-colors ${
-                          method === 'ME_MAINNET' ? 'bg-white' : ''
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMethod('ME_MAINNET');
-                            setLastCryptoMethod('ME_MAINNET');
-                            setErrorMsg(null);
-                            setErrorTxUrl(null);
-                          }}
-                          className="flex items-start gap-2.5 text-left flex-1 min-w-0 cursor-pointer"
-                        >
-                          <span
-                            aria-hidden="true"
-                            className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
-                              method === 'ME_MAINNET'
-                                ? 'border-[#0d1117]'
-                                : 'border-[#cbd5e1]'
-                            }`}
-                          >
-                            {method === 'ME_MAINNET' && (
-                              <span className="h-2 w-2 rounded-full bg-[#0d1117]" />
-                            )}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-xs font-semibold text-[#0f172a]">
-                                ME Network
-                              </span>
-                              <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                                Mainnet
-                              </span>
-                            </div>
-                            <p className="mt-0.5 text-[11px] text-[#64748b] truncate">
-                              Pay with USDT from your TekPay ME Wallet ({managedMeUsdtBalance} USDT available)
-                            </p>
-                          </div>
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Option 1: BNB Chain (Mainnet) */}
-                    <div
-                      className={`px-3.5 py-3 flex items-center justify-between gap-3 transition-colors ${
-                        method === 'CROSSCHAIN' && crossChain === 'bsc'
-                          ? 'bg-white'
-                          : ''
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMethod('CROSSCHAIN');
-                          setLastCryptoMethod('CROSSCHAIN');
-                          setCrossChain('bsc');
-                          setErrorMsg(null);
-                          setErrorTxUrl(null);
-                        }}
-                        className="flex items-start gap-2.5 text-left flex-1 min-w-0 cursor-pointer"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
-                            method === 'CROSSCHAIN' && crossChain === 'bsc'
-                              ? 'border-[#0d1117]'
-                              : 'border-[#cbd5e1]'
-                          }`}
-                        >
-                          {method === 'CROSSCHAIN' && crossChain === 'bsc' && (
-                            <span className="h-2 w-2 rounded-full bg-[#0d1117]" />
-                          )}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-semibold text-[#0f172a]">
-                              BNB Chain
-                            </span>
-                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                              Mainnet
-                            </span>
-                          </div>
-                          <p className="mt-0.5 text-[11px] text-[#64748b] truncate">
-                            USDT or USDC (BEP-20)
-                          </p>
-                        </div>
-                      </button>
-
-                      {method === 'CROSSCHAIN' && crossChain === 'bsc' && (
-                        <div
-                          role="group"
-                          aria-label="BNB Chain token"
-                          className="inline-grid grid-cols-2 rounded-lg bg-[#eef1f5] p-0.5 shrink-0"
-                        >
-                          {(['USDT', 'USDC'] as const).map((sym) => (
-                            <button
-                              key={sym}
-                              type="button"
-                              aria-pressed={crossToken === sym}
-                              onClick={() => {
-                                setCrossToken(sym);
-                                setErrorMsg(null);
-                                setErrorTxUrl(null);
-                              }}
-                              className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                                crossToken === sym
-                                  ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
-                                  : 'text-[#525d6d] hover:text-[#0f172a]'
-                              }`}
-                            >
-                              {sym}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Option 2: TRON (Mainnet) */}
-                    <div
-                      className={`px-3.5 py-3 flex items-center justify-between gap-3 transition-colors ${
-                        method === 'CROSSCHAIN' && crossChain === 'tron'
-                          ? 'bg-white'
-                          : ''
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMethod('CROSSCHAIN');
-                          setLastCryptoMethod('CROSSCHAIN');
-                          setCrossChain('tron');
-                          setErrorMsg(null);
-                          setErrorTxUrl(null);
-                        }}
-                        className="flex items-start gap-2.5 text-left flex-1 min-w-0 cursor-pointer"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
-                            method === 'CROSSCHAIN' && crossChain === 'tron'
-                              ? 'border-[#0d1117]'
-                              : 'border-[#cbd5e1]'
-                          }`}
-                        >
-                          {method === 'CROSSCHAIN' && crossChain === 'tron' && (
-                            <span className="h-2 w-2 rounded-full bg-[#0d1117]" />
-                          )}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-semibold text-[#0f172a]">
-                              TRON
-                            </span>
-                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                              Mainnet
-                            </span>
-                          </div>
-                          <p className="mt-0.5 text-[11px] text-[#64748b] truncate">
-                            USDT or USDC (TRC-20)
-                          </p>
-                        </div>
-                      </button>
-
-                      {method === 'CROSSCHAIN' && crossChain === 'tron' && (
-                        <div
-                          role="group"
-                          aria-label="TRON token"
-                          className="inline-grid grid-cols-2 rounded-lg bg-[#eef1f5] p-0.5 shrink-0"
-                        >
-                          {(['USDT', 'USDC'] as const).map((sym) => (
-                            <button
-                              key={sym}
-                              type="button"
-                              aria-pressed={crossToken === sym}
-                              onClick={() => {
-                                setCrossToken(sym);
-                                setErrorMsg(null);
-                                setErrorTxUrl(null);
-                              }}
-                              className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                                crossToken === sym
-                                  ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
-                                  : 'text-[#525d6d] hover:text-[#0f172a]'
-                              }`}
-                            >
-                              {sym}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Option 3: ME Wallet (Testnet) */}
-                    <div
-                      className={`px-3.5 py-3 flex items-center justify-between gap-3 transition-colors last:rounded-b-xl ${
-                        method === 'tUSDT' || method === 'MEC'
-                          ? 'bg-white'
-                          : ''
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const nextMeToken =
-                            method === 'MEC' ? 'MEC' : 'tUSDT';
-                          setMethod(nextMeToken);
-                          setLastCryptoMethod(nextMeToken);
-                          setErrorMsg(null);
-                          setErrorTxUrl(null);
-                        }}
-                        className="flex items-start gap-2.5 text-left flex-1 min-w-0 cursor-pointer"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
-                            method === 'tUSDT' || method === 'MEC'
-                              ? 'border-[#0d1117]'
-                              : 'border-[#cbd5e1]'
-                          }`}
-                        >
-                          {(method === 'tUSDT' || method === 'MEC') && (
-                            <span className="h-2 w-2 rounded-full bg-[#0d1117]" />
-                          )}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-semibold text-[#0f172a]">
-                              ME Wallet
-                            </span>
-                            <span className="rounded bg-[#eef1f5] px-1.5 py-0.5 text-[10px] font-semibold text-[#525d6d]">
-                              Testnet
-                            </span>
-                          </div>
-                          <p className="mt-0.5 text-[11px] text-[#64748b] truncate">
-                            tUSDT or MEC · Direct ME Network
-                          </p>
-                        </div>
-                      </button>
-
-                      {(method === 'tUSDT' || method === 'MEC') && (
-                        <div
-                          role="group"
-                          aria-label="ME Wallet token"
-                          className="inline-grid grid-cols-2 rounded-lg bg-[#eef1f5] p-0.5 shrink-0"
-                        >
-                          {(['tUSDT', 'MEC'] as const).map((sym) => (
-                            <button
-                              key={sym}
-                              type="button"
-                              aria-pressed={method === sym}
-                              onClick={() => {
-                                setMethod(sym);
-                                setLastCryptoMethod(sym);
-                                setErrorMsg(null);
-                                setErrorTxUrl(null);
-                              }}
-                              className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                                method === sym
-                                  ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
-                                  : 'text-[#525d6d] hover:text-[#0f172a]'
-                              }`}
-                            >
-                              {sym}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                      ME Wallet ({managedMeUsdtBalance} USDT)
+                    </button>
+                  )}
                 </div>
               )}
 
