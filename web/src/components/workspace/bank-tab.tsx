@@ -157,8 +157,9 @@ export function BankTab({
   const [cryptoReceipt, setCryptoReceipt] = useState<{
     txHash: string;
     amount: string;
-    token: 'tUSDT' | 'MEC';
+    token: 'USDT' | 'tUSDT' | 'MEC';
     recipient: string;
+    network?: 'mainnet' | 'testnet';
   } | null>(null);
 
   // Deposit (Naira/Africa Bank & MoMo, Direct ME Network / BNB / TRON Crypto, OR Testnet)
@@ -525,9 +526,12 @@ export function BankTab({
         setCryptoReceipt({
           txHash: bc.txHash,
           amount: amt.toFixed(mainnetToken === 'MEC' ? 4 : 2),
-          token: cryptoToken,
+          token: mainnetToken,
           recipient: toLabel,
+          network: 'mainnet',
         });
+        setCryptoAmount('');
+        setCryptoMemo('');
         addActivity({
           title: `Send ${mainnetToken} (ME Mainnet)`,
           subtitle: `To ${toLabel.slice(0, 10)}…${toLabel.slice(-6)}`,
@@ -535,6 +539,7 @@ export function BankTab({
           direction: 'out',
           status: 'Settled',
           txHash: bc.txHash,
+          explorerUrl: explorerTxUrl(bc.txHash, 'mainnet'),
         });
         await refreshBalances();
         return;
@@ -998,7 +1003,7 @@ export function BankTab({
                       </span>
                     </p>
                     <a
-                      href={explorerTxUrl(cryptoReceipt.txHash)}
+                      href={explorerTxUrl(cryptoReceipt.txHash, cryptoReceipt.network || 'testnet')}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline"
@@ -1022,6 +1027,19 @@ export function BankTab({
                   >
                     <Wallet className="h-4 w-4 shrink-0" />
                     <span>Sign in to withdraw</span>
+                  </button>
+                ) : cryptoReceipt ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCryptoReceipt(null);
+                      setCryptoError(null);
+                      setCryptoAmount('');
+                      setCryptoMemo('');
+                    }}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-[#e2e8f0] bg-white px-5 py-2.5 text-xs font-semibold text-[#0f172a] hover:bg-[#f3f5f8] transition-colors cursor-pointer"
+                  >
+                    <span>Send another</span>
                   </button>
                 ) : (
                   <button
