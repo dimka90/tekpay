@@ -317,6 +317,7 @@ export function SwitchLiveOnrampCard({
   const [session, setSession] = useState<ActiveOnrampSession | null>(null);
   const [countdownExpired, setCountdownExpired] = useState(false);
   const [polling, setPolling] = useState(false);
+  const [userConfirmedSent, setUserConfirmedSent] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const loggedRefs = useRef<Set<string>>(new Set());
   const didAutoFillRef = useRef(false);
@@ -567,10 +568,10 @@ export function SwitchLiveOnrampCard({
 
     const timer = setInterval(() => {
       void pollSessionStatus(session.reference);
-    }, 8_000);
+    }, userConfirmedSent ? 4_000 : 8_000);
 
     return () => clearInterval(timer);
-  }, [session, countdownExpired, pollSessionStatus]);
+  }, [session, countdownExpired, userConfirmedSent, pollSessionStatus]);
 
   async function copyValue(key: string, value: string) {
     try {
@@ -1028,16 +1029,21 @@ export function SwitchLiveOnrampCard({
                     ? 'Payment confirmed — crediting USDT to your ME wallet…'
                     : session.switchStatus === 'processing'
                       ? 'Payment detected — crediting USDT…'
-                      : `Waiting for your ${sessionCountry.channelLabel.toLowerCase()}…`}
+                      : userConfirmedSent
+                        ? 'Confirming your transfer automatically… (checking every 4s)'
+                        : `Waiting for your ${sessionCountry.channelLabel.toLowerCase()}…`}
                 </span>
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   disabled={polling}
-                  onClick={() => void pollSessionStatus(session.reference)}
+                  onClick={() => {
+                    setUserConfirmedSent(true);
+                    void pollSessionStatus(session.reference);
+                  }}
                   className={
-                    isActiveWaiting
+                    isActiveWaiting && !userConfirmedSent
                       ? 'inline-flex items-center gap-1.5 rounded-lg bg-[#0d1117] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-60 transition-colors cursor-pointer'
                       : 'inline-flex items-center gap-1 font-semibold text-[#0f4c81] hover:underline disabled:opacity-50 cursor-pointer'
                   }
@@ -1046,15 +1052,18 @@ export function SwitchLiveOnrampCard({
                   <span>
                     {polling
                       ? 'Checking…'
-                      : isActiveWaiting
+                      : isActiveWaiting && !userConfirmedSent
                         ? 'I have sent it'
-                        : 'Refresh'}
+                        : 'Check now'}
                   </span>
                 </button>
                 {isActiveWaiting && (
                   <button
                     type="button"
-                    onClick={resetSession}
+                    onClick={() => {
+                      setUserConfirmedSent(false);
+                      resetSession();
+                    }}
                     className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#525d6d] hover:border-[#fecaca] hover:bg-[#fef2f2] hover:text-[#991b1b] transition-colors cursor-pointer"
                   >
                     <X className="h-3 w-3" />
