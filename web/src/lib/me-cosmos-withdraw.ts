@@ -521,6 +521,25 @@ export async function signAndBroadcastCosmosMsg(params: {
   return { txHash: txResp.txhash, sender: material.meAddress };
 }
 
+export async function broadcastSignedCosmosTxBytes(
+  txBytesBase64: string
+): Promise<{ txHash: string }> {
+  const res = await meHubRequest<{
+    tx_response?: { code?: number; txhash?: string; raw_log?: string };
+  }>('POST', '/cosmos/tx/v1beta1/txs', {
+    tx_bytes: txBytesBase64,
+    mode: 'BROADCAST_MODE_SYNC',
+  });
+  const txResp = res.tx_response;
+  if (!txResp?.txhash) {
+    throw new Error('ME Hub did not return a transaction hash.');
+  }
+  if (txResp.code && txResp.code !== 0) {
+    throw new Error(txResp.raw_log || `ME Hub rejected transaction (code ${txResp.code}).`);
+  }
+  return { txHash: txResp.txhash };
+}
+
 export async function broadcastMeSendToExternal(params: {
   destBscAddress: string;
   netUsdt: number;

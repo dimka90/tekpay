@@ -29,6 +29,12 @@ import {
 } from 'viem';
 import type { DisplayCurrency, FxRatesSnapshot } from '@/lib/fx';
 import {
+  getBrowserMePrivateKey,
+  importBrowserMeWallet,
+  loadOrCreateBrowserMeWallet,
+  type ClientMeWallet,
+} from '@/lib/me-client-wallet';
+import {
   getBrowserRpcUrl,
   getPrivyMeChain,
   getPrivyMeMainnetChain,
@@ -98,10 +104,16 @@ interface WalletContextValue {
   mainnetUsdtBalance: string;
   mainnetUsdcBalance: string;
   mainnetMecBalance: string;
+  legacyMainnetUsdtBalance: string;
   managedMeAddress: string | null;
   managedMeUsdtBalance: string;
   managedMeMecBalance: string;
   managedMeGasSponsored: boolean;
+  getBrowserMeWallet: () => Promise<ClientMeWallet | null>;
+  exportBrowserMeKey: () => string | null;
+  importBrowserMeKey: (
+    privateKeyInput: string
+  ) => Promise<{ ok: boolean; meAddress?: string; error?: string }>;
   currency: DisplayCurrency;
   setCurrency: (c: DisplayCurrency) => void;
   fx: FxRatesSnapshot;
@@ -251,6 +263,7 @@ function CoreWalletProvider({
   const [mainnetUsdtBalance, setMainnetUsdtBalance] = useState('0.00');
   const [mainnetUsdcBalance, setMainnetUsdcBalance] = useState('0.00');
   const [mainnetMecBalance, setMainnetMecBalance] = useState('0.0000');
+  const [legacyMainnetUsdtBalance, setLegacyMainnetUsdtBalance] = useState('0.00');
   const [managedMeAddress, setManagedMeAddress] = useState<string | null>(null);
   const [managedMeUsdtBalance, setManagedMeUsdtBalance] = useState('0.00');
   const [managedMeMecBalance, setManagedMeMecBalance] = useState('0.0000');
@@ -462,10 +475,7 @@ function CoreWalletProvider({
 
     const readMainnet = async () => {
       try {
-        let managedUsdtNum = 0;
-        let managedMecNum = 0;
-        let managedAddr: string | null = null;
-
+        const accountScope = (email || address || '').trim().toLowerCase();
         const clearManaged = () => {
           setManagedMeAddress(null);
           setManagedMeUsdtBalance('0.00');
@@ -473,35 +483,51 @@ function CoreWalletProvider({
           setManagedMeGasSponsored(false);
         };
 
-        try {
-          const wRes = await fetch('/api/me/wallet', { cache: 'no-store' });
-          if (wRes.ok) {
-            const wData = (await wRes.json()) as {
+        let selfCustodyAddr: string | null = null;
+        if (accountScope) {
+          try {
+            const clientWallet = await loadOrCreateBrowserMeWallet(accountScope);
+            selfCustodyAddr = clientWallet.meAddress;
+            setManagedMeAddress(selfCustodyAddr);
+
+            const selfRes = await fetch(
+              `/api/me/account?wallet=${encodeURIComponent(selfCustodyAddr)}`,
+              { cache: 'no-store' }
+            );
+            const selfData = (await selfRes.json()) as {
               ok?: boolean;
-              wallet?: {
-                meAddress?: string;
-                balances?: { usdt?: string; mec?: string; usdtNum?: number; mecNum?: number };
-                gasSponsored?: boolean;
-              };
+              live?: boolean;
+              mainnet?: { usdt?: string; usdc?: string; mec?: string };
+              txs?: ActivityEntry[];
             };
-            if (wData.ok && wData.wallet?.meAddress) {
-              managedAddr = wData.wallet.meAddress;
-              managedUsdtNum = Number(wData.wallet.balances?.usdtNum || 0);
-              managedMecNum = Number(wData.wallet.balances?.mecNum || 0);
-              setManagedMeAddress(managedAddr);
-              setManagedMeUsdtBalance(wData.wallet.balances?.usdt || '0.00');
-              setManagedMeMecBalance(wData.wallet.balances?.mec || '0.0000');
-              setManagedMeGasSponsored(Boolean(wData.wallet.gasSponsored));
-            } else {
-              clearManaged();
+            if (selfRes.ok && selfData?.ok && selfData.live && selfData.mainnet) {
+              const u = selfData.mainnet.usdt || '0.00';
+              const m = selfData.mainnet.mec || '0.0000';
+              setManagedMeUsdtBalance(u);
+              setManagedMeMecBalance(m);
+              // Keep Overview and Withdraw 100% unified on the spendable self-custodial ME wallet!
+              setMainnetUsdtBalance(u);
+              if (typeof selfData.mainnet.usdc === 'string') {
+                setMainnetUsdcBalance(selfData.mainnet.usdc);
+              }
+              setMainnetMecBalance(m);
+              setManagedMeGasSponsored(true);
             }
-          } else {
+            if (selfRes.ok && selfData?.ok && Array.isArray(selfData.txs) && selfData.txs.length > 0) {
+              setActivities((prev) => {
+                const merged = mergeActivityLists(prev, selfData.txs!);
+                writeStoredActivities(address, merged);
+                return merged;
+              });
+            }
+          } catch {
             clearManaged();
           }
-        } catch {
+        } else {
           clearManaged();
         }
 
+        // Also check legacy Privy-derived ME address separately so older funds are visible without confusing spendable balance
         const res = await fetch(
           `/api/me/account?wallet=${encodeURIComponent(address)}`,
           { cache: 'no-store' }
@@ -513,16 +539,17 @@ function CoreWalletProvider({
           txs?: ActivityEntry[];
         };
         if (res.ok && data?.ok && data.live && data.mainnet) {
-          const legacyUsdt = Number(data.mainnet.usdt || 0);
-          const legacyMec = Number(data.mainnet.mec || 0);
-          setMainnetUsdtBalance((legacyUsdt + managedUsdtNum).toFixed(2));
-          if (typeof data.mainnet.usdc === 'string') {
-            setMainnetUsdcBalance(data.mainnet.usdc);
+          const legacyUsdt = data.mainnet.usdt || '0.00';
+          setLegacyMainnetUsdtBalance(legacyUsdt);
+          if (!selfCustodyAddr) {
+            setMainnetUsdtBalance(legacyUsdt);
+            if (typeof data.mainnet.usdc === 'string') {
+              setMainnetUsdcBalance(data.mainnet.usdc);
+            }
+            if (typeof data.mainnet.mec === 'string') {
+              setMainnetMecBalance(data.mainnet.mec);
+            }
           }
-          setMainnetMecBalance((legacyMec + managedMecNum).toFixed(4));
-        } else if (managedAddr) {
-          setMainnetUsdtBalance(managedUsdtNum.toFixed(2));
-          setMainnetMecBalance(managedMecNum.toFixed(4));
         }
         if (res.ok && data?.ok && Array.isArray(data.txs) && data.txs.length > 0) {
           setActivities((prev) => {
@@ -900,6 +927,7 @@ function CoreWalletProvider({
     setMainnetUsdtBalance('0.00');
     setMainnetUsdcBalance('0.00');
     setMainnetMecBalance('0.0000');
+    setLegacyMainnetUsdtBalance('0.00');
     setManagedMeAddress(null);
     setManagedMeUsdtBalance('0.00');
     setManagedMeMecBalance('0.0000');
@@ -983,6 +1011,41 @@ function CoreWalletProvider({
     [address, authMode]
   );
 
+  const getBrowserMeWallet = useCallback(async (): Promise<ClientMeWallet | null> => {
+    const scope = (email || address || '').trim().toLowerCase();
+    if (!scope || authMode === 'guest') return null;
+    return loadOrCreateBrowserMeWallet(scope);
+  }, [email, address, authMode]);
+
+  const exportBrowserMeKey = useCallback((): string | null => {
+    const scope = (email || address || '').trim().toLowerCase();
+    if (!scope || authMode === 'guest') return null;
+    return getBrowserMePrivateKey(scope);
+  }, [email, address, authMode]);
+
+  const importBrowserMeKey = useCallback(
+    async (
+      privateKeyInput: string
+    ): Promise<{ ok: boolean; meAddress?: string; error?: string }> => {
+      const scope = (email || address || '').trim().toLowerCase();
+      if (!scope || authMode === 'guest') {
+        return { ok: false, error: 'Sign in first to import your ME Network wallet.' };
+      }
+      try {
+        const imported = await importBrowserMeWallet(scope, privateKeyInput);
+        setManagedMeAddress(imported.meAddress);
+        await refreshBalances();
+        return { ok: true, meAddress: imported.meAddress };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Invalid private key.',
+        };
+      }
+    },
+    [email, address, authMode, refreshBalances]
+  );
+
   return (
     <WalletContext.Provider
       value={{
@@ -999,10 +1062,14 @@ function CoreWalletProvider({
         mainnetUsdtBalance,
         mainnetUsdcBalance,
         mainnetMecBalance,
+        legacyMainnetUsdtBalance,
         managedMeAddress,
         managedMeUsdtBalance,
         managedMeMecBalance,
         managedMeGasSponsored,
+        getBrowserMeWallet,
+        exportBrowserMeKey,
+        importBrowserMeKey,
         currency,
         setCurrency,
         fx,

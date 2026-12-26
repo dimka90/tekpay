@@ -13,6 +13,7 @@ import {
   MessageCircle,
   PlusCircle,
   QrCode,
+  Settings,
   Store,
   X,
 } from 'lucide-react';
@@ -71,6 +72,8 @@ export function WorkspaceShell({
   const {
     address,
     managedMeAddress,
+    exportBrowserMeKey,
+    importBrowserMeKey,
     email,
     authMode,
     currency,
@@ -80,10 +83,12 @@ export function WorkspaceShell({
   } = useTekPayWallet();
   const [copiedAddr, setCopiedAddr] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [exportBusy, setExportBusy] = useState(false);
   const [exportKey, setExportKey] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
+  const [importInput, setImportInput] = useState('');
+  const [importBusy, setImportBusy] = useState(false);
+  const [importSuccess, setImportSuccess] = useState<string | null>(null);
 
   // Auto-hide revealed private key after 30s and clear on unmount
   useEffect(() => {
@@ -116,24 +121,31 @@ export function WorkspaceShell({
     }
   }
 
-  async function handleRevealMeKey() {
-    setExportBusy(true);
+  function handleRevealMeKey() {
     setExportError(null);
+    const localKey = exportBrowserMeKey();
+    if (!localKey) {
+      setExportError('No local ME Network wallet key found in this browser.');
+      return;
+    }
+    setExportKey(localKey);
+  }
+
+  async function handleImportMeKey() {
+    setExportError(null);
+    setImportSuccess(null);
+    setImportBusy(true);
     try {
-      const res = await fetch('/api/me/wallet/export', { method: 'POST' });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        privateKey?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.ok || !data.privateKey) {
-        throw new Error(data.error || 'Could not export ME Network wallet key.');
+      const res = await importBrowserMeKey(importInput);
+      if (!res.ok) {
+        setExportError(res.error || 'Invalid private key.');
+      } else {
+        setImportInput('');
+        setExportKey(null);
+        setImportSuccess(`Restored ME Wallet ${res.meAddress?.slice(0, 10)}…${res.meAddress?.slice(-6)}`);
       }
-      setExportKey(data.privateKey);
-    } catch (err) {
-      setExportError(err instanceof Error ? err.message : 'Export failed.');
     } finally {
-      setExportBusy(false);
+      setImportBusy(false);
     }
   }
 
@@ -273,20 +285,6 @@ export function WorkspaceShell({
                   )}
                 </button>
               </div>
-              {managedMeAddress && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setExportOpen(true);
-                    setExportKey(null);
-                    setExportError(null);
-                  }}
-                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#e6eaf0] bg-[#f8f9fb] px-2.5 py-1.5 text-[11px] font-semibold text-[#525d6d] hover:bg-[#eef1f5] hover:text-[#0f172a] transition-colors cursor-pointer"
-                >
-                  <KeyRound className="h-3 w-3" />
-                  <span>Export ME Wallet Key</span>
-                </button>
-              )}
 
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -297,15 +295,33 @@ export function WorkspaceShell({
                     {accountLabel}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void disconnect()}
-                  title="Sign out"
-                  aria-label="Sign out"
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#64748b] hover:bg-[#f3f5f8] hover:text-[#0f172a] cursor-pointer transition-colors"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex items-center gap-0.5 shrink-0">
+                  {managedMeAddress && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExportOpen(true);
+                        setExportKey(null);
+                        setExportError(null);
+                        setImportSuccess(null);
+                      }}
+                      title="Wallet Settings"
+                      aria-label="Wallet Settings"
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#64748b] hover:bg-[#f3f5f8] hover:text-[#0f172a] cursor-pointer transition-colors"
+                    >
+                      <Settings className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void disconnect()}
+                    title="Sign out"
+                    aria-label="Sign out"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#64748b] hover:bg-[#f3f5f8] hover:text-[#0f172a] cursor-pointer transition-colors"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
           ) : (
@@ -468,9 +484,9 @@ export function WorkspaceShell({
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <KeyRound className="h-4 w-4 text-[#0f172a]" />
+                <Settings className="h-4 w-4 text-[#0f172a]" />
                 <h2 className="text-sm font-bold text-[#0f172a]">
-                  Export ME Network Wallet
+                  Wallet Settings (Self-Custody)
                 </h2>
               </div>
               <button
@@ -486,18 +502,25 @@ export function WorkspaceShell({
             </div>
 
             <div className="rounded-xl bg-[#f8f9fb] border border-[#e6eaf0] px-3.5 py-2.5 text-xs">
-              <p className="text-[11px] font-semibold text-[#64748b]">ME Network Address</p>
+              <p className="text-[11px] font-semibold text-[#64748b]">
+                Self-Custodial ME Network Address (stored only in your browser)
+              </p>
               <p className="mt-0.5 font-mono text-[#0f172a] break-all">{managedMeAddress}</p>
             </div>
 
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 leading-relaxed">
-              Anyone with this private key controls all funds in your ME Network wallet. Keep it
-              offline and never share it.
+              TekPay never sees or stores your private key. Back it up safely so you can restore
+              your wallet on another device or browser.
             </div>
 
             {exportError && (
               <p className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-xs text-[#991b1b]">
                 {exportError}
+              </p>
+            )}
+            {importSuccess && (
+              <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                {importSuccess}
               </p>
             )}
 
@@ -526,14 +549,35 @@ export function WorkspaceShell({
             ) : (
               <button
                 type="button"
-                disabled={exportBusy}
-                onClick={() => void handleRevealMeKey()}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-60 cursor-pointer"
+                onClick={handleRevealMeKey}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0d1117] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1f2937] cursor-pointer"
               >
                 <KeyRound className="h-3.5 w-3.5" />
-                <span>{exportBusy ? 'Decrypting…' : 'Reveal private key'}</span>
+                <span>Export ME Wallet Key</span>
               </button>
             )}
+
+            <div className="border-t border-[#f0f2f5] pt-3 space-y-2">
+              <p className="text-xs font-semibold text-[#0f172a]">Import existing key</p>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={importInput}
+                  onChange={(e) => setImportInput(e.target.value)}
+                  placeholder="0x… 64-char private key"
+                  className="flex-1 min-w-0 rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3 py-2 text-xs font-mono text-[#0f172a] focus:bg-white focus:border-[#0d1117] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={importBusy || !importInput.trim()}
+                  onClick={() => void handleImportMeKey()}
+                  className="shrink-0 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f3f5f8] disabled:opacity-45 cursor-pointer"
+                >
+                  {importBusy ? 'Importing…' : 'Import'}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

@@ -29,6 +29,7 @@ import {
 import type { NigerianBank, NubanResolutionResult } from '@/lib/banks';
 import { formatNgnRate } from '@/lib/fx';
 import { parseMeBridgeDestination } from '@/lib/me-bridge';
+import { signBrowserMsgBankSend } from '@/lib/me-client-wallet';
 import { explorerTxUrl, isContractsDeployed } from '@/lib/me-network';
 import { lockBankCashoutEscrowOnChain } from '@/lib/onchain-escrow';
 import { sendP2POnChain } from '@/lib/onchain-p2p';
@@ -91,6 +92,7 @@ export function BankTab({
     managedMeAddress,
     managedMeUsdtBalance,
     managedMeMecBalance,
+    getBrowserMeWallet,
     fx,
     connectWithPrivy,
     ensureMeNetwork,
@@ -460,31 +462,66 @@ export function BankTab({
         : 'Confirm withdrawal in wallet…'
     );
     try {
-      // In Live mode with TekPay's managed ME Network wallet, send real Mainnet USDT or MEC!
+      // In Live mode with TekPay's self-custodial browser ME Network wallet, sign locally & broadcast!
       if (useMainnetMeWallet) {
         const mainnetToken = cryptoToken === 'MEC' ? 'MEC' : 'USDT';
-        const res = await fetch('/api/me/wallet/send', {
+        const avail =
+          mainnetToken === 'MEC'
+            ? Number(managedMeMecBalance) || 0
+            : Number(managedMeUsdtBalance) || 0;
+        if (mainnetToken === 'USDT' && amt > avail) {
+          throw new Error(`Insufficient ME Network USDT. Available: ${avail.toFixed(2)} USDT.`);
+        }
+        if (mainnetToken === 'MEC' && amt + 0.01 > avail) {
+          throw new Error(
+            `Insufficient ME Network MEC (need ${amt} + 0.01 gas). Available: ${avail.toFixed(4)} MEC.`
+          );
+        }
+        const browserWallet = await getBrowserMeWallet();
+        if (!browserWallet) {
+          throw new Error('Could not access your browser ME Network wallet.');
+        }
+
+        const prepRes = await fetch('/api/me/tx/prepare', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            destination: cryptoDest.trim(),
-            token: mainnetToken,
-            amount: amt,
-            memo: cryptoMemo.trim() || undefined,
+            senderMeAddress: browserWallet.meAddress,
+            kind: 'send',
+            sponsorGas: mainnetToken === 'USDT',
           }),
         });
-        const data = (await res.json()) as {
+        const prep = await prepRes.json();
+        if (!prepRes.ok || !prep.ok) {
+          throw new Error(prep.error || 'Could not prepare ME Network transfer.');
+        }
+
+        const txBytesBase64 = await signBrowserMsgBankSend({
+          wallet: browserWallet,
+          toMeAddress: parsedDest.dest.meAddress,
+          denom: mainnetToken === 'MEC' ? 'umec' : 'uusdt',
+          amountUnits: String(Math.round(amt * 1e6)),
+          accountNumber: BigInt(prep.accountNumber),
+          sequence: BigInt(prep.sequence),
+          memo: cryptoMemo.trim() || undefined,
+        });
+
+        const bcRes = await fetch('/api/me/tx/broadcast', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ txBytesBase64 }),
+        });
+        const bc = (await bcRes.json()) as {
           ok?: boolean;
           txHash?: string;
-          toMeAddress?: string;
           error?: string;
         };
-        if (!res.ok || !data.ok || !data.txHash) {
-          throw new Error(data.error || 'ME Network transfer could not be completed.');
+        if (!bcRes.ok || !bc.ok || !bc.txHash) {
+          throw new Error(bc.error || 'ME Network transfer could not be broadcast.');
         }
-        const toLabel = data.toMeAddress || parsedDest.dest.meAddress;
+        const toLabel = parsedDest.dest.meAddress;
         setCryptoReceipt({
-          txHash: data.txHash,
+          txHash: bc.txHash,
           amount: amt.toFixed(mainnetToken === 'MEC' ? 4 : 2),
           token: cryptoToken,
           recipient: toLabel,
@@ -495,7 +532,7 @@ export function BankTab({
           amountLabel: `-${amt.toFixed(mainnetToken === 'MEC' ? 4 : 2)} ${mainnetToken}`,
           direction: 'out',
           status: 'Settled',
-          txHash: data.txHash,
+          txHash: bc.txHash,
         });
         await refreshBalances();
         return;

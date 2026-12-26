@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useTekPayWallet } from '@/components/wallet-provider';
+import { signBrowserMsgSendToExternal } from '@/lib/me-client-wallet';
 
 interface BankOption {
   code: string;
@@ -53,6 +54,7 @@ export function MeWithdrawNairaView() {
     refreshBalances,
     managedMeAddress,
     managedMeUsdtBalance,
+    getBrowserMeWallet,
   } = useTekPayWallet();
 
   const [sendMode, setSendMode] = useState<'managed' | 'external'>('managed');
@@ -289,11 +291,71 @@ export function MeWithdrawNairaView() {
     }
     setBusy(true);
     try {
-      const endpoint =
-        sendMode === 'managed' && managedMeAddress
-          ? '/api/me/wallet/withdraw-naira'
-          : '/api/me/withdraw-naira';
-      const res = await fetch(endpoint, {
+      if (sendMode === 'managed' && managedMeAddress) {
+        // 100% self-custodial browser signing: prepare -> sign locally -> broadcast
+        const browserWallet = await getBrowserMeWallet();
+        if (!browserWallet) {
+          throw new Error('Could not access your browser ME Network wallet.');
+        }
+        const prepRes = await fetch('/api/me/tx/prepare', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            senderMeAddress: browserWallet.meAddress,
+            kind: 'withdraw_naira',
+            amountUsdt: num,
+            bankCode: selectedBank.code,
+            bankName: selectedBank.name,
+            accountNumber: accountNumber.replace(/\D/g, ''),
+            accountName,
+          }),
+        });
+        const prep = await prepRes.json();
+        if (!prepRes.ok || !prep.ok) {
+          throw new Error(prep.error || 'Could not prepare ME Network withdrawal.');
+        }
+
+        const txBytesBase64 = await signBrowserMsgSendToExternal({
+          wallet: browserWallet,
+          destBscAddress: prep.switchDepositAddress,
+          netUsdtUnits: String(Math.round(Number(prep.netUsdt) * 1e6)),
+          bridgeFeeUnits: String(Math.round(Number(prep.bridgeFeeUsdt) * 1e6)),
+          accountNumber: BigInt(prep.accountNumber),
+          sequence: BigInt(prep.sequence),
+          memo: `TekPay ${prep.memo}`,
+        });
+
+        const bcRes = await fetch('/api/me/tx/broadcast', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            txBytesBase64,
+            withdrawMeta: {
+              senderMeAddress: browserWallet.meAddress,
+              memo: prep.memo,
+              amountUsdt: num,
+              netUsdt: prep.netUsdt,
+              estimatedNgn: prep.estimatedNgn,
+              rate: prep.rate,
+              bankCode: selectedBank.code,
+              bankName: selectedBank.name,
+              accountNumber: accountNumber.replace(/\D/g, ''),
+              accountName,
+              switchReference: prep.switchReference,
+              switchDepositAddress: prep.switchDepositAddress,
+            },
+          }),
+        });
+        const bc = await bcRes.json();
+        if (!bcRes.ok || !bc.ok || !bc.order) {
+          throw new Error(bc.error || 'Could not broadcast ME Network withdrawal.');
+        }
+        setOrder(bc.order as MeWithdrawOrder);
+        void refreshBalances();
+        return;
+      }
+
+      const res = await fetch('/api/me/withdraw-naira', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -309,9 +371,6 @@ export function MeWithdrawNairaView() {
         throw new Error(data.error || 'Could not start ME Network withdrawal.');
       }
       setOrder(data.order as MeWithdrawOrder);
-      if (sendMode === 'managed') {
-        void refreshBalances();
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not start withdrawal.');
     } finally {
