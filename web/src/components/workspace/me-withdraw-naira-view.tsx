@@ -482,7 +482,7 @@ export function MeWithdrawNairaView() {
     <div className="p-5 sm:p-6 space-y-4">
       <div className="rounded-xl bg-[#f8f9fb] px-3.5 py-2.5 text-xs text-[#334155] leading-relaxed">
         Send <strong>USDT on ME Network</strong> from ME Pass or ME Wallet. TekPay bridges it
-        automatically to BNB Chain (`~0.02 USDT` bridge fee) and pays Naira straight to your
+        automatically to BNB Chain (~0.02 USDT bridge fee) and pays Naira straight to your
         Nigerian bank.
       </div>
 
@@ -558,7 +558,7 @@ export function MeWithdrawNairaView() {
               <div className="max-h-52 overflow-y-auto p-1">
                 {filteredBanks.map((b) => (
                   <button
-                    key={b.code}
+                    key={`${b.code}-${b.name}`}
                     type="button"
                     onClick={() => {
                       setSelectedBank(b);
