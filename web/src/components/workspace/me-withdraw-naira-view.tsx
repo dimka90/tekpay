@@ -709,9 +709,14 @@ export function MeWithdrawNairaView() {
         </p>
       )}
       {accountName && !lookupBusy && (
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
-          <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-          <span>{accountName}</span>
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 flex items-center gap-2.5">
+          <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-emerald-950 truncate">{accountName}</p>
+            <p className="text-[11px] text-emerald-800 font-mono">
+              {selectedBank?.name} · {accountNumber}
+            </p>
+          </div>
         </div>
       )}
       {lookupErr && !lookupBusy && (
