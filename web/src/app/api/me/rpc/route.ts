@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(network === 'testnet' ? 3000 : 8000),
       cache: 'no-store',
     });
 
