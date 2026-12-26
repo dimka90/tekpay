@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       configured: true,
-      gasReady: bal.mec >= 0.02,
+      gasReady: bal.mec >= 0.0003,
       minUsdt: ME_MIN_WITHDRAW_USDT,
       bridgeFeeUsdt: ME_BRIDGE_FEE_USDT,
     });

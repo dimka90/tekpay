@@ -54,11 +54,13 @@ export function MeWithdrawNairaView() {
     refreshBalances,
     managedMeAddress,
     managedMeUsdtBalance,
+    managedMeMecBalance,
     getBrowserMeWallet,
   } = useTekPayWallet();
 
   const [sendMode, setSendMode] = useState<'managed' | 'external'>('managed');
   const managedBalNum = Number(managedMeUsdtBalance) || 0;
+  const userHasOwnGas = (Number(managedMeMecBalance) || 0) >= 0.00012;
 
   const [banks, setBanks] = useState<BankOption[]>([]);
   const [selectedBank, setSelectedBank] = useState<BankOption | null>(null);
@@ -601,12 +603,16 @@ export function MeWithdrawNairaView() {
         )}
       </div>
 
-      {treasuryInfo && treasuryInfo.configured && treasuryInfo.gasReady === false && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
-          Server ME treasury needs at least <strong>0.02 MEC</strong> gas to sign outbound bridge
-          transactions (currently {treasuryInfo.mecBalance ?? 0} MEC).
-        </div>
-      )}
+      {treasuryInfo &&
+        treasuryInfo.configured &&
+        treasuryInfo.gasReady === false &&
+        !(sendMode === 'managed' && managedMeAddress && userHasOwnGas) && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+            {sendMode === 'managed' && managedMeAddress
+              ? 'Hold at least 0.0002 MEC in your ME Wallet (or fund TekPay gas sponsor) to sign outbound bridge transactions.'
+              : 'Server ME treasury needs at least 0.0003 MEC gas to sign outbound bridge transactions.'}
+          </div>
+        )}
 
       {/* Amount */}
       <div>
