@@ -552,7 +552,7 @@ export function MultichainDepositView({
             className="inline-flex items-center gap-1 text-xs font-semibold text-[#525d6d] hover:text-[#0f172a] cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Change network or amount</span>
+            <span>{lockedAmountUsd ? 'Change network' : 'Change network or amount'}</span>
           </button>
           <div className="flex items-center gap-1.5">
             {countdownLabel && (
@@ -600,7 +600,8 @@ export function MultichainDepositView({
                 </button>
               </div>
               <p className="text-[11px] text-[#525d6d]">
-                You receive ≈ <strong>{session.expectedUsdt.toFixed(2)} USDT</strong> on ME Network
+                {lockedDestination ? 'Merchant receives' : 'You receive'} ≈{' '}
+                <strong>{session.expectedUsdt.toFixed(2)} USDT</strong> on ME Network
               </p>
             </div>
 
@@ -811,12 +812,18 @@ export function MultichainDepositView({
         {busy ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" />
-            <span>Generating {activeRail.chain} deposit address…</span>
+            <span>
+              {lockedAmountUsd
+                ? `Preparing ${activeRail.chain} payment…`
+                : `Generating ${activeRail.chain} deposit address…`}
+            </span>
           </>
         ) : (
           <>
             <span>
-              Get {activeRail.chain} ({activeRail.token}) deposit address
+              {lockedAmountUsd
+                ? `Pay ${Number(amount).toFixed(2)} ${activeRail.token} on ${activeRail.chain}`
+                : `Get ${activeRail.chain} (${activeRail.token}) deposit address`}
             </span>
             <ArrowRight className="h-4 w-4" />
           </>

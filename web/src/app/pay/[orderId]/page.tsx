@@ -1338,11 +1338,11 @@ export default function HostedPayPage({
                 </div>
               </div>
 
-              {method !== 'NGN' && (
+              {method !== 'NGN' && managedMeAddress && (
                 <div
                   role="group"
                   aria-label="Crypto payment method"
-                  className={`grid ${managedMeAddress ? 'grid-cols-2' : 'grid-cols-1'} rounded-xl bg-[#eef1f5] p-1 text-xs`}
+                  className="grid grid-cols-2 rounded-xl bg-[#eef1f5] p-1 text-xs"
                 >
                   <button
                     type="button"
@@ -1360,24 +1360,22 @@ export default function HostedPayPage({
                   >
                     Any Chain (QR)
                   </button>
-                  {managedMeAddress && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMethod('ME_MAINNET');
-                        setLastCryptoMethod('ME_MAINNET');
-                        setErrorMsg(null);
-                        setErrorTxUrl(null);
-                      }}
-                      className={`rounded-lg py-2 px-3 font-semibold transition-colors cursor-pointer ${
-                        method === 'ME_MAINNET'
-                          ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
-                          : 'text-[#525d6d] hover:text-[#0f172a]'
-                      }`}
-                    >
-                      ME Wallet ({managedMeUsdtBalance} USDT)
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMethod('ME_MAINNET');
+                      setLastCryptoMethod('ME_MAINNET');
+                      setErrorMsg(null);
+                      setErrorTxUrl(null);
+                    }}
+                    className={`rounded-lg py-2 px-3 font-semibold transition-colors cursor-pointer ${
+                      method === 'ME_MAINNET'
+                        ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                        : 'text-[#525d6d] hover:text-[#0f172a]'
+                    }`}
+                  >
+                    ME Wallet ({managedMeUsdtBalance} USDT)
+                  </button>
                 </div>
               )}
 
