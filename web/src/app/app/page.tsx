@@ -79,6 +79,7 @@ function WorkspaceInner() {
     mainnetUsdtBalance,
     mainnetUsdcBalance,
     mainnetMecBalance,
+    legacyMainnetUsdtBalance,
     currency,
     setCurrency,
     fx,
@@ -303,6 +304,11 @@ function WorkspaceInner() {
                         {mainnetUsdtBalance} USDT
                         {mainnetUsdcNum > 0 ? ` · ${mainnetUsdcBalance} USDC` : ''}
                         {mainnetMecNum > 0 ? ` · ${mainnetMecBalance} MEC` : ''}
+                        {Number(legacyMainnetUsdtBalance || 0) > 0 && (
+                          <span className="ml-2 text-xs font-normal text-[#64748b]">
+                            (+{legacyMainnetUsdtBalance} USDT on previous Privy address)
+                          </span>
+                        )}
                       </span>
                     ) : (
                       <>
