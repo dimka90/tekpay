@@ -48,7 +48,15 @@ interface MeWithdrawOrder {
 }
 
 export function MeWithdrawNairaView() {
-  const { addActivity } = useTekPayWallet();
+  const {
+    addActivity,
+    refreshBalances,
+    managedMeAddress,
+    managedMeUsdtBalance,
+  } = useTekPayWallet();
+
+  const [sendMode, setSendMode] = useState<'managed' | 'external'>('managed');
+  const managedBalNum = Number(managedMeUsdtBalance) || 0;
 
   const [banks, setBanks] = useState<BankOption[]>([]);
   const [selectedBank, setSelectedBank] = useState<BankOption | null>(null);
@@ -273,9 +281,19 @@ export function MeWithdrawNairaView() {
       setError('Verify your 10-digit Nigerian bank account first.');
       return;
     }
+    if (sendMode === 'managed' && managedMeAddress && num > managedBalNum) {
+      setError(
+        `Insufficient balance in your TekPay ME wallet (available: ${managedBalNum.toFixed(2)} USDT). Deposit first or switch to External ME Pass.`
+      );
+      return;
+    }
     setBusy(true);
     try {
-      const res = await fetch('/api/me/withdraw-naira', {
+      const endpoint =
+        sendMode === 'managed' && managedMeAddress
+          ? '/api/me/wallet/withdraw-naira'
+          : '/api/me/withdraw-naira';
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -291,6 +309,9 @@ export function MeWithdrawNairaView() {
         throw new Error(data.error || 'Could not start ME Network withdrawal.');
       }
       setOrder(data.order as MeWithdrawOrder);
+      if (sendMode === 'managed') {
+        void refreshBalances();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not start withdrawal.');
     } finally {
@@ -480,10 +501,58 @@ export function MeWithdrawNairaView() {
 
   return (
     <div className="p-5 sm:p-6 space-y-4">
+      {managedMeAddress && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e6eaf0] bg-[#f8f9fb] px-3.5 py-2.5">
+          <div className="inline-grid grid-cols-2 rounded-lg bg-[#e9edf3] p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => {
+                setSendMode('managed');
+                setError(null);
+              }}
+              className={`rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer ${
+                sendMode === 'managed'
+                  ? 'bg-white text-[#0f172a] shadow-xs'
+                  : 'text-[#525d6d] hover:text-[#0f172a]'
+              }`}
+            >
+              TekPay ME Wallet (1-click)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSendMode('external');
+                setError(null);
+              }}
+              className={`rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer ${
+                sendMode === 'external'
+                  ? 'bg-white text-[#0f172a] shadow-xs'
+                  : 'text-[#525d6d] hover:text-[#0f172a]'
+              }`}
+            >
+              External ME Pass
+            </button>
+          </div>
+          {sendMode === 'managed' && (
+            <span className="text-xs font-semibold text-[#0f172a] tabular-nums">
+              Available: {managedBalNum.toFixed(2)} USDT
+            </span>
+          )}
+        </div>
+      )}
+
       <div className="rounded-xl bg-[#f8f9fb] px-3.5 py-2.5 text-xs text-[#334155] leading-relaxed">
-        Send <strong>USDT on ME Network</strong> from ME Pass or ME Wallet. TekPay bridges it
-        automatically to BNB Chain (~0.02 USDT bridge fee) and pays Naira straight to your
-        Nigerian bank.
+        {sendMode === 'managed' && managedMeAddress ? (
+          <>
+            Withdraw straight from your <strong>TekPay ME Network wallet</strong> in 1 click.
+            TekPay sponsors ME network gas (~0.02 USDT bridge fee) and delivers Naira to your bank.
+          </>
+        ) : (
+          <>
+            Send <strong>USDT on ME Network</strong> from ME Pass or ME Wallet. TekPay bridges it
+            automatically (~0.02 USDT bridge fee) and pays Naira straight to your Nigerian bank.
+          </>
+        )}
       </div>
 
       {treasuryInfo && treasuryInfo.configured && treasuryInfo.gasReady === false && (
@@ -626,11 +695,19 @@ export function MeWithdrawNairaView() {
         {busy ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" />
-            <span>Creating ME Network payout…</span>
+            <span>
+              {sendMode === 'managed' && managedMeAddress
+                ? 'Bridging from ME Network & paying bank…'
+                : 'Creating ME Network payout…'}
+            </span>
           </>
         ) : (
           <>
-            <span>Start ME Network withdrawal</span>
+            <span>
+              {sendMode === 'managed' && managedMeAddress
+                ? `Withdraw ${Number(amountUsdt) > 0 ? `${Number(amountUsdt).toFixed(2)} USDT` : ''} to Bank`
+                : 'Start ME Network withdrawal'}
+            </span>
             <ArrowRight className="h-4 w-4" />
           </>
         )}

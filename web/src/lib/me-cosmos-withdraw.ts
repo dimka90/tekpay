@@ -409,6 +409,98 @@ export async function buildSignedSendToExternalTx(params: {
   };
 }
 
+export function encodeMsgBankSend(params: {
+  fromAddress: string;
+  toAddress: string;
+  denom: string;
+  amountUnits: string;
+}): Buffer {
+  // Official /cosmos.bank.v1beta1.MsgSend:
+  //   string from_address = 1;
+  //   string to_address = 2;
+  //   repeated cosmos.base.v1beta1.Coin amount = 3;
+  const msgBytes = Buffer.concat([
+    encodeStringField(1, params.fromAddress),
+    encodeStringField(2, params.toAddress),
+    encodeBytesField(3, encodeCoin(params.denom, params.amountUnits)),
+  ]);
+  return encodeAny('/cosmos.bank.v1beta1.MsgSend', msgBytes);
+}
+
+export function deriveMeKeyMaterial(privateKey: Hex): {
+  privateKey: Hex;
+  compressedPubKey: Buffer;
+  meAddress: string;
+  evmAddress: string;
+} {
+  const acct = privateKeyToAccount(privateKey);
+  const pubHex = acct.publicKey.slice(2); // 04 + 32B X + 32B Y
+  const x = Buffer.from(pubHex.slice(2, 66), 'hex');
+  const yLastByte = parseInt(pubHex.slice(128, 130), 16);
+  const compressedPubKey = Buffer.concat([
+    Buffer.from([yLastByte % 2 === 0 ? 0x02 : 0x03]),
+    x,
+  ]);
+  const sha = crypto.createHash('sha256').update(compressedPubKey).digest();
+  const hash20 = crypto.createHash('ripemd160').update(sha).digest();
+  const meAddress = hexToMeBech32(`0x${hash20.toString('hex')}`);
+  if (!meAddress) {
+    throw new Error('Failed to derive ME Network bech32 address.');
+  }
+  return {
+    privateKey,
+    compressedPubKey,
+    meAddress,
+    evmAddress: acct.address,
+  };
+}
+
+export async function signAndBroadcastCosmosMsg(params: {
+  privateKey: Hex;
+  msgAny: Buffer;
+  memo?: string;
+  feeUmec?: string;
+  gasLimit?: bigint;
+}): Promise<{ txHash: string; sender: string }> {
+  const material = deriveMeKeyMaterial(params.privateKey);
+  const { accountNumber, sequence } = await getMeAccountAuth(material.meAddress);
+  const bodyBytes = encodeTxBody(params.msgAny, params.memo || 'TekPay ME Network');
+  const authInfoBytes = encodeAuthInfo({
+    compressedPubKey: material.compressedPubKey,
+    sequence,
+    feeDenom: 'umec',
+    feeAmount: params.feeUmec || ME_GAS_FEE_UMEC,
+    gasLimit: params.gasLimit || ME_GAS_LIMIT,
+  });
+  const signDocBytes = encodeSignDoc({
+    bodyBytes,
+    authInfoBytes,
+    chainId: ME_COSMOS_CHAIN_ID,
+    accountNumber,
+  });
+  const digestHex = `0x${crypto.createHash('sha256').update(signDocBytes).digest('hex')}` as Hex;
+  const sig = await sign({ hash: digestHex, privateKey: material.privateKey });
+  const rBuf = Buffer.from(sig.r.slice(2).padStart(64, '0'), 'hex');
+  const sBuf = Buffer.from(sig.s.slice(2).padStart(64, '0'), 'hex');
+  const sig64 = Buffer.concat([rBuf, sBuf]);
+  const txRaw = encodeTxRaw(bodyBytes, authInfoBytes, sig64);
+
+  const res = await meHubRequest<{
+    tx_response?: { code?: number; txhash?: string; raw_log?: string };
+  }>('POST', '/cosmos/tx/v1beta1/txs', {
+    tx_bytes: txRaw.toString('base64'),
+    mode: 'BROADCAST_MODE_SYNC',
+  });
+  const txResp = res.tx_response;
+  if (!txResp?.txhash) {
+    throw new Error('ME Hub did not return a transaction hash.');
+  }
+  if (txResp.code && txResp.code !== 0) {
+    throw new Error(txResp.raw_log || `ME Hub rejected transaction (code ${txResp.code}).`);
+  }
+  return { txHash: txResp.txhash, sender: material.meAddress };
+}
+
 export async function broadcastMeSendToExternal(params: {
   destBscAddress: string;
   netUsdt: number;

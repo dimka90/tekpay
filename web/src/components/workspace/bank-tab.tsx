@@ -88,6 +88,9 @@ export function BankTab({
     authMode,
     mecBalance,
     tUsdtBalance,
+    managedMeAddress,
+    managedMeUsdtBalance,
+    managedMeMecBalance,
     fx,
     connectWithPrivy,
     ensureMeNetwork,
@@ -449,8 +452,52 @@ export function BankTab({
     }
 
     setCryptoBusy(true);
-    setCryptoStep('Confirm withdrawal in wallet…');
+    setCryptoStep(
+      showLiveSwitch && managedMeAddress
+        ? 'Signing ME Network Mainnet transfer…'
+        : 'Confirm withdrawal in wallet…'
+    );
     try {
+      // In Live mode with TekPay's managed ME Network wallet, send real Mainnet USDT or MEC!
+      if (showLiveSwitch && managedMeAddress) {
+        const mainnetToken = cryptoToken === 'MEC' ? 'MEC' : 'USDT';
+        const res = await fetch('/api/me/wallet/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            destination: cryptoDest.trim(),
+            token: mainnetToken,
+            amount: amt,
+          }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          txHash?: string;
+          toMeAddress?: string;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.txHash) {
+          throw new Error(data.error || 'ME Network transfer could not be completed.');
+        }
+        const toLabel = data.toMeAddress || parsedDest.dest.meAddress;
+        setCryptoReceipt({
+          txHash: data.txHash,
+          amount: amt.toFixed(mainnetToken === 'MEC' ? 4 : 2),
+          token: cryptoToken,
+          recipient: toLabel,
+        });
+        addActivity({
+          title: `Send ${mainnetToken} (ME Mainnet)`,
+          subtitle: `To ${toLabel.slice(0, 10)}…${toLabel.slice(-6)}`,
+          amountLabel: `-${amt.toFixed(mainnetToken === 'MEC' ? 4 : 2)} ${mainnetToken}`,
+          direction: 'out',
+          status: 'Settled',
+          txHash: data.txHash,
+        });
+        await refreshBalances();
+        return;
+      }
+
       const canSignOnChain = Boolean(
         (authMode === 'wallet' || authMode === 'privy') && isContractsDeployed()
       );
@@ -679,7 +726,9 @@ export function BankTab({
                 ? '10 African countries (Bank & MoMo), ME Network (MEC), BNB Chain, TRON, or Testnet'
                 : `Naira, ME Network (MEC), BNB Chain, TRON, or Testnet · ${formatNgnRate(fx.rates.NGN)} / USD`
               : withdrawRail === 'wallet'
-                ? 'Send tUSDT or MEC to any external wallet'
+                ? showLiveSwitch && managedMeAddress
+                  ? 'Send ME Network Mainnet USDT or MEC to any wallet'
+                  : 'Send tUSDT or MEC to any external wallet'
                 : showLiveSwitch
                   ? 'Instant payouts to any Nigerian bank'
                   : `${bankTotal} Nigerian banks · ${formatNgnRate(fx.rates.NGN)} / USD`}
@@ -796,18 +845,26 @@ export function BankTab({
                         <span>
                           Available:{' '}
                           <strong className="font-mono font-semibold text-[#0f172a]">
-                            {cryptoToken === 'MEC'
-                              ? `${mecBalance} MEC`
-                              : `${tUsdtBalance} tUSDT`}
+                            {showLiveSwitch && managedMeAddress
+                              ? cryptoToken === 'MEC'
+                                ? `${managedMeMecBalance} MEC`
+                                : `${managedMeUsdtBalance} USDT`
+                              : cryptoToken === 'MEC'
+                                ? `${mecBalance} MEC`
+                                : `${tUsdtBalance} tUSDT`}
                           </strong>
                         </span>
                         <button
                           type="button"
                           onClick={() => {
                             const max =
-                              cryptoToken === 'MEC'
-                                ? Math.max(0, Number(mecBalance) - 0.001).toFixed(4)
-                                : tUsdtBalance;
+                              showLiveSwitch && managedMeAddress
+                                ? cryptoToken === 'MEC'
+                                  ? Math.max(0, Number(managedMeMecBalance) - 0.01).toFixed(4)
+                                  : managedMeUsdtBalance
+                                : cryptoToken === 'MEC'
+                                  ? Math.max(0, Number(mecBalance) - 0.001).toFixed(4)
+                                  : tUsdtBalance;
                             setCryptoAmount(max);
                             setCryptoError(null);
                           }}
@@ -852,7 +909,7 @@ export function BankTab({
                               : 'text-[#525d6d] hover:text-[#0f172a]'
                           }`}
                         >
-                          {t}
+                          {t === 'tUSDT' && showLiveSwitch && managedMeAddress ? 'USDT' : t}
                         </button>
                       ))}
                     </div>

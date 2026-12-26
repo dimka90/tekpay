@@ -235,7 +235,7 @@ function MultichainRailPicker({
 }
 
 export function MultichainDepositView() {
-  const { address, addActivity, refreshBalances } = useTekPayWallet();
+  const { address, managedMeAddress, addActivity, refreshBalances } = useTekPayWallet();
   const [railId, setRailId] = useState<string>('base-usdc');
   const [amount, setAmount] = useState<string>('10');
   const [destInput, setDestInput] = useState<string>('');
@@ -268,10 +268,20 @@ export function MultichainDepositView() {
     MULTICHAIN_DEPOSIT_RAILS.find((r) => r.id === railId) || MULTICHAIN_DEPOSIT_RAILS[0];
 
   useEffect(() => {
+    const legacyMe = address ? hexToMeBech32(address) : null;
+    if (managedMeAddress) {
+      setDestInput((prev) => {
+        const trimmed = prev.trim();
+        if (!trimmed || trimmed === legacyMe || trimmed === address) {
+          return managedMeAddress;
+        }
+        return prev;
+      });
+      return;
+    }
     if (!address) return;
-    const meAddr = hexToMeBech32(address);
-    setDestInput((prev) => (prev.trim() ? prev : meAddr || address));
-  }, [address]);
+    setDestInput((prev) => (prev.trim() ? prev : legacyMe || address));
+  }, [address, managedMeAddress]);
 
   useEffect(() => {
     if (!session?.depositAddress) {

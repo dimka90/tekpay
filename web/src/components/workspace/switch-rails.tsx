@@ -267,8 +267,15 @@ export function SwitchLiveOnrampCard({
   initialAmount?: number | null;
 }) {
   const uid = useId();
-  const { address, authMode, fx, connectWithPrivy, addActivity, refreshBalances } =
-    useTekPayWallet();
+  const {
+    address,
+    managedMeAddress,
+    authMode,
+    fx,
+    connectWithPrivy,
+    addActivity,
+    refreshBalances,
+  } = useTekPayWallet();
   const hasRealWallet = Boolean(address && authMode !== 'guest');
 
   const startingCountry = initialCountry || 'NG';
@@ -339,13 +346,24 @@ export function SwitchLiveOnrampCard({
     setSession(saved);
   }, []);
 
-  // Pre-fill ME address from connected wallet once (without fighting user edits)
+  // Pre-fill TekPay managed ME Network wallet (so new deposits are 1-click withdrawable!)
   useEffect(() => {
+    const legacyMe = address ? hexToMeBech32(address) : null;
+    if (managedMeAddress) {
+      setDestinationInput((prev) => {
+        const trimmed = prev.trim();
+        if (!trimmed || trimmed === legacyMe || trimmed === address) {
+          return managedMeAddress;
+        }
+        return prev;
+      });
+      didAutoFillRef.current = true;
+      return;
+    }
     if (!address || didAutoFillRef.current) return;
     didAutoFillRef.current = true;
-    const meAddr = hexToMeBech32(address);
-    setDestinationInput((prev) => (prev.trim() ? prev : meAddr || address));
-  }, [address]);
+    setDestinationInput((prev) => (prev.trim() ? prev : legacyMe || address));
+  }, [address, managedMeAddress]);
 
   // Fetch live Mobile Money providers when a MOBILEMONEY country is active
   useEffect(() => {
@@ -1776,7 +1794,7 @@ export function SwitchLiveOfframpCard({
     }
   }
 
-  const [withdrawSource, setWithdrawSource] = useState<'bsc' | 'me'>('bsc');
+  const [withdrawSource, setWithdrawSource] = useState<'me' | 'bsc'>('me');
   const ngnReceive = quote ? Math.round(quote.destinationAmount) : 0;
 
   return (
@@ -1792,18 +1810,6 @@ export function SwitchLiveOfframpCard({
         >
           <button
             type="button"
-            aria-pressed={withdrawSource === 'bsc'}
-            onClick={() => setWithdrawSource('bsc')}
-            className={`rounded-md px-3 py-1 font-semibold transition-colors cursor-pointer ${
-              withdrawSource === 'bsc'
-                ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
-                : 'text-[#525d6d] hover:text-[#0f172a]'
-            }`}
-          >
-            BNB Chain (USDT)
-          </button>
-          <button
-            type="button"
             aria-pressed={withdrawSource === 'me'}
             onClick={() => setWithdrawSource('me')}
             className={`rounded-md px-3 py-1 font-semibold transition-colors cursor-pointer ${
@@ -1813,6 +1819,18 @@ export function SwitchLiveOfframpCard({
             }`}
           >
             ME Network (USDT)
+          </button>
+          <button
+            type="button"
+            aria-pressed={withdrawSource === 'bsc'}
+            onClick={() => setWithdrawSource('bsc')}
+            className={`rounded-md px-3 py-1 font-semibold transition-colors cursor-pointer ${
+              withdrawSource === 'bsc'
+                ? 'bg-white text-[#0f172a] shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                : 'text-[#525d6d] hover:text-[#0f172a]'
+            }`}
+          >
+            BNB Chain (USDT)
           </button>
         </div>
       </div>
