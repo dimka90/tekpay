@@ -466,6 +466,13 @@ function CoreWalletProvider({
         let managedMecNum = 0;
         let managedAddr: string | null = null;
 
+        const clearManaged = () => {
+          setManagedMeAddress(null);
+          setManagedMeUsdtBalance('0.00');
+          setManagedMeMecBalance('0.0000');
+          setManagedMeGasSponsored(false);
+        };
+
         try {
           const wRes = await fetch('/api/me/wallet', { cache: 'no-store' });
           if (wRes.ok) {
@@ -485,10 +492,14 @@ function CoreWalletProvider({
               setManagedMeUsdtBalance(wData.wallet.balances?.usdt || '0.00');
               setManagedMeMecBalance(wData.wallet.balances?.mec || '0.0000');
               setManagedMeGasSponsored(Boolean(wData.wallet.gasSponsored));
+            } else {
+              clearManaged();
             }
+          } else {
+            clearManaged();
           }
         } catch {
-          // Non-fatal if session not ready yet
+          clearManaged();
         }
 
         const res = await fetch(

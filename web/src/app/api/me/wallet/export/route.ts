@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { exportManagedMeWalletPrivateKey } from '@/lib/me-managed-wallet';
+import {
+  assertSameOriginRequest,
+  exportManagedMeWalletPrivateKey,
+  getOwnerKeyFromSession,
+} from '@/lib/me-managed-wallet';
 import { readSessionFromRequest } from '@/lib/session';
 import { checkSwitchRateLimit } from '@/lib/switch-guard';
 
@@ -7,13 +11,18 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  const originErr = assertSameOriginRequest(req);
+  if (originErr) {
+    return NextResponse.json({ ok: false, error: originErr }, { status: 403 });
+  }
+
   const limited = checkSwitchRateLimit(req, 'initiate', 6);
   if (limited) return limited;
 
   const session = readSessionFromRequest(req);
-  if (!session || session.provider === 'guest') {
+  if (!session || !getOwnerKeyFromSession(session)) {
     return NextResponse.json(
-      { ok: false, error: 'Sign in to export your ME Network wallet key.' },
+      { ok: false, error: 'Sign in with Google/Privy or a verified wallet to export your key.' },
       { status: 401 }
     );
   }

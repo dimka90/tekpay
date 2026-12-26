@@ -146,6 +146,7 @@ export function BankTab({
 
   // Crypto Wallet withdrawal state
   const [cryptoDest, setCryptoDest] = useState('');
+  const [cryptoMemo, setCryptoMemo] = useState('');
   const [cryptoAmount, setCryptoAmount] = useState('10');
   const [cryptoToken, setCryptoToken] = useState<'tUSDT' | 'MEC'>('tUSDT');
   const [cryptoBusy, setCryptoBusy] = useState(false);
@@ -468,6 +469,7 @@ export function BankTab({
             destination: cryptoDest.trim(),
             token: mainnetToken,
             amount: amt,
+            memo: cryptoMemo.trim() || undefined,
           }),
         });
         const data = (await res.json()) as {
@@ -831,6 +833,26 @@ export function BankTab({
                     className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
                   />
                 </div>
+
+                {showLiveSwitch && managedMeAddress && (
+                  <div>
+                    <label
+                      htmlFor="crypto-withdraw-memo"
+                      className="block text-xs font-semibold text-[#525d6d]"
+                    >
+                      Memo <span className="font-normal text-[#94a3b8]">(optional — required for exchanges)</span>
+                    </label>
+                    <input
+                      id="crypto-withdraw-memo"
+                      type="text"
+                      maxLength={80}
+                      value={cryptoMemo}
+                      onChange={(e) => setCryptoMemo(e.target.value)}
+                      placeholder="Paste memo if sending to an exchange or shared wallet"
+                      className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8f9fb] px-3.5 py-2.5 text-xs font-mono text-[#0f172a] placeholder:text-[#94a3b8] focus:bg-white focus:border-[#0d1117] focus:ring-[3px] focus:ring-[#0d1117]/[0.07] focus:outline-none transition-[border-color,box-shadow,background-color] duration-150"
+                    />
+                  </div>
+                )}
 
                 <div>
                   <div className="flex items-center justify-between gap-2 text-xs">

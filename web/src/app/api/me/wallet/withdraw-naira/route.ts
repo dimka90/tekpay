@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { withdrawManagedMeWalletToNaira } from '@/lib/me-managed-wallet';
+import {
+  assertSameOriginRequest,
+  getOwnerKeyFromSession,
+  withdrawManagedMeWalletToNaira,
+} from '@/lib/me-managed-wallet';
 import { readSessionFromRequest } from '@/lib/session';
 import { checkSwitchRateLimit } from '@/lib/switch-guard';
 
@@ -7,13 +11,21 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  const originErr = assertSameOriginRequest(req);
+  if (originErr) {
+    return NextResponse.json({ ok: false, error: originErr }, { status: 403 });
+  }
+
   const limited = checkSwitchRateLimit(req, 'initiate', 8);
   if (limited) return limited;
 
   const session = readSessionFromRequest(req);
-  if (!session || session.provider === 'guest') {
+  if (!session || !getOwnerKeyFromSession(session)) {
     return NextResponse.json(
-      { ok: false, error: 'Sign in to withdraw from your TekPay ME Network wallet.' },
+      {
+        ok: false,
+        error: 'Sign in with Google/Privy or a verified wallet to withdraw from ME Network.',
+      },
       { status: 401 }
     );
   }

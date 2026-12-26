@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { NextRequest } from 'next/server';
 import type { Hex } from 'viem';
 import { getTekPayDataDir } from '@/lib/data-dir';
 import { parseMeBridgeDestination } from '@/lib/me-bridge';
@@ -14,6 +15,8 @@ import {
   ME_MIN_WITHDRAW_USDT,
   saveMeWithdrawOrder,
   signAndBroadcastCosmosMsg,
+  toMicroUnits,
+  withTreasuryLock,
   type MeWithdrawOrder,
 } from '@/lib/me-cosmos-withdraw';
 import type { TekPaySession } from '@/lib/session';
@@ -96,10 +99,59 @@ function writeWalletStore(store: Record<string, StoredManagedWallet>): void {
   fs.renameSync(tmp, p);
 }
 
-export function getOwnerKeyFromSession(session: TekPaySession): string | null {
-  if (!session || session.provider === 'guest') return null;
-  if (session.email && session.email.trim()) {
-    return `email:${session.email.trim().toLowerCase()}`;
+const userWalletLocks = new Map<string, Promise<unknown>>();
+
+function withUserWalletLock<T>(ownerKey: string, fn: () => Promise<T>): Promise<T> {
+  const prev = userWalletLocks.get(ownerKey) || Promise.resolve();
+  const next = prev.then(fn, fn);
+  const cleanup = next.then(
+    () => {
+      if (userWalletLocks.get(ownerKey) === cleanup) {
+        userWalletLocks.delete(ownerKey);
+      }
+    },
+    () => {
+      if (userWalletLocks.get(ownerKey) === cleanup) {
+        userWalletLocks.delete(ownerKey);
+      }
+    }
+  );
+  userWalletLocks.set(ownerKey, cleanup);
+  return next;
+}
+
+/**
+ * Defense-in-depth CSRF check for cookie-authenticated POST routes:
+ * if an Origin header is present, its host must match the request Host header.
+ */
+export function assertSameOriginRequest(req: NextRequest): string | null {
+  const origin = req.headers.get('origin');
+  const host = req.headers.get('x-forwarded-host') || req.headers.get('host');
+  if (origin && host) {
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      if (originHost !== host.toLowerCase()) {
+        return 'Cross-origin wallet request rejected.';
+      }
+    } catch {
+      return 'Invalid request Origin header.';
+    }
+  }
+  return null;
+}
+
+export function getOwnerKeyFromSession(session: TekPaySession | null): string | null {
+  // Block guest and unverified plain-email sessions from custodial ME wallet access
+  if (
+    !session ||
+    session.provider === 'guest' ||
+    session.provider === 'email' ||
+    !session.verifiedSignature
+  ) {
+    return null;
+  }
+  if (session.provider === 'privy' && session.email && session.email.trim()) {
+    return `privy:${session.email.trim().toLowerCase()}`;
   }
   if (session.address && session.address.trim()) {
     return `addr:${session.address.trim().toLowerCase()}`;
@@ -206,25 +258,27 @@ export async function ensureManagedWalletGas(targetMeAddress: string): Promise<{
       'Your ME wallet needs 0.01 MEC for network gas and TekPay gas sponsorship is not configured.'
     );
   }
-  const tBal = await getMeTreasuryBalances(treasury.meAddress);
-  if (tBal.mec < 0.025) {
-    throw new Error(
-      `TekPay ME gas sponsor wallet (${treasury.meAddress}) needs MEC top-up (currently ${tBal.mec.toFixed(4)} MEC).`
-    );
-  }
+  const { txHash } = await withTreasuryLock(async () => {
+    const tBal = await getMeTreasuryBalances(treasury.meAddress!);
+    if (tBal.mec < 0.025) {
+      throw new Error(
+        `TekPay ME gas sponsor wallet (${treasury.meAddress}) needs MEC top-up (currently ${tBal.mec.toFixed(4)} MEC).`
+      );
+    }
 
-  const msgAny = encodeMsgBankSend({
-    fromAddress: treasury.meAddress,
-    toAddress: targetMeAddress,
-    denom: 'umec',
-    amountUnits: GAS_SPONSOR_AMOUNT_UMEC,
-  });
-  const { txHash } = await signAndBroadcastCosmosMsg({
-    privateKey: treasury.privateKey,
-    msgAny,
-    memo: 'TekPay ME Gas Sponsor',
-    feeUmec: '5000',
-    gasLimit: 200_000n,
+    const msgAny = encodeMsgBankSend({
+      fromAddress: treasury.meAddress!,
+      toAddress: targetMeAddress,
+      denom: 'umec',
+      amountUnits: GAS_SPONSOR_AMOUNT_UMEC,
+    });
+    return signAndBroadcastCosmosMsg({
+      privateKey: treasury.privateKey!,
+      msgAny,
+      memo: 'TekPay ME Gas Sponsor',
+      feeUmec: '5000',
+      gasLimit: 200_000n,
+    });
   });
 
   // Poll briefly (up to 10s) for ME Hub to confirm & credit the sponsored MEC
@@ -245,59 +299,62 @@ export async function sendFromManagedMeWallet(params: {
   amount: number;
   memo?: string;
 }): Promise<{ txHash: string; fromMeAddress: string; toMeAddress: string }> {
-  const { meAddress, privateKey } = exportManagedMeWalletPrivateKey(params.session);
-  const parsed = parseMeBridgeDestination(params.destinationInput);
-  if (!parsed.ok) {
-    throw new Error(parsed.error);
+  const ownerKey = getOwnerKeyFromSession(params.session);
+  if (!ownerKey) {
+    throw new Error('Sign in with Google/Privy or a verified wallet to send from ME Network.');
   }
-  const toMeAddress = parsed.dest.meAddress;
-  if (toMeAddress === meAddress) {
-    throw new Error('Destination wallet cannot be the same as your own ME wallet.');
-  }
-  if (!Number.isFinite(params.amount) || params.amount <= 0) {
-    throw new Error('Enter an amount greater than zero.');
-  }
-
-  const bal = await getMeTreasuryBalances(meAddress);
-  if (params.token === 'USDT') {
-    if (bal.usdt < params.amount) {
-      throw new Error(
-        `Insufficient ME Network USDT. Available: ${bal.usdt.toFixed(2)} USDT.`
-      );
+  return withUserWalletLock(ownerKey, async () => {
+    const { meAddress, privateKey } = exportManagedMeWalletPrivateKey(params.session);
+    const parsed = parseMeBridgeDestination(params.destinationInput);
+    if (!parsed.ok) {
+      throw new Error(parsed.error);
     }
-  } else {
-    if (bal.mec < params.amount + 0.01) {
-      throw new Error(
-        `Insufficient ME Network MEC (need ${params.amount} MEC + 0.01 MEC gas). Available: ${bal.mec.toFixed(4)} MEC.`
-      );
+    const toMeAddress = parsed.dest.meAddress;
+    if (toMeAddress === meAddress) {
+      throw new Error('Destination wallet cannot be the same as your own ME wallet.');
     }
-  }
+    if (!Number.isFinite(params.amount) || params.amount <= 0) {
+      throw new Error('Enter an amount greater than zero.');
+    }
 
-  if (params.token === 'USDT') {
-    await ensureManagedWalletGas(meAddress);
-  }
+    const bal = await getMeTreasuryBalances(meAddress);
+    if (params.token === 'USDT') {
+      if (bal.usdt < params.amount) {
+        throw new Error(
+          `Insufficient ME Network USDT. Available: ${bal.usdt.toFixed(2)} USDT.`
+        );
+      }
+    } else {
+      if (bal.mec < params.amount + 0.01) {
+        throw new Error(
+          `Insufficient ME Network MEC (need ${params.amount} MEC + 0.01 MEC gas). Available: ${bal.mec.toFixed(4)} MEC.`
+        );
+      }
+    }
 
-  const denom = params.token === 'USDT' ? 'uusdt' : 'umec';
-  const units = String(Math.floor(params.amount * 1e6));
-  if (BigInt(units) <= 0n) {
-    throw new Error('Amount is too small to send on ME Network.');
-  }
+    if (params.token === 'USDT') {
+      await ensureManagedWalletGas(meAddress);
+    }
 
-  const msgAny = encodeMsgBankSend({
-    fromAddress: meAddress,
-    toAddress: toMeAddress,
-    denom,
-    amountUnits: units,
+    const denom = params.token === 'USDT' ? 'uusdt' : 'umec';
+    const units = toMicroUnits(params.amount);
+
+    const msgAny = encodeMsgBankSend({
+      fromAddress: meAddress,
+      toAddress: toMeAddress,
+      denom,
+      amountUnits: units,
+    });
+    const { txHash } = await signAndBroadcastCosmosMsg({
+      privateKey,
+      msgAny,
+      memo: params.memo || 'TekPay ME Network Transfer',
+      feeUmec: '10000',
+      gasLimit: 250_000n,
+    });
+
+    return { txHash, fromMeAddress: meAddress, toMeAddress };
   });
-  const { txHash } = await signAndBroadcastCosmosMsg({
-    privateKey,
-    msgAny,
-    memo: params.memo || 'TekPay ME Network Transfer',
-    feeUmec: '10000',
-    gasLimit: 250_000n,
-  });
-
-  return { txHash, fromMeAddress: meAddress, toMeAddress };
 }
 
 export async function withdrawManagedMeWalletToNaira(params: {
@@ -308,93 +365,100 @@ export async function withdrawManagedMeWalletToNaira(params: {
   accountNumber: string;
   accountName: string;
 }): Promise<MeWithdrawOrder> {
-  const { meAddress, privateKey } = exportManagedMeWalletPrivateKey(params.session);
-  const amountUsdt = Number(params.amountUsdt);
-  if (!Number.isFinite(amountUsdt) || amountUsdt < ME_MIN_WITHDRAW_USDT || amountUsdt > 10_000) {
-    throw new Error(
-      `Enter a withdrawal amount between ${ME_MIN_WITHDRAW_USDT} and 10,000 USDT.`
-    );
+  const ownerKey = getOwnerKeyFromSession(params.session);
+  if (!ownerKey) {
+    throw new Error('Sign in with Google/Privy or a verified wallet to withdraw from ME Network.');
   }
+  return withUserWalletLock(ownerKey, async () => {
+    const { meAddress, privateKey } = exportManagedMeWalletPrivateKey(params.session);
+    const amountUsdt = Number(params.amountUsdt);
+    if (!Number.isFinite(amountUsdt) || amountUsdt < ME_MIN_WITHDRAW_USDT || amountUsdt > 10_000) {
+      throw new Error(
+        `Enter a withdrawal amount between ${ME_MIN_WITHDRAW_USDT} and 10,000 USDT.`
+      );
+    }
 
-  const bal = await getMeTreasuryBalances(meAddress);
-  if (bal.usdt < amountUsdt) {
-    throw new Error(
-      `Insufficient ME Network USDT in your TekPay wallet. Available: ${bal.usdt.toFixed(2)} USDT.`
-    );
-  }
+    const bal = await getMeTreasuryBalances(meAddress);
+    if (bal.usdt < amountUsdt) {
+      throw new Error(
+        `Insufficient ME Network USDT in your TekPay wallet. Available: ${bal.usdt.toFixed(2)} USDT.`
+      );
+    }
 
-  const treasury = getMeTreasuryConfig();
-  if (!treasury.evmAddress) {
-    throw new Error('ME Network bridge treasury refund address is not configured.');
-  }
+    const treasury = getMeTreasuryConfig();
+    if (!treasury.evmAddress) {
+      throw new Error('ME Network bridge treasury refund address is not configured.');
+    }
 
-  const netUsdt = Number((amountUsdt - ME_BRIDGE_FEE_USDT).toFixed(6));
-  if (netUsdt < 1) {
-    throw new Error('Amount after bridge fee must be at least 1 USDT.');
-  }
+    const netUsdt = Number((amountUsdt - ME_BRIDGE_FEE_USDT).toFixed(6));
+    if (netUsdt < 1) {
+      throw new Error('Amount after bridge fee must be at least 1 USDT.');
+    }
 
-  // 1. Ensure user's ME wallet has gas (auto-sponsored by TekPay treasury)
-  await ensureManagedWalletGas(meAddress);
+    // 1. Ensure user's ME wallet has gas (auto-sponsored by TekPay treasury)
+    await ensureManagedWalletGas(meAddress);
 
-  // 2. Get live Switch Naira quote + initiate Switch offramp to obtain BSC settlement address
-  const quote = await getSwitchOfframpQuote(Number(netUsdt.toFixed(4)));
-  const switchRef = crypto.randomUUID();
-  const off = await initiateSwitchOfframp({
-    reference: switchRef,
-    amountUsdt: Number(netUsdt.toFixed(4)),
-    bankCode: params.bankCode,
-    accountNumber: params.accountNumber,
-    accountName: params.accountName,
-    refundAddress: treasury.evmAddress,
-    callbackUrl: getCanonicalSwitchCallbackUrl(),
+    // 2. Get live Switch Naira quote + initiate Switch offramp to obtain BSC settlement address
+    const quote = await getSwitchOfframpQuote(Number(netUsdt.toFixed(4)));
+    const switchRef = crypto.randomUUID();
+    const off = await initiateSwitchOfframp({
+      reference: switchRef,
+      amountUsdt: Number(netUsdt.toFixed(4)),
+      bankCode: params.bankCode,
+      accountNumber: params.accountNumber,
+      accountName: params.accountName,
+      refundAddress: treasury.evmAddress,
+      callbackUrl: getCanonicalSwitchCallbackUrl(),
+    });
+    if (!off.depositAddress) {
+      throw new Error('Switch did not return a settlement address for Naira payout.');
+    }
+
+    // 3. Sign & broadcast MsgSendToExternal straight from the user's ME Network wallet!
+    const amountUnits = toMicroUnits(netUsdt);
+    const feeUnits = toMicroUnits(ME_BRIDGE_FEE_USDT);
+    const memo = `TKP-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+    const msgAny = encodeMsgSendToExternal({
+      sender: meAddress,
+      dest: off.depositAddress,
+      amountDenom: 'uusdt',
+      amountUnits,
+      bridgeFeeDenom: 'uusdt',
+      bridgeFeeUnits: feeUnits,
+      chainName: 'bsc',
+    });
+    const { txHash } = await signAndBroadcastCosmosMsg({
+      privateKey,
+      msgAny,
+      memo: `TekPay ${memo}`,
+    });
+
+    const now = new Date().toISOString();
+    const order: MeWithdrawOrder = {
+      reference: crypto.randomUUID(),
+      ownerKey,
+      memo,
+      treasuryMeAddress: meAddress,
+      amountUsdt,
+      bridgeFeeUsdt: ME_BRIDGE_FEE_USDT,
+      netUsdt,
+      estimatedNgn: Math.round(Number(quote.destinationAmount || 0)),
+      rate: Number(quote.rate || 0),
+      bankCode: params.bankCode,
+      bankName: params.bankName,
+      accountNumber: params.accountNumber,
+      accountName: params.accountName,
+      status: 'switch_paying',
+      meDepositTxHash: txHash,
+      receivedUusdt: toMicroUnits(amountUsdt),
+      switchReference: switchRef,
+      switchDepositAddress: off.depositAddress,
+      meBridgeTxHash: txHash,
+      error: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    saveMeWithdrawOrder(order);
+    return order;
   });
-  if (!off.depositAddress) {
-    throw new Error('Switch did not return a settlement address for Naira payout.');
-  }
-
-  // 3. Sign & broadcast MsgSendToExternal straight from the user's ME Network wallet!
-  const amountUnits = String(Math.floor(netUsdt * 1e6));
-  const feeUnits = String(Math.ceil(ME_BRIDGE_FEE_USDT * 1e6));
-  const memo = `TKP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
-  const msgAny = encodeMsgSendToExternal({
-    sender: meAddress,
-    dest: off.depositAddress,
-    amountDenom: 'uusdt',
-    amountUnits,
-    bridgeFeeDenom: 'uusdt',
-    bridgeFeeUnits: feeUnits,
-    chainName: 'bsc',
-  });
-  const { txHash } = await signAndBroadcastCosmosMsg({
-    privateKey,
-    msgAny,
-    memo: `TekPay ${memo}`,
-  });
-
-  const now = new Date().toISOString();
-  const order: MeWithdrawOrder = {
-    reference: crypto.randomUUID(),
-    memo,
-    treasuryMeAddress: meAddress,
-    amountUsdt,
-    bridgeFeeUsdt: ME_BRIDGE_FEE_USDT,
-    netUsdt,
-    estimatedNgn: Math.round(Number(quote.destinationAmount || 0)),
-    rate: Number(quote.rate || 0),
-    bankCode: params.bankCode,
-    bankName: params.bankName,
-    accountNumber: params.accountNumber,
-    accountName: params.accountName,
-    status: 'switch_paying',
-    meDepositTxHash: txHash,
-    receivedUusdt: String(Math.floor(amountUsdt * 1e6)),
-    switchReference: switchRef,
-    switchDepositAddress: off.depositAddress,
-    meBridgeTxHash: txHash,
-    error: null,
-    createdAt: now,
-    updatedAt: now,
-  };
-  saveMeWithdrawOrder(order);
-  return order;
 }

@@ -12,6 +12,11 @@ import {
   saveMeWithdrawOrder,
   type MeWithdrawOrder,
 } from '@/lib/me-cosmos-withdraw';
+import {
+  assertSameOriginRequest,
+  getOwnerKeyFromSession,
+} from '@/lib/me-managed-wallet';
+import { readSessionFromRequest } from '@/lib/session';
 import { getSwitchOfframpQuote, isSwitchConfigured } from '@/lib/switch';
 import { checkSwitchRateLimit } from '@/lib/switch-guard';
 
@@ -28,9 +33,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         configured: false,
-        treasuryMeAddress: null,
-        mecBalance: 0,
-        usdtBalance: 0,
+        gasReady: false,
         minUsdt: ME_MIN_WITHDRAW_USDT,
         bridgeFeeUsdt: ME_BRIDGE_FEE_USDT,
       });
@@ -39,13 +42,26 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       configured: true,
-      treasuryMeAddress: cfg.meAddress,
-      mecBalance: Number(bal.mec.toFixed(4)),
-      usdtBalance: Number(bal.usdt.toFixed(4)),
       gasReady: bal.mec >= 0.02,
       minUsdt: ME_MIN_WITHDRAW_USDT,
       bridgeFeeUsdt: ME_BRIDGE_FEE_USDT,
     });
+  }
+
+  const session = readSessionFromRequest(req);
+  const callerOwner = getOwnerKeyFromSession(session);
+  const existing = getMeWithdrawOrder(reference);
+  if (!existing) {
+    return NextResponse.json(
+      { ok: false, error: 'Withdrawal order not found.' },
+      { status: 404 }
+    );
+  }
+  if (existing.ownerKey && existing.ownerKey !== callerOwner) {
+    return NextResponse.json(
+      { ok: false, error: 'Sign in with the account that created this withdrawal.' },
+      { status: 403 }
+    );
   }
 
   const order = await progressMeWithdrawOrder(reference);
@@ -60,8 +76,22 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const originErr = assertSameOriginRequest(req);
+  if (originErr) {
+    return NextResponse.json({ ok: false, error: originErr }, { status: 403 });
+  }
+
   const limited = checkSwitchRateLimit(req, 'initiate', 10);
   if (limited) return limited;
+
+  const session = readSessionFromRequest(req);
+  const ownerKey = getOwnerKeyFromSession(session);
+  if (!session || !ownerKey) {
+    return NextResponse.json(
+      { ok: false, error: 'Sign in with Google/Privy or a verified wallet to start a withdrawal.' },
+      { status: 401 }
+    );
+  }
 
   if (isRailPaused('switch_offramp')) {
     return NextResponse.json(
@@ -120,11 +150,12 @@ export async function POST(req: NextRequest) {
     const quote = await getSwitchOfframpQuote(netUsdt);
 
     const reference = crypto.randomUUID();
-    const memo = `TKP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    const memo = `TKP-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
     const now = new Date().toISOString();
 
     const order: MeWithdrawOrder = {
       reference,
+      ownerKey,
       memo,
       treasuryMeAddress: cfg.meAddress,
       amountUsdt: Number(amountUsdt.toFixed(4)),
@@ -168,6 +199,20 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const originErr = assertSameOriginRequest(req);
+  if (originErr) {
+    return NextResponse.json({ ok: false, error: originErr }, { status: 403 });
+  }
+
+  const session = readSessionFromRequest(req);
+  const callerOwner = getOwnerKeyFromSession(session);
+  if (!session || !callerOwner) {
+    return NextResponse.json(
+      { ok: false, error: 'Sign in to cancel your withdrawal.' },
+      { status: 401 }
+    );
+  }
+
   const { searchParams } = new URL(req.url);
   const reference = (searchParams.get('reference') || '').trim();
   if (!reference) {
@@ -180,16 +225,31 @@ export async function DELETE(req: NextRequest) {
   if (!existing) {
     return NextResponse.json({ ok: true, cancelled: true });
   }
-  if (existing.status !== 'awaiting_me_deposit') {
+  if (existing.ownerKey && existing.ownerKey !== callerOwner) {
+    return NextResponse.json(
+      { ok: false, error: 'Only the withdrawal creator can cancel this order.' },
+      { status: 403 }
+    );
+  }
+
+  let wasCancelled = false;
+  patchMeWithdrawOrder(reference, (cur) => {
+    if (cur.status !== 'awaiting_me_deposit') {
+      return cur;
+    }
+    wasCancelled = true;
+    return {
+      ...cur,
+      status: 'cancelled',
+      updatedAt: new Date().toISOString(),
+    };
+  });
+
+  if (!wasCancelled) {
     return NextResponse.json(
       { ok: false, error: 'Transfer already detected and cannot be cancelled.' },
       { status: 409 }
     );
   }
-  patchMeWithdrawOrder(reference, (cur) => ({
-    ...cur,
-    status: 'cancelled',
-    updatedAt: new Date().toISOString(),
-  }));
   return NextResponse.json({ ok: true, cancelled: true });
 }

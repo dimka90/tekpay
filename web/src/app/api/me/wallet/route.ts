@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getManagedMeWalletOverview } from '@/lib/me-managed-wallet';
+import {
+  getManagedMeWalletOverview,
+  getOwnerKeyFromSession,
+} from '@/lib/me-managed-wallet';
 import { readSessionFromRequest } from '@/lib/session';
 
 export const runtime = 'nodejs';
@@ -7,9 +10,13 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   const session = readSessionFromRequest(req);
-  if (!session || session.provider === 'guest') {
+  if (!session || !getOwnerKeyFromSession(session)) {
     return NextResponse.json(
-      { ok: false, authenticated: false, error: 'Sign in to access your ME Network wallet.' },
+      {
+        ok: false,
+        authenticated: false,
+        error: 'Sign in with Google/Privy or a verified wallet to access your ME Network wallet.',
+      },
       { status: 401 }
     );
   }

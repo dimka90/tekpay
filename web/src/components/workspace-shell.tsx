@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   Building2,
@@ -84,6 +84,24 @@ export function WorkspaceShell({
   const [exportKey, setExportKey] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
+
+  // Auto-hide revealed private key after 30s and clear on unmount
+  useEffect(() => {
+    if (!exportKey) return;
+    const timer = window.setTimeout(() => {
+      setExportKey(null);
+      setCopiedKey(false);
+    }, 30_000);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [exportKey]);
+
+  useEffect(() => {
+    return () => {
+      setExportKey(null);
+    };
+  }, []);
 
   const displayWalletAddr = managedMeAddress || address;
 
@@ -440,8 +458,8 @@ export function WorkspaceShell({
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]"
           onClick={() => {
+            if (exportKey) return;
             setExportOpen(false);
-            setExportKey(null);
           }}
         >
           <div

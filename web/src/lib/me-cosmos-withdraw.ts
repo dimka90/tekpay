@@ -31,6 +31,7 @@ export type MeWithdrawStatus =
 
 export interface MeWithdrawOrder {
   reference: string;
+  ownerKey?: string | null;
   memo: string;
   treasuryMeAddress: string;
   amountUsdt: number;
@@ -353,6 +354,28 @@ export async function getMeTreasuryBalances(meAddress: string): Promise<{
   }
 }
 
+export function toMicroUnits(amount: number): string {
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new Error('Amount must be a positive number.');
+  }
+  const units = Math.round(amount * 1e6);
+  if (units <= 0) {
+    throw new Error('Amount is too small.');
+  }
+  return String(units);
+}
+
+let treasuryQueue: Promise<unknown> = Promise.resolve();
+
+export function withTreasuryLock<T>(fn: () => Promise<T>): Promise<T> {
+  const next = treasuryQueue.then(fn, fn);
+  treasuryQueue = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
+
 export async function buildSignedSendToExternalTx(params: {
   destBscAddress: string;
   netUsdt: number;
@@ -365,11 +388,8 @@ export async function buildSignedSendToExternalTx(params: {
   }
 
   const bridgeFee = params.bridgeFeeUsdt ?? ME_BRIDGE_FEE_USDT;
-  const amountUnits = String(Math.floor(params.netUsdt * 1e6));
-  const feeUnits = String(Math.ceil(bridgeFee * 1e6));
-  if (BigInt(amountUnits) <= 0n) {
-    throw new Error('Net withdrawal amount after bridge fee must be positive.');
-  }
+  const amountUnits = toMicroUnits(params.netUsdt);
+  const feeUnits = toMicroUnits(bridgeFee);
 
   const { accountNumber, sequence } = await getMeAccountAuth(cfg.meAddress);
   const msgAny = encodeMsgSendToExternal({
@@ -507,21 +527,23 @@ export async function broadcastMeSendToExternal(params: {
   bridgeFeeUsdt?: number;
   memo?: string;
 }): Promise<{ txHash: string }> {
-  const { txBytesBase64 } = await buildSignedSendToExternalTx(params);
-  const res = await meHubRequest<{
-    tx_response?: { code?: number; txhash?: string; raw_log?: string };
-  }>('POST', '/cosmos/tx/v1beta1/txs', {
-    tx_bytes: txBytesBase64,
-    mode: 'BROADCAST_MODE_SYNC',
+  return withTreasuryLock(async () => {
+    const { txBytesBase64 } = await buildSignedSendToExternalTx(params);
+    const res = await meHubRequest<{
+      tx_response?: { code?: number; txhash?: string; raw_log?: string };
+    }>('POST', '/cosmos/tx/v1beta1/txs', {
+      tx_bytes: txBytesBase64,
+      mode: 'BROADCAST_MODE_SYNC',
+    });
+    const txResp = res.tx_response;
+    if (!txResp?.txhash) {
+      throw new Error('ME Hub did not return a transaction hash.');
+    }
+    if (txResp.code && txResp.code !== 0) {
+      throw new Error(txResp.raw_log || `ME Hub rejected bridge tx (code ${txResp.code}).`);
+    }
+    return { txHash: txResp.txhash };
   });
-  const txResp = res.tx_response;
-  if (!txResp?.txhash) {
-    throw new Error('ME Hub did not return a transaction hash.');
-  }
-  if (txResp.code && txResp.code !== 0) {
-    throw new Error(txResp.raw_log || `ME Hub rejected bridge tx (code ${txResp.code}).`);
-  }
-  return { txHash: txResp.txhash };
 }
 
 // ---------------------------------------------------------------------------
@@ -551,11 +573,19 @@ export async function findMatchingMeUsdtDeposit(params: {
   const txs = res.txs || [];
   const responses = res.tx_responses || [];
   const targetMemo = params.memo.trim().toUpperCase();
-  const minUnits = BigInt(Math.floor(params.minUsdt * 1e6 * 0.995)); // allow 0.5% tolerance
+  const minUnits = BigInt(Math.round(params.minUsdt * 1e6 * 0.995)); // allow 0.5% tolerance
+
+  // Prevent deposit replay: never match a txHash already claimed by another order
+  const existingOrders = loadOrders();
+  const claimedHashes = new Set<string>();
+  for (const ord of existingOrders.values()) {
+    if (ord.meDepositTxHash) claimedHashes.add(ord.meDepositTxHash.toUpperCase());
+  }
 
   for (let i = 0; i < txs.length; i++) {
     const resp = responses[i];
     if (!resp?.txhash || (resp.code && resp.code !== 0)) continue;
+    if (claimedHashes.has(resp.txhash.toUpperCase())) continue;
     const body = txs[i]?.body;
     const memo = String(body?.memo || '').trim().toUpperCase();
     if (!memo.includes(targetMemo)) continue;
