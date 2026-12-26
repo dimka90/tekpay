@@ -3,6 +3,7 @@ import { requireAdminAuth } from '@/lib/admin';
 import { listAllSwitchOnrampOrders } from '@/lib/bsc-auto-bridge';
 import { listAllHandles } from '@/lib/handles';
 import { listAllMeWithdrawOrders } from '@/lib/me-cosmos-withdraw';
+import { canonicalWalletKey } from '@/lib/me-tx-intents';
 import { explorerTxUrl } from '@/lib/me-network';
 import { listAllShopOrders } from '@/lib/orders';
 import { listAllPilotClaims, sanitizePublicClaim } from '@/lib/pilot-claims';
@@ -60,7 +61,7 @@ export async function GET(req: NextRequest) {
   >();
 
   const ensureWallet = (addr: string, createdAt: string) => {
-    const key = addr.trim().toLowerCase();
+    const key = canonicalWalletKey(addr) || addr.trim().toLowerCase();
     let row = walletMap.get(key);
     if (!row) {
       row = {

@@ -72,6 +72,8 @@ export function WorkspaceShell({
   const {
     address,
     managedMeAddress,
+    managedMeUsdtBalance,
+    managedMeMecBalance,
     exportBrowserMeKey,
     importBrowserMeKey,
     email,
@@ -89,6 +91,7 @@ export function WorkspaceShell({
   const [importInput, setImportInput] = useState('');
   const [importBusy, setImportBusy] = useState(false);
   const [importSuccess, setImportSuccess] = useState<string | null>(null);
+  const [confirmOverwrite, setConfirmOverwrite] = useState(false);
 
   // Auto-hide revealed private key after 30s and clear on unmount
   useEffect(() => {
@@ -134,6 +137,15 @@ export function WorkspaceShell({
   async function handleImportMeKey() {
     setExportError(null);
     setImportSuccess(null);
+    const hasFunds =
+      (Number(managedMeUsdtBalance) || 0) > 0 || (Number(managedMeMecBalance) || 0) > 0;
+    if (hasFunds && !confirmOverwrite) {
+      setConfirmOverwrite(true);
+      setExportError(
+        'Your current browser ME wallet has funds. Export your current key first, then click "Confirm Replace" to overwrite it.'
+      );
+      return;
+    }
     setImportBusy(true);
     try {
       const res = await importBrowserMeKey(importInput);
@@ -142,6 +154,7 @@ export function WorkspaceShell({
       } else {
         setImportInput('');
         setExportKey(null);
+        setConfirmOverwrite(false);
         setImportSuccess(`Restored ME Wallet ${res.meAddress?.slice(0, 10)}…${res.meAddress?.slice(-6)}`);
       }
     } finally {
@@ -574,7 +587,7 @@ export function WorkspaceShell({
                   onClick={() => void handleImportMeKey()}
                   className="shrink-0 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f3f5f8] disabled:opacity-45 cursor-pointer"
                 >
-                  {importBusy ? 'Importing…' : 'Import'}
+                  {importBusy ? 'Importing…' : confirmOverwrite ? 'Confirm Replace' : 'Import'}
                 </button>
               </div>
             </div>

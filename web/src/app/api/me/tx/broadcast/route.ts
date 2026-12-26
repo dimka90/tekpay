@@ -1,8 +1,7 @@
-import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   broadcastSignedCosmosTxBytes,
-  ME_BRIDGE_FEE_USDT,
+  getMeWithdrawOrder,
   saveMeWithdrawOrder,
   toMicroUnits,
   type MeWithdrawOrder,
@@ -11,6 +10,10 @@ import {
   assertSameOriginRequest,
   getOwnerKeyFromSession,
 } from '@/lib/me-managed-wallet';
+import {
+  markPreparedWithdrawIntentConsumed,
+  peekPreparedWithdrawIntent,
+} from '@/lib/me-tx-intents';
 import { readSessionFromRequest } from '@/lib/session';
 import { checkSwitchRateLimit } from '@/lib/switch-guard';
 
@@ -19,7 +22,9 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Zero-custody broadcast endpoint: relays a browser-signed Cosmos TxRaw (base64)
- * to ME Hub Mainnet and optionally records a Naira withdrawal order for live polling.
+ * to ME Hub Mainnet. If `switchReference` is provided, loads the authoritative
+ * server-side prepared intent (never trusting client financial metadata) and
+ * enforces single-use idempotency.
  */
 export async function POST(req: NextRequest) {
   const originErr = assertSameOriginRequest(req);
@@ -41,20 +46,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       txBytesBase64?: string;
-      withdrawMeta?: {
-        senderMeAddress: string;
-        memo: string;
-        amountUsdt: number;
-        netUsdt: number;
-        estimatedNgn: number;
-        rate: number;
-        bankCode: string;
-        bankName: string;
-        accountNumber: string;
-        accountName: string;
-        switchReference: string;
-        switchDepositAddress: string;
-      };
+      switchReference?: string;
     };
 
     const txBytesBase64 = String(body.txBytesBase64 || '').trim();
@@ -65,31 +57,55 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const switchRef = typeof body.switchReference === 'string' ? body.switchReference.trim() : '';
+    let intent = null;
+    if (switchRef) {
+      intent = peekPreparedWithdrawIntent(switchRef);
+      if (!intent) {
+        return NextResponse.json(
+          { ok: false, error: 'Prepared withdrawal session expired or not found.' },
+          { status: 404 }
+        );
+      }
+      if (intent.ownerKey !== ownerKey) {
+        return NextResponse.json(
+          { ok: false, error: 'Withdrawal intent belongs to another account.' },
+          { status: 403 }
+        );
+      }
+      if (intent.consumed || getMeWithdrawOrder(switchRef)) {
+        return NextResponse.json(
+          { ok: false, error: 'This withdrawal has already been broadcast.' },
+          { status: 409 }
+        );
+      }
+    }
+
     const { txHash } = await broadcastSignedCosmosTxBytes(txBytesBase64);
 
     let order: MeWithdrawOrder | null = null;
-    if (body.withdrawMeta) {
-      const m = body.withdrawMeta;
+    if (intent) {
+      markPreparedWithdrawIntentConsumed(intent.switchReference);
       const now = new Date().toISOString();
       order = {
-        reference: crypto.randomUUID(),
-        ownerKey,
-        memo: m.memo,
-        treasuryMeAddress: m.senderMeAddress,
-        amountUsdt: m.amountUsdt,
-        bridgeFeeUsdt: ME_BRIDGE_FEE_USDT,
-        netUsdt: m.netUsdt,
-        estimatedNgn: m.estimatedNgn,
-        rate: m.rate,
-        bankCode: m.bankCode,
-        bankName: m.bankName,
-        accountNumber: m.accountNumber,
-        accountName: m.accountName,
+        reference: intent.switchReference,
+        ownerKey: intent.ownerKey,
+        memo: intent.memo,
+        treasuryMeAddress: intent.senderMeAddress,
+        amountUsdt: intent.amountUsdt,
+        bridgeFeeUsdt: intent.bridgeFeeUsdt,
+        netUsdt: intent.netUsdt,
+        estimatedNgn: intent.estimatedNgn,
+        rate: intent.rate,
+        bankCode: intent.bankCode,
+        bankName: intent.bankName,
+        accountNumber: intent.accountNumber,
+        accountName: intent.accountName,
         status: 'switch_paying',
         meDepositTxHash: txHash,
-        receivedUusdt: toMicroUnits(m.amountUsdt),
-        switchReference: m.switchReference,
-        switchDepositAddress: m.switchDepositAddress,
+        receivedUusdt: toMicroUnits(intent.amountUsdt),
+        switchReference: intent.switchReference,
+        switchDepositAddress: intent.switchDepositAddress,
         meBridgeTxHash: txHash,
         error: null,
         createdAt: now,

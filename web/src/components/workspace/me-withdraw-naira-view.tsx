@@ -330,20 +330,7 @@ export function MeWithdrawNairaView() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             txBytesBase64,
-            withdrawMeta: {
-              senderMeAddress: browserWallet.meAddress,
-              memo: prep.memo,
-              amountUsdt: num,
-              netUsdt: prep.netUsdt,
-              estimatedNgn: prep.estimatedNgn,
-              rate: prep.rate,
-              bankCode: selectedBank.code,
-              bankName: selectedBank.name,
-              accountNumber: accountNumber.replace(/\D/g, ''),
-              accountName,
-              switchReference: prep.switchReference,
-              switchDepositAddress: prep.switchDepositAddress,
-            },
+            switchReference: prep.switchReference,
           }),
         });
         const bc = await bcRes.json();

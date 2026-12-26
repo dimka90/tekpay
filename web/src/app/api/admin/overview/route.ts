@@ -10,6 +10,7 @@ import {
 } from '@/lib/bsc-auto-bridge';
 import { listAllHandles } from '@/lib/handles';
 import { listAllMeWithdrawOrders } from '@/lib/me-cosmos-withdraw';
+import { canonicalWalletKey } from '@/lib/me-tx-intents';
 import { listAllShopOrders } from '@/lib/orders';
 import { getPilotConfig, listAllPilotClaims } from '@/lib/pilot-claims';
 import { isSwitchConfigured } from '@/lib/switch';
@@ -175,21 +176,20 @@ export async function GET(req: NextRequest) {
   }
 
   const uniqueUsers = new Set<string>();
-  for (const u of listAllRegisteredUsers()) uniqueUsers.add(u.address.toLowerCase());
-  for (const h of handles) if (h.wallet) uniqueUsers.add(h.wallet.toLowerCase());
-  for (const s of shops) if (s.ownerWallet) uniqueUsers.add(s.ownerWallet.toLowerCase());
-  for (const o of switchOrders) {
-    const w = o.userDestHex || o.userDestMe;
-    if (w) uniqueUsers.add(w.toLowerCase());
-  }
+  const addCanonicalUser = (addr: string | null | undefined) => {
+    const key = canonicalWalletKey(addr);
+    if (key) uniqueUsers.add(key);
+  };
+  for (const u of listAllRegisteredUsers()) addCanonicalUser(u.address);
+  for (const h of handles) addCanonicalUser(h.wallet);
+  for (const s of shops) addCanonicalUser(s.ownerWallet);
+  for (const o of switchOrders) addCanonicalUser(o.userDestHex || o.userDestMe);
   for (const o of shopOrders) {
-    if (o.merchantWallet) uniqueUsers.add(o.merchantWallet.toLowerCase());
-    if (o.payerWallet) uniqueUsers.add(o.payerWallet.toLowerCase());
+    addCanonicalUser(o.merchantWallet);
+    addCanonicalUser(o.payerWallet);
   }
-  for (const c of claims) if (c.payoutWallet) uniqueUsers.add(c.payoutWallet.toLowerCase());
-  for (const w of listAllMeWithdrawOrders()) {
-    if (w.treasuryMeAddress) uniqueUsers.add(w.treasuryMeAddress.toLowerCase());
-  }
+  for (const c of claims) addCanonicalUser(c.payoutWallet);
+  for (const w of listAllMeWithdrawOrders()) addCanonicalUser(w.treasuryMeAddress);
 
   return NextResponse.json({
     ok: true,

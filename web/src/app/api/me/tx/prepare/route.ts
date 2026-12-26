@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { parseMeBridgeDestination } from '@/lib/me-bridge';
 import {
   getMeAccountAuth,
+  getMeTreasuryBalances,
   getMeTreasuryConfig,
   ME_BRIDGE_FEE_USDT,
   ME_MIN_WITHDRAW_USDT,
@@ -12,6 +13,11 @@ import {
   ensureManagedWalletGas,
   getOwnerKeyFromSession,
 } from '@/lib/me-managed-wallet';
+import {
+  canSponsorGasForOwner,
+  recordGasSponsorForOwner,
+  savePreparedWithdrawIntent,
+} from '@/lib/me-tx-intents';
 import { readSessionFromRequest } from '@/lib/session';
 import { getSwitchOfframpQuote, initiateSwitchOfframp } from '@/lib/switch';
 import { checkSwitchRateLimit, getCanonicalSwitchCallbackUrl } from '@/lib/switch-guard';
@@ -21,10 +27,10 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Zero-custody prepare endpoint for browser-signed ME Network Mainnet transactions:
- * 1. Sponsors 0.015 MEC gas if the user's self-custodial me1... wallet needs gas.
+ * 1. Verifies sender has on-chain USDT before sponsoring 0.015 MEC gas (anti-Sybil + daily cap).
  * 2. Returns Cosmos accountNumber & sequence for browser SIGN_MODE_DIRECT signing.
- * 3. For Naira bank cashouts, initiates Switch offramp and returns the BSC settlement address.
- * Never receives or stores user private keys.
+ * 3. For Naira cashouts, initiates Switch offramp and persists a server-side prepare intent
+ *    keyed by switchReference + ownerKey so broadcast never trusts client financial metadata.
  */
 export async function POST(req: NextRequest) {
   const originErr = assertSameOriginRequest(req);
@@ -35,7 +41,8 @@ export async function POST(req: NextRequest) {
   if (limited) return limited;
 
   const session = readSessionFromRequest(req);
-  if (!session || !getOwnerKeyFromSession(session)) {
+  const ownerKey = getOwnerKeyFromSession(session);
+  if (!session || !ownerKey) {
     return NextResponse.json(
       { ok: false, error: 'Sign in with Google/Privy or a verified wallet first.' },
       { status: 401 }
@@ -62,12 +69,7 @@ export async function POST(req: NextRequest) {
       );
     }
     const senderMeAddress = parsedSender.dest.meAddress;
-
-    if (body.sponsorGas !== false) {
-      await ensureManagedWalletGas(senderMeAddress);
-    }
-
-    const auth = await getMeAccountAuth(senderMeAddress);
+    const senderBal = await getMeTreasuryBalances(senderMeAddress);
 
     if (body.kind === 'withdraw_naira') {
       const amountUsdt = Number(body.amountUsdt);
@@ -80,6 +82,47 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
+      if (senderBal.usdt < amountUsdt) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: `Insufficient ME Network USDT. Available: ${senderBal.usdt.toFixed(2)} USDT.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    // Anti-Sybil gas sponsorship: only sponsor if sender actually holds >= 0.5 USDT and under daily cap
+    if (body.sponsorGas !== false && senderBal.mec < 0.011) {
+      if (senderBal.usdt < 0.5) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: 'Deposit at least 0.50 USDT on ME Network before requesting gas sponsorship.',
+          },
+          { status: 400 }
+        );
+      }
+      if (!canSponsorGasForOwner(ownerKey)) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: 'Daily gas sponsorship limit reached for this account. Try again tomorrow or hold 0.01 MEC.',
+          },
+          { status: 429 }
+        );
+      }
+      const sp = await ensureManagedWalletGas(senderMeAddress);
+      if (sp.sponsored) {
+        recordGasSponsorForOwner(ownerKey);
+      }
+    }
+
+    const auth = await getMeAccountAuth(senderMeAddress);
+
+    if (body.kind === 'withdraw_naira') {
+      const amountUsdt = Number(body.amountUsdt);
       const bankCode = String(body.bankCode || '').trim();
       const bankName = String(body.bankName || '').trim() || 'Nigerian Bank';
       const accountNumber = String(body.accountNumber || '').replace(/\D/g, '');
@@ -119,6 +162,25 @@ export async function POST(req: NextRequest) {
       }
 
       const memo = `TKP-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+      const estimatedNgn = Math.round(quote.destinationAmount);
+
+      savePreparedWithdrawIntent({
+        switchReference: switchRef,
+        ownerKey,
+        senderMeAddress,
+        memo,
+        amountUsdt,
+        netUsdt,
+        bridgeFeeUsdt: ME_BRIDGE_FEE_USDT,
+        estimatedNgn,
+        rate: quote.rate,
+        bankCode,
+        bankName,
+        accountNumber,
+        accountName,
+        switchDepositAddress: off.depositAddress,
+      });
+
       return NextResponse.json({
         ok: true,
         accountNumber: auth.accountNumber.toString(),
@@ -127,7 +189,7 @@ export async function POST(req: NextRequest) {
         switchDepositAddress: off.depositAddress,
         netUsdt,
         bridgeFeeUsdt: ME_BRIDGE_FEE_USDT,
-        estimatedNgn: Math.round(quote.destinationAmount),
+        estimatedNgn,
         rate: quote.rate,
         memo,
       });

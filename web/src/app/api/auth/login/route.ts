@@ -7,6 +7,7 @@ import {
   createSignedSessionToken,
   verifySignedNonce,
 } from '@/lib/session';
+import { checkSwitchRateLimit } from '@/lib/switch-guard';
 import { recordUserSignIn } from '@/lib/users';
 
 const DEMO_ADDRESS = '0x464Ea006F1D76a737Da56B576143aaEC97440089';
@@ -20,6 +21,9 @@ function deriveDeterministicWallet(email: string): Address {
 }
 
 export async function POST(req: NextRequest) {
+  const limited = checkSwitchRateLimit(req, 'initiate', 25);
+  if (limited) return limited;
+
   try {
     const body = (await req.json()) as {
       provider?: 'wallet' | 'privy' | 'email' | 'guest';
