@@ -246,7 +246,24 @@ export function MultichainDepositView() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [polling, setPolling] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const detectedAtRef = useRef<number | null>(null);
   const loggedRefs = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!session) {
+      detectedAtRef.current = null;
+      return;
+    }
+    const isProcessing =
+      session.switchStatus === 'processing' ||
+      (session.switchStatus === 'completed' && session.bridgeStatus !== 'bridged');
+    if (isProcessing && !detectedAtRef.current) {
+      detectedAtRef.current = Date.now();
+    }
+    const tick = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(tick);
+  }, [session]);
 
   async function handleCancelSession() {
     if (!session) return;
@@ -479,6 +496,32 @@ export function MultichainDepositView() {
       );
     }
 
+    const isProcessingNow =
+      session.switchStatus === 'processing' ||
+      (session.switchStatus === 'completed' && session.bridgeStatus !== 'bridged');
+
+    let countdownLabel: string | null = null;
+    if (isProcessingNow && detectedAtRef.current) {
+      const estTotal = Math.max(30, session.timeEstimate || 45);
+      const elapsed = Math.floor((nowMs - detectedAtRef.current) / 1000);
+      const rem = Math.max(0, estTotal - elapsed);
+      countdownLabel = rem > 0 ? `Est. ~${rem}s` : 'Finalizing…';
+    } else if (session.deadline) {
+      const remSec = Math.max(0, Math.floor((Date.parse(session.deadline) - nowMs) / 1000));
+      if (Number.isFinite(remSec)) {
+        const h = Math.floor(remSec / 3600);
+        const m = Math.floor((remSec % 3600) / 60);
+        const s = remSec % 60;
+        const pad = (n: number) => String(n).padStart(2, '0');
+        countdownLabel =
+          remSec <= 0
+            ? 'Expired'
+            : h > 0
+              ? `Valid ${h}h ${pad(m)}m`
+              : `Expires ${pad(m)}:${pad(s)}`;
+      }
+    }
+
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-2">
@@ -490,9 +533,16 @@ export function MultichainDepositView() {
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Change network or amount</span>
           </button>
-          <span className="rounded-full border border-[#e2e8f0] bg-[#f8f9fb] px-2.5 py-0.5 text-[11px] font-semibold text-[#334155]">
-            {session.chain} · {session.token}
-          </span>
+          <div className="flex items-center gap-1.5">
+            {countdownLabel && (
+              <span className="rounded-full border border-[#e2e8f0] bg-white px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#0f4c81] tabular-nums">
+                {countdownLabel}
+              </span>
+            )}
+            <span className="rounded-full border border-[#e2e8f0] bg-[#f8f9fb] px-2.5 py-0.5 text-[11px] font-semibold text-[#334155]">
+              {session.chain} · {session.token}
+            </span>
+          </div>
         </div>
 
         <div className="rounded-2xl border border-[#e6eaf0] bg-[#f8f9fb] p-4 flex flex-col sm:flex-row items-center gap-4">
