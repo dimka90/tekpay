@@ -9,6 +9,7 @@ import {
   listAllSwitchOnrampOrders,
 } from '@/lib/bsc-auto-bridge';
 import { listAllHandles } from '@/lib/handles';
+import { listAllMeWithdrawOrders } from '@/lib/me-cosmos-withdraw';
 import { listAllShopOrders } from '@/lib/orders';
 import { getPilotConfig, listAllPilotClaims } from '@/lib/pilot-claims';
 import { isSwitchConfigured } from '@/lib/switch';
@@ -20,6 +21,7 @@ import {
 import { sanitizeTrustedExplorerUrl } from '@/lib/switch-guard';
 import { listAllMerchantShops } from '@/lib/shops';
 import { getTestnetRelayerHealth } from '@/lib/testnet-relayer';
+import { listAllRegisteredUsers } from '@/lib/users';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -172,11 +174,29 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  const uniqueUsers = new Set<string>();
+  for (const u of listAllRegisteredUsers()) uniqueUsers.add(u.address.toLowerCase());
+  for (const h of handles) if (h.wallet) uniqueUsers.add(h.wallet.toLowerCase());
+  for (const s of shops) if (s.ownerWallet) uniqueUsers.add(s.ownerWallet.toLowerCase());
+  for (const o of switchOrders) {
+    const w = o.userDestHex || o.userDestMe;
+    if (w) uniqueUsers.add(w.toLowerCase());
+  }
+  for (const o of shopOrders) {
+    if (o.merchantWallet) uniqueUsers.add(o.merchantWallet.toLowerCase());
+    if (o.payerWallet) uniqueUsers.add(o.payerWallet.toLowerCase());
+  }
+  for (const c of claims) if (c.payoutWallet) uniqueUsers.add(c.payoutWallet.toLowerCase());
+  for (const w of listAllMeWithdrawOrders()) {
+    if (w.treasuryMeAddress) uniqueUsers.add(w.treasuryMeAddress.toLowerCase());
+  }
+
   return NextResponse.json({
     ok: true,
     mode: isSwitchConfigured() ? 'live+testnet' : 'testnet',
     switches,
     totals: {
+      usersCount: uniqueUsers.size,
       totalCompletedOrders: completedSwitch.length + completedShop.length,
       totalVolumeUsd: Number((switchVolUsd + shopVolUsd).toFixed(2)),
       switchOrdersCount: switchOrders.length,

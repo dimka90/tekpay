@@ -662,6 +662,12 @@ export function getMeWithdrawOrder(reference: string): MeWithdrawOrder | null {
   return loadOrders().get(reference) || null;
 }
 
+export function listAllMeWithdrawOrders(): MeWithdrawOrder[] {
+  return [...loadOrders().values()].sort(
+    (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+  );
+}
+
 export function saveMeWithdrawOrder(order: MeWithdrawOrder): MeWithdrawOrder {
   const map = loadOrders();
   map.set(order.reference, order);

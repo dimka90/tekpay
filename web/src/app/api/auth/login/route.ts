@@ -7,6 +7,7 @@ import {
   createSignedSessionToken,
   verifySignedNonce,
 } from '@/lib/session';
+import { recordUserSignIn } from '@/lib/users';
 
 const DEMO_ADDRESS = '0x464Ea006F1D76a737Da56B576143aaEC97440089';
 
@@ -65,6 +66,14 @@ export async function POST(req: NextRequest) {
         verifiedSignature: true,
       });
 
+      recordUserSignIn({
+        address: checksumAddress,
+        email: null,
+        provider: 'wallet',
+        meId: session.meId,
+        verified: true,
+      });
+
       const res = NextResponse.json({ ok: true, session });
       attachSessionCookie(res, token, req);
       return res;
@@ -84,6 +93,13 @@ export async function POST(req: NextRequest) {
         email: body.email?.trim() || null,
         meId: `MEID:${checksumAddress.slice(2, 6).toUpperCase()}:${checksumAddress.slice(-4).toUpperCase()}`,
         verifiedSignature: true,
+      });
+      recordUserSignIn({
+        address: checksumAddress,
+        email: session.email,
+        provider: 'privy',
+        meId: session.meId,
+        verified: true,
       });
       const res = NextResponse.json({ ok: true, session });
       attachSessionCookie(res, token, req);
@@ -105,6 +121,13 @@ export async function POST(req: NextRequest) {
         email,
         meId: `MEID:EMAIL:${derivedAddr.slice(-4).toUpperCase()}`,
         verifiedSignature: false,
+      });
+      recordUserSignIn({
+        address: derivedAddr,
+        email,
+        provider: 'email',
+        meId: session.meId,
+        verified: false,
       });
       const res = NextResponse.json({ ok: true, session });
       attachSessionCookie(res, token, req);
