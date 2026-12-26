@@ -140,6 +140,7 @@ export function InlineMetaEarthBridgePanel({
   const {
     address,
     authMode,
+    managedMeAddress,
     mainnetUsdtBalance,
     mainnetUsdcBalance,
     mainnetMecBalance,
@@ -183,7 +184,7 @@ export function InlineMetaEarthBridgePanel({
     address && (authMode === 'wallet' || authMode === 'privy')
   );
   const activeWalletKey = chain === 'tron' ? tronAddress || address : address;
-  const userMeAddress = address ? hexToMeBech32(address) : null;
+  const userMeAddress = managedMeAddress || (address ? hexToMeBech32(address) : null);
 
   useEffect(() => {
     if (!userMeAddress) {

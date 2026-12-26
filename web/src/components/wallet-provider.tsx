@@ -538,7 +538,13 @@ function CoreWalletProvider({
       void refreshBalances();
     }, 45_000);
     return () => window.clearInterval(timer);
-  }, [address, authMode, refreshBalances]);
+  }, [
+    address,
+    authMode,
+    activeServerSession?.address,
+    activeServerSession?.email,
+    refreshBalances,
+  ]);
 
   const ensureMeNetwork = useCallback(async (): Promise<boolean> => {
     if (authMode === 'privy' && privySwitchChain) {
@@ -883,6 +889,10 @@ function CoreWalletProvider({
     setMainnetUsdtBalance('0.00');
     setMainnetUsdcBalance('0.00');
     setMainnetMecBalance('0.0000');
+    setManagedMeAddress(null);
+    setManagedMeUsdtBalance('0.00');
+    setManagedMeMecBalance('0.0000');
+    setManagedMeGasSponsored(false);
     setActivities([]);
     setStatusMessage(null);
 
