@@ -415,24 +415,33 @@ export function MeWithdrawNairaView() {
           ? 'Deposit received — sending payout to your bank…'
           : `Waiting for ${order.amountUsdt.toFixed(2)} USDT with memo ${order.memo}…`;
 
+    const isAwaitingExternalDeposit = order.status === 'awaiting_me_deposit';
+
     return (
       <div className="p-5 sm:p-6 space-y-4">
         <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => void handleCancel()}
-            disabled={order.status !== 'awaiting_me_deposit' || cancelling}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-[#525d6d] hover:text-[#0f172a] disabled:opacity-40 cursor-pointer"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Change bank or amount</span>
-          </button>
+          {isAwaitingExternalDeposit ? (
+            <button
+              type="button"
+              onClick={() => void handleCancel()}
+              disabled={cancelling}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#525d6d] hover:text-[#0f172a] disabled:opacity-40 cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Change bank or amount</span>
+            </button>
+          ) : (
+            <span className="text-xs font-semibold text-[#0f172a]">
+              Bank payout in progress
+            </span>
+          )}
           <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
             ₦{order.estimatedNgn.toLocaleString('en-US')} → {order.bankName}
           </span>
         </div>
 
-        <div className="rounded-2xl border border-[#e6eaf0] bg-[#f8f9fb] p-4 flex flex-col sm:flex-row items-center gap-4">
+        {isAwaitingExternalDeposit ? (
+          <div className="rounded-2xl border border-[#e6eaf0] bg-[#f8f9fb] p-4 flex flex-col sm:flex-row items-center gap-4">
           {qrDataUrl && (
             <div className="shrink-0 rounded-xl border border-[#e2e8f0] bg-white p-2">
               <img src={qrDataUrl} alt="ME Network treasury QR" className="h-[132px] w-[132px]" />
@@ -508,6 +517,26 @@ export function MeWithdrawNairaView() {
             </div>
           </div>
         </div>
+        ) : (
+          <div className="rounded-2xl border border-[#e6eaf0] bg-[#f8f9fb] p-4 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#64748b]">Recipient</span>
+              <span className="font-semibold text-[#0f172a]">{order.accountName}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#64748b]">Bank</span>
+              <span className="font-mono text-[#0f172a]">
+                {order.bankName} · {order.accountNumber}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#64748b]">Amount</span>
+              <span className="font-semibold text-[#0f172a] tabular-nums">
+                {order.amountUsdt.toFixed(2)} USDT → ₦{order.estimatedNgn.toLocaleString('en-US')}
+              </span>
+            </div>
+          </div>
+        )}
 
         {order.error && (
           <div className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-xs text-[#991b1b]">
@@ -528,7 +557,13 @@ export function MeWithdrawNairaView() {
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#0d1117] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1f2937] disabled:opacity-60 cursor-pointer"
             >
               <RefreshCw className={`h-3 w-3 ${polling ? 'animate-spin' : ''}`} />
-              <span>{polling ? 'Checking…' : 'I have sent it'}</span>
+              <span>
+                {polling
+                  ? 'Checking…'
+                  : isAwaitingExternalDeposit
+                    ? 'I have sent it'
+                    : 'Check status'}
+              </span>
             </button>
             {order.status === 'awaiting_me_deposit' && (
               <button
