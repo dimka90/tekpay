@@ -514,10 +514,12 @@ function CoreWalletProvider({
               setMainnetMecBalance(m);
               setManagedMeGasSponsored(true);
             }
-            if (selfRes.ok && selfData?.ok && Array.isArray(selfData.txs) && selfData.txs.length > 0) {
+            if (selfRes.ok && selfData?.ok && Array.isArray(selfData.txs)) {
               setActivities((prev) => {
-                const merged = mergeActivityLists(prev, selfData.txs!);
-                writeStoredActivities(address, merged);
+                // Keep only transactions belonging to the active self-custodial ME wallet
+                const localOnly = prev.filter((a) => !a.id.startsWith('me-'));
+                const merged = mergeActivityLists(localOnly, selfData.txs!);
+                writeStoredActivities(selfCustodyAddr!, merged);
                 return merged;
               });
             }
@@ -526,38 +528,6 @@ function CoreWalletProvider({
           }
         } else {
           clearManaged();
-        }
-
-        // Also check legacy Privy-derived ME address separately so older funds are visible without confusing spendable balance
-        const res = await fetch(
-          `/api/me/account?wallet=${encodeURIComponent(address)}`,
-          { cache: 'no-store' }
-        );
-        const data = (await res.json()) as {
-          ok?: boolean;
-          live?: boolean;
-          mainnet?: { usdt?: string; usdc?: string; mec?: string };
-          txs?: ActivityEntry[];
-        };
-        if (res.ok && data?.ok && data.live && data.mainnet) {
-          const legacyUsdt = data.mainnet.usdt || '0.00';
-          setLegacyMainnetUsdtBalance(legacyUsdt);
-          if (!selfCustodyAddr) {
-            setMainnetUsdtBalance(legacyUsdt);
-            if (typeof data.mainnet.usdc === 'string') {
-              setMainnetUsdcBalance(data.mainnet.usdc);
-            }
-            if (typeof data.mainnet.mec === 'string') {
-              setMainnetMecBalance(data.mainnet.mec);
-            }
-          }
-        }
-        if (res.ok && data?.ok && Array.isArray(data.txs) && data.txs.length > 0) {
-          setActivities((prev) => {
-            const merged = mergeActivityLists(prev, data.txs!);
-            writeStoredActivities(address, merged);
-            return merged;
-          });
         }
       } catch {
         // Keep last known mainnet balance on transient blip
