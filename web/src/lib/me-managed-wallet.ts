@@ -38,8 +38,8 @@ export interface ManagedMeWalletPublic {
   createdAt: string;
 }
 
-const GAS_SPONSOR_THRESHOLD_MEC = 0.011;
-const GAS_SPONSOR_AMOUNT_UMEC = '15000'; // 0.015 MEC (covers 1 tx + small buffer)
+const GAS_SPONSOR_THRESHOLD_MEC = 0.00012; // 12,000 umec (umec has 8 decimals)
+const GAS_SPONSOR_AMOUNT_UMEC = '15000'; // 0.00015 MEC (covers 1 tx + buffer)
 
 function getStorePath(): string {
   return path.join(getTekPayDataDir(), 'me-managed-wallets.json');
@@ -260,9 +260,9 @@ export async function ensureManagedWalletGas(targetMeAddress: string): Promise<{
   }
   const { txHash } = await withTreasuryLock(async () => {
     const tBal = await getMeTreasuryBalances(treasury.meAddress!);
-    if (tBal.mec < 0.025) {
+    if (tBal.mec < 0.0003) {
       throw new Error(
-        `TekPay ME gas sponsor wallet (${treasury.meAddress}) needs MEC top-up (currently ${tBal.mec.toFixed(4)} MEC).`
+        `TekPay ME gas sponsor wallet (${treasury.meAddress}) needs MEC top-up (currently ${tBal.mec.toFixed(5)} MEC).`
       );
     }
 

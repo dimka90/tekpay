@@ -345,7 +345,7 @@ export async function getMeTreasuryBalances(meAddress: string): Promise<{
     let mec = 0;
     let usdt = 0;
     for (const b of res.balances || []) {
-      if (b.denom === 'umec') mec = Number(b.amount) / 1e6;
+      if (b.denom === 'umec') mec = Number(b.amount) / 1e8;
       if (b.denom === 'uusdt') usdt = Number(b.amount) / 1e6;
     }
     return { mec, usdt };

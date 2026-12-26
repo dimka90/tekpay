@@ -15,8 +15,8 @@ import { hexToMeBech32 } from '@/lib/me-bridge';
 
 const STORAGE_PREFIX = 'tekpay_self_custody_me_key_v1:';
 const ME_COSMOS_CHAIN_ID = 'me-chain';
-const ME_SEND_GAS_FEE_UMEC = '4500'; // 0.0045 MEC (200k gas @ ~0.02 umec/gas)
-const ME_BRIDGE_GAS_FEE_UMEC = '10500'; // 0.0105 MEC (500k gas @ ~0.02 umec/gas)
+const ME_SEND_GAS_FEE_UMEC = '10500'; // 0.000105 MEC (umec has 8 decimals; ME Pass pays 10,170 umec)
+const ME_BRIDGE_GAS_FEE_UMEC = '11000'; // 0.000110 MEC (500k gas)
 
 // ---------------------------------------------------------------------------
 // Pure-JS RIPEMD-160 (verified bit-exact against OpenSSL/Node crypto)

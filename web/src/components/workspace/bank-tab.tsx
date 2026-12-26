@@ -472,9 +472,9 @@ export function BankTab({
         if (mainnetToken === 'USDT' && amt > avail) {
           throw new Error(`Insufficient ME Network USDT. Available: ${avail.toFixed(2)} USDT.`);
         }
-        if (mainnetToken === 'MEC' && amt + 0.01 > avail) {
+        if (mainnetToken === 'MEC' && amt + 0.00015 > avail) {
           throw new Error(
-            `Insufficient ME Network MEC (need ${amt} + 0.01 gas). Available: ${avail.toFixed(4)} MEC.`
+            `Insufficient ME Network MEC (need ${amt} + 0.00015 gas). Available: ${avail.toFixed(4)} MEC.`
           );
         }
         const browserWallet = await getBrowserMeWallet();
@@ -500,7 +500,9 @@ export function BankTab({
           wallet: browserWallet,
           toMeAddress: parsedDest.dest.meAddress,
           denom: mainnetToken === 'MEC' ? 'umec' : 'uusdt',
-          amountUnits: String(Math.round(amt * 1e6)),
+          amountUnits: String(
+            Math.round(amt * (mainnetToken === 'MEC' ? 1e8 : 1e6))
+          ),
           accountNumber: BigInt(prep.accountNumber),
           sequence: BigInt(prep.sequence),
           memo: cryptoMemo.trim() || undefined,

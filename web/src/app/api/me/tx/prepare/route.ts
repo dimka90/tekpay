@@ -93,8 +93,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Anti-Sybil gas sponsorship: skip sponsorship if user already holds enough MEC for this tx
-    const minNeededMec = body.kind === 'withdraw_naira' ? 0.011 : 0.0046;
+    // Anti-Sybil gas sponsorship: skip sponsorship if user already holds enough MEC (umec = 8 decimals)
+    const minNeededMec = 0.00012; // 12,000 umec
     if (body.sponsorGas !== false && senderBal.mec < minNeededMec) {
       if (senderBal.usdt < 0.5) {
         return NextResponse.json(
