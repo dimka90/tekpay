@@ -292,7 +292,7 @@ function switchRequest<T>(
             }
             finish(
               new Error(
-                'Live Switch service is temporarily unavailable. Try again shortly.'
+                'Bank payout service is temporarily unavailable. Try again shortly.'
               )
             );
             return;

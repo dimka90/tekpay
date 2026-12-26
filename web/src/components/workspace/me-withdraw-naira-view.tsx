@@ -410,9 +410,9 @@ export function MeWithdrawNairaView() {
 
     const statusLabel =
       order.status === 'switch_paying'
-        ? `Bridged to BSC — paying ₦${order.estimatedNgn.toLocaleString('en-US')} to ${order.bankName}…`
+        ? `Sending ₦${order.estimatedNgn.toLocaleString('en-US')} to ${order.bankName}…`
         : order.status === 'bridging_to_bsc' || order.status === 'me_received'
-          ? 'ME Network USDT received — bridging to BSC for bank payout…'
+          ? 'Deposit received — sending payout to your bank…'
           : `Waiting for ${order.amountUsdt.toFixed(2)} USDT with memo ${order.memo}…`;
 
     return (
@@ -740,8 +740,8 @@ export function MeWithdrawNairaView() {
             <Loader2 className="h-4 w-4 animate-spin" />
             <span>
               {sendMode === 'managed' && managedMeAddress
-                ? 'Bridging from ME Network & paying bank…'
-                : 'Creating ME Network payout…'}
+                ? 'Sending payout to your bank…'
+                : 'Creating bank payout…'}
             </span>
           </>
         ) : (
