@@ -179,6 +179,7 @@ export function BankTab({
   }>({ configured: false, autoBridgeReady: false });
   const [nairaRailMode, setNairaRailMode] = useState<'live' | 'testnet'>('live');
   const showLiveSwitch = switchConfig.configured && nairaRailMode === 'live';
+  const useMainnetMeWallet = nairaRailMode === 'live' && Boolean(managedMeAddress);
 
   useEffect(() => {
     fetch('/api/switch/config', { cache: 'no-store' })
@@ -454,13 +455,13 @@ export function BankTab({
 
     setCryptoBusy(true);
     setCryptoStep(
-      showLiveSwitch && managedMeAddress
+      useMainnetMeWallet
         ? 'Signing ME Network Mainnet transfer…'
         : 'Confirm withdrawal in wallet…'
     );
     try {
       // In Live mode with TekPay's managed ME Network wallet, send real Mainnet USDT or MEC!
-      if (showLiveSwitch && managedMeAddress) {
+      if (useMainnetMeWallet) {
         const mainnetToken = cryptoToken === 'MEC' ? 'MEC' : 'USDT';
         const res = await fetch('/api/me/wallet/send', {
           method: 'POST',
@@ -728,7 +729,7 @@ export function BankTab({
                 ? '10 African countries (Bank & MoMo), ME Network (MEC), BNB Chain, TRON, or Testnet'
                 : `Naira, ME Network (MEC), BNB Chain, TRON, or Testnet · ${formatNgnRate(fx.rates.NGN)} / USD`
               : withdrawRail === 'wallet'
-                ? showLiveSwitch && managedMeAddress
+                ? useMainnetMeWallet
                   ? 'Send ME Network Mainnet USDT or MEC to any wallet'
                   : 'Send tUSDT or MEC to any external wallet'
                 : showLiveSwitch
@@ -834,7 +835,7 @@ export function BankTab({
                   />
                 </div>
 
-                {showLiveSwitch && managedMeAddress && (
+                {useMainnetMeWallet && (
                   <div>
                     <label
                       htmlFor="crypto-withdraw-memo"
@@ -867,7 +868,7 @@ export function BankTab({
                         <span>
                           Available:{' '}
                           <strong className="font-mono font-semibold text-[#0f172a]">
-                            {showLiveSwitch && managedMeAddress
+                            {useMainnetMeWallet
                               ? cryptoToken === 'MEC'
                                 ? `${managedMeMecBalance} MEC`
                                 : `${managedMeUsdtBalance} USDT`
@@ -880,7 +881,7 @@ export function BankTab({
                           type="button"
                           onClick={() => {
                             const max =
-                              showLiveSwitch && managedMeAddress
+                              useMainnetMeWallet
                                 ? cryptoToken === 'MEC'
                                   ? Math.max(0, Number(managedMeMecBalance) - 0.01).toFixed(4)
                                   : managedMeUsdtBalance
@@ -931,7 +932,7 @@ export function BankTab({
                               : 'text-[#525d6d] hover:text-[#0f172a]'
                           }`}
                         >
-                          {t === 'tUSDT' && showLiveSwitch && managedMeAddress ? 'USDT' : t}
+                          {t === 'tUSDT' && useMainnetMeWallet ? 'USDT' : t}
                         </button>
                       ))}
                     </div>
@@ -998,7 +999,7 @@ export function BankTab({
                     <span>
                       {cryptoBusy
                         ? cryptoStep || 'Withdrawing…'
-                        : `Withdraw ${Number(cryptoAmount) > 0 ? Number(cryptoAmount).toFixed(2) : ''} ${cryptoToken}`}
+                        : `Withdraw ${Number(cryptoAmount) > 0 ? Number(cryptoAmount).toFixed(2) : ''} ${cryptoToken === 'tUSDT' && useMainnetMeWallet ? 'USDT' : cryptoToken}`}
                     </span>
                   </button>
                 )}
