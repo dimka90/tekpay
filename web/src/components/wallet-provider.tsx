@@ -225,9 +225,27 @@ function mergeActivityLists(
       byKey.set(key, clean);
     }
   }
-  return Array.from(byKey.values())
-    .sort((a, b) => Date.parse(b.timestampIso) - Date.parse(a.timestampIso))
-    .slice(0, 30);
+  const list = Array.from(byKey.values()).sort(
+    (a, b) => Date.parse(b.timestampIso) - Date.parse(a.timestampIso)
+  );
+
+  // Deduplicate generic on-chain "ME Network Deposit" rows when a richer local
+  // "Base Deposit" / "Nigeria Deposit" row already exists for the same amount within 10m
+  const richDeposits = list.filter(
+    (item) => item.direction === 'in' && !item.id.startsWith('me-')
+  );
+  const deduped = list.filter((item) => {
+    if (!item.id.startsWith('me-') || item.direction !== 'in') return true;
+    const itemMs = Date.parse(item.timestampIso);
+    const hasRichMatch = richDeposits.some((r) => {
+      if (r.amountLabel !== item.amountLabel) return false;
+      const diff = Math.abs(Date.parse(r.timestampIso) - itemMs);
+      return Number.isFinite(diff) && diff <= 10 * 60 * 1000;
+    });
+    return !hasRichMatch;
+  });
+
+  return deduped.slice(0, 30);
 }
 
 function CoreWalletProvider({
